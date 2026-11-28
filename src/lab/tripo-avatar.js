@@ -30,7 +30,9 @@
     /* nvidia23:混元 5 万面减至 1.8 万面 → Mixamo 绑骨(33 骨 + 补齐 HandMiddle1 → 35 骨),自带 Slow Run 原地跑动循环 + 科比视频转 3D 跳投动作 */
     nvidia23:{file:"nvidia23.glb?v=ff9a83a316",look:true,yaw:0,shotClip:"nvidia23_kb_shot.json"},
     /* mushroom:魔性金发蘑菇头舞王,Colab 混元生成 → 减面 1.6 万面 → 自动移植 Mixamo 35 骨骨架 + 原视频提取魔性蘑菇舞 */
-    mushroom:{file:"mushroom.glb",yaw:0}
+    mushroom:{file:"mushroom.glb",yaw:0},
+    /* jean:湖人 8 号 Jean,原 4.9 万面减面至 1.66 万面 + 52 骨 Mixamo 映射(含五指) + 移植原地跑动 + 海边 T-Mac 跳投动作(手掌/手指由游戏原生持球与压腕逻辑接管修正) */
+    jean:{file:"jean.glb",look:true,yaw:0,shotClip:"jean_tmac_shot.json",smoothBlend:true}
   };
   const QS=new URLSearchParams(location.search),FORCE=QS.get("tripo")==="1";
   if(QS.get("tripo")==="0")return;
@@ -79,6 +81,7 @@
     star8:{hip:.18,chest:.23,lean:.145,roll:.045},
     nvidia23:{hip:.18,chest:.23,lean:.145,roll:.045},
     mushroom:{hip:.14,chest:.18,lean:.08,roll:.03},
+    jean:{hip:.16,chest:.21,lean:.11,roll:.035},
     star1:{hip:.10,chest:.17,lean:.083,roll:.021},
     // 15 号跟随汤普森的主骨架胸腔，写实层只补轻微开髋。
     star15:{hip:.045,chest:0,lean:0,roll:0}
@@ -322,7 +325,7 @@
             vMinY=new Float32Array(nb).fill(Infinity),vMaxY=new Float32Array(nb).fill(-Infinity),
             vMinZ=new Float32Array(nb).fill(Infinity),vMaxZ=new Float32Array(nb).fill(-Infinity);
       const hvSet=new Set(),tv=new T.Vector3();
-      const groundedSole=cfg.player&&(id==="nvidia23"||MODELS[id]?.shotClipBodyOnly)?[]:null;
+      const groundedSole=cfg.player&&(id==="nvidia23"||id==="jean"||MODELS[id]?.shotClipBodyOnly)?[]:null;
       mesh.updateMatrixWorld(true);
       for(let v=0;v<si.count;v++){
         let bi=0,bw=-1;
@@ -355,7 +358,7 @@
       mesh.parent.add(fp);fp.bind(mesh.skeleton,mesh.bindMatrix);fp.visible=false;
       const overheadReach=(restPos.RightArm?restPos.RightArm.y:1.42)+(LIMB.armR?LIMB.armR.l1+LIMB.armR.l2:.56);
       Object.assign(state,{root,M,mesh,fp,hullVerts,soleVertices,groundedSole,modelId:id,base:M.position.clone(),scale:s,footRest:footMin(),hipY:restPos.Hips.y,overheadReach});
-      state.shootingFingerVertices=id==="star30"?findShootingFingerVertices(mesh):null;
+      state.shootingFingerVertices=(id==="star30"||id==="jean")?findShootingFingerVertices(mesh):null;
       if(MODELS[id]&&MODELS[id].shotClip)getShotClip(MODELS[id].shotClip);
       readRun(gltf.animations&&gltf.animations[0]);
     }
@@ -520,7 +523,7 @@
       const weight=rackTurn?smooth(rackReach/.14):launched?transfer:active||pushing?1:clipWeight;
       toRig.copy(plantFrame).invert().multiply(stanceFrame);
       const stanceRotation=TQ().setFromRotationMatrix(toRig);
-      const heelAngle=drive ? .36*Math.pow(drive.push,4) : 0;
+      const heelAngle=drive ? (state.modelId==="nvidia23" ? .36*Math.pow(drive.push,4) : .42*Math.pow(drive.push,2.2)) : 0;
       const heel=TQ().setFromAxisAngle(Xax,heelAngle);
       const basis=plantFrame.elements,lift=TV(basis[1],basis[5],basis[9]).multiplyScalar(air);
       // Keep some knee bend until the end of the push. Calf extension rolls the ankle around the toes.
@@ -856,13 +859,26 @@
         if(sw>.005){
           const mk=shotClip.markers||{gather:0,dip:12,setPoint:16,release:20,apex:24,land:30,end:shotClip.n-1};
           let shotF=state.shotFrame??mk.gather;
+          const drive=guy.shotDrive;
           if(atRelease){
             shotF=mk.release;
           }else if(isCharging){
-            const ideal=curShot()?weatherAdjustedIdeal(curShot(),false):IDEAL;
-            const p=clamp(G.power/Math.max(1,ideal),0,1);
-            shotF=p<.55?mk.gather+(mk.dip-mk.gather)*p/.55
-              :mk.dip+(mk.release-1-mk.dip)*(p-.55)/.45;
+            if(drive){
+              /* 绑定真实弹道版物理发力：load 驱动持续下蹲到最低点，push 驱动不间断蹬伸提踵到离地瞬间，消除甜区前提前站直停顿 */
+              if(drive.sinceTakeoff>=0){
+                const airK=smooth(drive.sinceTakeoff/.14);
+                shotF=mk.setPoint+(mk.release-1-mk.setPoint)*airK;
+              }else if(drive.push>0){
+                shotF=mk.dip+(mk.setPoint-mk.dip)*Math.pow(drive.push,1.15);
+              }else{
+                shotF=mk.gather+(mk.dip-mk.gather)*drive.load;
+              }
+            }else{
+              const ideal=curShot()?weatherAdjustedIdeal(curShot(),false):IDEAL;
+              const p=clamp(G.power/Math.max(1,ideal),0,1);
+              shotF=p<.55?mk.gather+(mk.dip-mk.gather)*p/.55
+                :mk.dip+(mk.release-1-mk.dip)*(p-.55)/.45;
+            }
             state.chargeFrame=shotF;
           }else if(shot?.pendingRelease){
             const from=state.chargeFrame??mk.gather;
@@ -882,6 +898,18 @@
           state.shotFrame=shotF;
           if(sampleShotClip(shotClip,shotF,_shotQ)){
             applyDance({q:_shotQ,w:sw},true);
+            /* 去掉方块人专用 rearShift 对骨盆的后拉，并把重心前送回脚掌与胸腔上方，让膝盖自然前顶、起跳垂直发力 */
+            if(loadK>.001)M.position.z-=rearShift*sw;
+            if(cfg.player&&(isCharging||shot?.pendingRelease)){
+              const sink=smooth((shotF-mk.gather)/Math.max(1,mk.dip-mk.gather));
+              const push=1-smooth((shotF-mk.dip-1)/Math.max(1,mk.release-mk.dip-2));
+              kneeDrive=sink*push*sw*(1-smooth(air/.05));
+              if(kneeDrive>.001){
+                M.position.z+=.055*kneeDrive;
+                M.position.y-=.025*kneeDrive;
+              }
+            }
+            M.updateMatrixWorld(true);
           }
         }
       }else if(shotClipBodyOnly){
@@ -1173,14 +1201,29 @@
         state.shotW=0;
       }
 
-      /* 热身舞蹈:整身骨骼换成舞蹈的姿势(奔跑移动时自动让位给跑动步态，绝不在跑动时脚底飘移) */
+      /* 热身舞蹈/热身扣篮动捕:整身骨骼换成动捕姿势(奔跑移动时自动让位给跑动步态，绝不在跑动时脚底飘移) */
       if(dn&&rw<.95&&!recovery){
         const effW=(dn.w==null?1:dn.w)*(1-rw);
-        if(effW>.005)applyDance({q:dn.q,hy:dn.hy,w:effW});
+        if(effW>.005){
+          applyDance({q:dn.q,hy:dn.hy,w:effW});
+          /* 扣篮动捕持球阶段：把球心同步到写实右手掌心，松手时精准交棒给进网轨迹 */
+          if(dn.keepLift&&holding&&ball&&B.RightHand){
+            const br=BALL_R*BALL_VIS*Math.max(ball.scale.x,.01);
+            const rWr=wpos("RightHand");
+            const rMid=B.RightHandMiddle1?wpos("RightHandMiddle1"):TV().copy(rWr).add(TV(0,.08,0));
+            const rFwd=TV().copy(rMid).sub(rWr).normalize();
+            const rEl=B.RightForeArm?wpos("RightForeArm"):TV().copy(rWr).add(TV(0,-.25,0));
+            const rFore=TV().copy(rWr).sub(rEl).normalize();
+            const dunkBall=TV().copy(rWr).addScaledVector(rFwd,.07).addScaledVector(rFore,br*.45);
+            if(ballK)ballK.lerp(dunkBall,effW);
+            else ballK=dunkBall;
+          }
+        }
       }
-      /* 摆到 AIBA 球员的位置上。跑动/街舞/专属投篮动作时去掉方块人的额外前倾(动画里自带),只取水平位置和朝向 */
-      const kw=Math.max(rw,dw);
-      const rotKw=Math.max(kw,sw);
+      /* 摆到 AIBA 球员的位置上。跑动/街舞/专属投篮/扣篮动捕时去掉方块人的额外前倾(动画里自带),只取水平位置和朝向 */
+      const danceFlat=(dn&&dn.keepLift)?0:dw;
+      const kw=Math.max(rw,danceFlat);
+      const rotKw=Math.max(kw,dw,sw);
       const fw=TV().copy(Zax).applyQuaternion(_gq),yawQ=TQ().setFromAxisAngle(Yax,Math.atan2(fw.x,fw.z));
       const rq=TQ().copy(_gq).slerp(yawQ,rotKw),rpos=TV().copy(_gp);rpos.y*=1-kw;
       /* 贴地:正常动作按鞋底最低点对齐地板;街舞(含倒立/Freeze)按全身蒙皮极值顶点最低点对齐地板,绝不穿模下沉 */
@@ -1190,12 +1233,12 @@
          这类动作改按蒙皮极值顶点(鞋底)对齐地面，和街舞同一套贴地。nvidia23 有自己的 plantShotFeet，不动。 */
       const hullW=(!state.groundedSole&&sw>.001)?1:dw;
       const ours=hullW>.001?footRef+(hullMinY()-footRef)*hullW:footRef;
-      const danceJump=dw>.001&&dn.hy>.02?dn.hy*state.hipY*dw*.35:0;
+      const danceJump=danceFlat>.001&&dn.hy>.02?dn.hy*state.hipY*danceFlat*.35:0;
       /* 腾空高度直接用游戏的起跳高度(一条抛物线),不经过任何平滑,否则离地/触地那两帧的速度会被改掉。
          上升段身体只跟抛物线走:脚在空中绷脚尖、收腿都不该把整个人再顶高一截(以前按"鞋底最低点"对齐,脚尖一绷髋就多涨 0.5 米/秒,提前出手换脚姿时还会抖)。
          下落段再平滑换回按鞋底最低点对齐,保证触地那一刻是脚尖正好碰到地板。 */
       let ref=ours;
-      if(air<=.004||dw>.001){state.oursG=null;state.airTop=0;}
+      if(air<=.004||danceFlat>.001){state.oursG=null;state.airTop=0;}
       else{
         /* 基准取离地第一帧(腿刚蹬直、脚还是平的);取离地前一帧会把没蹬完的那截算丢 */
         if(state.oursG==null)state.oursG=ours;
@@ -1207,7 +1250,7 @@
       plantFrame.compose(rpos,rq,TV(g.scale.x<0?-1:1,1,1));
       if(ballK)_ballWorld.copy(ballK);
       let pelvisDrop=0,soleLift=0;
-      if(cfg.player&&state.modelId==="nvidia23"){
+      if(cfg.player&&(state.modelId==="nvidia23"||state.modelId==="jean")){
         M.updateMatrixWorld(true);
         const rackReach=Number(G.pickupReach)||0;
         const rackTarget=rackReach>.001&&passing?.pickup&&G.passCatch?.target;
@@ -1259,7 +1302,7 @@
       }else if(cfg.player&&shotClipBodyOnly&&state.groundedSole){
         M.updateMatrixWorld(true);
         const drive=guy.shotDrive;
-        pelvisDrop=plantShotFeet(G.charging,sw,air,moving||rw>.05||dw>.001,!!recovery,0,0,drive);
+        pelvisDrop=plantShotFeet(G.charging,sw,air,moving||rw>.05||dw>.001,!!recovery,0,kneeDrive,drive);
         if(drive?.sinceTakeoff>=0){
           const release=smooth(drive.sinceTakeoff/TAKEOFF_BLEND_SECONDS);
           soleLift=release<1?(state.takeoffFloorLift||0)*(1-release):0;

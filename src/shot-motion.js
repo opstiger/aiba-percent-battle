@@ -452,7 +452,7 @@
     const flowJump=style&&style.flow&&typeof shotFlowJump==="function"?{push:SHOT_FLOW_PUSH,pow:SHOT_FLOW_POW,air:SHOT_FLOW_AIR,lag:SHOT_FLOW_LAG,height:SHOT_FLOW_HEIGHT}:null;
     const phys=AIBAShotPhysics.update({charging:G.charging,power:G.power,paused:tutorialHold,dt,ideal,rate:playerChargeRate(),curve:base,flow:flowJump});
     const rawCurve=phys.curve;
-    const nvidiaDrive=G.myStar?.id==="nvidia23"?phys.drive:null;
+    const nvidiaDrive=(G.myStar?.id==="nvidia23"||G.myStar?.id==="star1"||G.myStar?.id==="star3"||G.myStar?.id==="star15"||G.myStar?.id==="jean")?phys.drive:null;
     player.shotDrive=nvidiaDrive;
     if(G.charging)lastPoseCurve={dip:rawCurve.dip,lift:rawCurve.lift,rise:rawCurve.rise,jmp:rawCurve.jmp,over:rawCurve.over};
     /* 真实弹道版:蹬地途中松手后腿还在继续蹬(物理按时间走完这一跳),出手跟随不能把下蹲/蹬伸/举球冻在松手那一刻,

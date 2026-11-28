@@ -453,6 +453,41 @@ const PREGAME_DUNK_TIMING=Object.freeze({
   takeoffStart:.32,contact:.49,ballRelease:.55,ballEntry:.58,ballThrough:.63,
   ballExit:.72,hangEnd:.49,landEnd:.84
 });
+/* 写实球星热身扣篮动捕(AJ_hrx_dunk 截取 f=92..183):与 Mixamo 22 骨直接对应 */
+const PREGAME_DUNK_CLIP={ready:false,loading:false,data:null};
+function loadPregameDunkClip(){
+  if(PREGAME_DUNK_CLIP.ready||PREGAME_DUNK_CLIP.loading||typeof fetch!=="function")return PREGAME_DUNK_CLIP.data;
+  PREGAME_DUNK_CLIP.loading=true;
+  fetch("assets/dance/pregame_dunk_aj.json").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(j=>{
+    PREGAME_DUNK_CLIP.data=j;PREGAME_DUNK_CLIP.ready=true;PREGAME_DUNK_CLIP.loading=false;
+  }).catch(()=>{PREGAME_DUNK_CLIP.loading=false;});
+  return null;
+}
+function samplePregameDunkClip(clip,frame,out){
+  if(!clip||!clip.q||!clip.n)return false;
+  const f=clamp(frame,0,clip.n-1),i=Math.min(clip.n-2,Math.floor(f)),k=f-i;
+  const A=clip.q[i],B=clip.q[i+1];
+  for(let b=0;b<22;b++){
+    const o=b*4;
+    let ax=A[o],ay=A[o+1],az=A[o+2],aw=A[o+3],bx=B[o],by=B[o+1],bz=B[o+2],bw=B[o+3];
+    let d=ax*bx+ay*by+az*bz+aw*bw;
+    if(d<0){bx=-bx;by=-by;bz=-bz;bw=-bw;d=-d;}
+    let s0,s1;
+    if(d>.9995){s0=1-k;s1=k;}
+    else{const th=Math.acos(d),sn=Math.sin(th);s0=Math.sin((1-k)*th)/sn;s1=Math.sin(k*th)/sn;}
+    const x=s0*ax+s1*bx,y=s0*ay+s1*by,z=s0*az+s1*bz,w=s0*aw+s1*bw,inv=1/Math.hypot(x,y,z,w);
+    out[o]=x*inv;out[o+1]=y*inv;out[o+2]=z*inv;out[o+3]=w*inv;
+  }
+  return true;
+}
+function pregameDunkClipFrame(clip,u){
+  const t=PREGAME_DUNK_TIMING,mk=clip.markers||{takeoff:0,contact:20,release:28,land:52,end:clip.n-1};
+  if(u<=t.takeoffStart)return mk.takeoff;
+  if(u<t.contact)return mk.takeoff+(mk.contact-mk.takeoff)*(u-t.takeoffStart)/Math.max(.001,t.contact-t.takeoffStart);
+  if(u<t.ballRelease)return mk.contact+(mk.release-mk.contact)*(u-t.contact)/Math.max(.001,t.ballRelease-t.contact);
+  if(u<t.landEnd)return mk.release+(mk.land-mk.release)*(u-t.ballRelease)/Math.max(.001,t.landEnd-t.ballRelease);
+  return mk.land+(mk.end-mk.land)*clamp((u-t.landEnd)/Math.max(.001,1-t.landEnd),0,1);
+}
 function pregameDunkAir(u){
   const t=PREGAME_DUNK_TIMING;
   if(u<=t.takeoffStart||u>=t.landEnd)return 0;
@@ -631,6 +666,23 @@ function pregameAnimate(actor,action,u,seg){
       guy.g.userData.pregameDunkStyle="one-hand";
       guy.g.userData.pregameDunkPoseWeight=0;
       guy.g.userData.pregameDunkPhase=phase;
+    }
+    /* 写实蒙皮球星：空中扣篮核心段(起跳拉臂→顶点暴扣→松手下落前半段)切入 AJ_hrx_dunk 动捕，
+       下落下半段(u=0.58→0.76)平滑交还游戏原生双腿伸展迎地与弹性落地缓冲，杜绝抱膝摔地 */
+    if(pregameHasSkinnedRig(guy)){
+      const clip=PREGAME_DUNK_CLIP.ready?PREGAME_DUNK_CLIP.data:loadPregameDunkClip();
+      if(clip&&u>=timing.takeoffStart&&u<0.78){
+        const inK=clamp((u-timing.takeoffStart)/.08,0,1);
+        const outK=clamp((0.76-u)/.18,0,1);
+        const rawW=Math.min(inK,outK);
+        const w=rawW*rawW*rawW*(rawW*(rawW*6-15)+10);
+        if(w>.005){
+          if(!guy._dunkQ)guy._dunkQ=new Float32Array(88);
+          if(samplePregameDunkClip(clip,pregameDunkClipFrame(clip,u),guy._dunkQ)){
+            guy.pregameDance={q:guy._dunkQ,hy:0,w,keepLift:true};
+          }
+        }
+      }
     }
   }else if(action==="hang"){
     const hangRise=smoothRange(.1,.32,u),hangRelease=smoothRange(.48,.7,u);
@@ -980,7 +1032,7 @@ function updPreGameShow(dt){
     a.guy._pregameSnapCut=isCut;
     pregameSmoothPose(a.guy,dt);
     /* 写实蒙皮皮套靠这个字段知道人在空中(P.jump 在热身里不动);跳舞和助跑接地时不叠加虚假腾空 */
-    a.guy.pregameLift=(a.guy.pregameDance||a.guy.running)?0:Math.max(0,a.guy.g.position.y-.04);
+    a.guy.pregameLift=((a.guy.pregameDance&&!a.guy.pregameDance.keepLift)||a.guy.running)?0:Math.max(0,a.guy.g.position.y-.04);
     if(seg.group||a===seg.actor)pregameSyncBallAfterPose(a,seg.action,u,seg);
   });
   pregameUpdateCamera(seg,rawU,u,dt);

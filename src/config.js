@@ -53,6 +53,7 @@
     {id:"husky",n:"5 号 · 哈士奇(凯尔特人)",t:"写实模型 · 蒙皮骨骼",r:95,col:[0x007a33,0xf4f4f0],num:5,skin:0x8a8d90,hair:0x3a3d40,hairStyle:"buzz",beard:false,beardStyle:"none",shoe:0xf4f4f0,headband:false,wrist:null,sleeve:null,shortsColor:0x007a33},
     {id:"nvidia23",n:"23 号 · 老黄(NVIDIA)",t:"写实模型 · 蒙皮骨骼",r:96,col:[0xb91c1c,0x76b900],num:23,skin:0xc69672,hair:0x7a7e84,hairStyle:"short",beard:false,beardStyle:"none",shoe:0xc8102e,headband:false,wrist:0x111111,sleeve:null,shortsColor:0xb91c1c},
     {id:"mushroom",n:"77 号 · 金发蘑菇头",t:"魔性舞王 · 写实蒙皮",r:95,col:[0x6b472a,0xe8d59b],num:77,skin:0xe4b89a,hair:0xe8d59b,hairStyle:"short",beard:0xdcb972,beardStyle:"stubble",shoe:0x161618,headband:false,wrist:null,sleeve:null,shortsColor:0x1d232e},
+    {id:"jean",n:"8 号 · Jean (T-Mac 跳投)",t:"海边干拔 · 写实蒙皮",r:96,col:[0xfdb927,0x552583],num:8,skin:0xe2b698,hair:0xe8c796,hairStyle:"short",beard:false,beardStyle:"none",shoe:0xf4f4f0,headband:false,wrist:0xe84a8a,sleeve:null,shortsColor:0x552583},
     {id:"nova24",n:"N-24 夜航者",t:"VOXEL PRO 原型 · 双层战衣",r:94,col:[0x11151c,0xf4c542],accent:0x6ff3ff,num:24,
      skin:0x8d5524,shoe:0xf0f2ed,headband:false,wrist:0xf4c542,sleeve:0x0a0d12,hair:0x101010,hairStyle:"cornrows",beard:false,
      visualProfile:"voxel-pro-01",body:{h:1.02,w:.98}},
@@ -162,7 +163,7 @@
     /* 写实模型试验角色:flow=1 走连贯版蓄力曲线(motion.js shotCurves / shot-physics.js),其他球星不受影响 */
     star8:{flow:1,followHold:.44,releaseArmAngle:57,releaseElbowFlex:20},
     star1:{flow:1,followHold:.36,releaseArmAngle:54,releaseElbowFlex:18},
-    star15:{...THOMPSON_SHOT_STYLE,releaseArmAngle:56,releaseElbowFlex:18},
+    star15:{...THOMPSON_SHOT_STYLE,flow:1,releaseArmAngle:56,releaseElbowFlex:18},
     star30:{flow:1,followHold:.38,releaseArmAngle:52,releaseElbowFlex:17},
     star3:{flow:1},
     star30b:{flow:1},
@@ -170,6 +171,7 @@
     husky:{flow:1},
     nvidia23:{flow:1,followHold:.44,releaseArmAngle:57,releaseElbowFlex:20},
     mushroom:{flow:1},
+    jean:{flow:1,followHold:.44,releaseArmAngle:57,releaseElbowFlex:20},
     allen:{kick:.18,lean:0,turn:0.0,release:.01,setPoint:-.02,drift:0,jump:1.0,fade:0,hold:0.8},
     "sue-bird":{kick:.18,lean:0,turn:0.0,release:-.01,setPoint:-.02,drift:0,jump:0.88,fade:0,hold:0.5},
     /* 库里 / 汤普森:几乎不踢腿。两个人是全表最小值,和麦迪拉开一个数量级 */

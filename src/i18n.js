@@ -46,6 +46,8 @@ const DICT={
 "传球路线被封 · 危险!":"Passing lane jumped!",
 "23 号 · 老黄(NVIDIA)":"#23 \u00b7 Jensen (NVIDIA)",
 "77 号 · 金发蘑菇头":"#77 \u00b7 Blonde Bowlcut",
+"8 号 · Jean (T-Mac 跳投)":"#8 \u00b7 Jean (T-Mac Shot)",
+"海边干拔 · 写实蒙皮":"Seaside Pull-Up \u00b7 Skinned 3D",
 "魔性蘑菇舞 · MUSHROOM BOOGIE":"MUSHROOM BOOGIE",
 "摇摆舞步 · SWING DANCE":"SWING DANCE",
 "魔性尬舞 · FUNKY DANCE":"FUNKY DANCE",
