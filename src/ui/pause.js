@@ -32,11 +32,31 @@
     G.charging=false;G.power=0;G.apexed=false;$("pFill").style.height="0%";
     if(typeof global.hidePlayerPowerUI==="function")global.hidePlayerPowerUI();
   }
+  function pauseCamLabel(){
+    const btn=$("camBtn");
+    return (btn&&(btn.getAttribute("data-aiba-label")||btn.textContent||"").trim())||"切换视角";
+  }
+  function pauseMuteLabel(){
+    const btn=$("muteBtn");
+    return (btn&&(btn.getAttribute("data-aiba-label")||btn.textContent||"").trim())||"声音";
+  }
+  function toggleCamFromPause(){
+    if(typeof global.cycleCam==="function")global.cycleCam();
+    const el=$("pauseCamBtn");if(el)el.textContent="视角 · "+pauseCamLabel();
+  }
+  function toggleMuteFromPause(){
+    if(typeof global.toggleMute==="function")global.toggleMute();
+    const el=$("pauseMuteBtn");if(el)el.textContent="声音 · "+pauseMuteLabel();
+  }
   function renderPauseMenu(){
     global.showPanel(`<div class="pausePanel">
       <div class="pauseMeta">GAME PAUSED</div>
       <h1>${pauseModeLabel()}</h1>
       <div class="card">当前进度：<b style="color:#ffd23f">${pauseScoreLine()}</b><br><span style="color:#9ab">可以继续、重开当前模式，或直接返回首页。</span></div>
+      <div class="pauseQuickRow">
+        <button id="pauseCamBtn" class="btn sm" onclick="toggleCamFromPause()">视角 · ${pauseCamLabel()}</button>
+        <button id="pauseMuteBtn" class="btn sm" onclick="toggleMuteFromPause()">声音 · ${pauseMuteLabel()}</button>
+      </div>
       <div class="pauseActions">
         <button class="btn green" data-aiba-icon="play" data-aiba-label="继续比赛" onclick="resumePauseMenu()">继续比赛</button>
         <button class="btn" data-aiba-icon="settings" data-aiba-label="游戏设置" onclick="openPausedSettings()">游戏设置</button>
@@ -100,6 +120,6 @@
     PAUSE.on=false;global.hidePanel();clearLiveObjectsForMenu();global.showMenu();updatePauseButton();
   }
 
-  const api=Object.freeze({pauseableState,updatePauseButton,pauseModeLabel,pauseScoreLine,cancelLiveChargeForPause,renderPauseMenu,openPausedSettings,openPauseMenu,resumePauseMenu,clearLiveObjectsForMenu,restartPausedMode,returnHomeFromPause});
+  const api=Object.freeze({pauseableState,updatePauseButton,pauseModeLabel,pauseScoreLine,cancelLiveChargeForPause,renderPauseMenu,openPausedSettings,openPauseMenu,resumePauseMenu,clearLiveObjectsForMenu,restartPausedMode,returnHomeFromPause,toggleCamFromPause,toggleMuteFromPause});
   Object.assign(global,api);runtime.register("ui:pause",api);
 })(window);

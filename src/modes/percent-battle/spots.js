@@ -126,7 +126,8 @@
     $("bsMeNum").textContent=me;$("bsOppNum").textContent=opponentScore;
     $("bsRaceMe").style.width=(me/BATTLE_TARGET*100)+"%";$("bsRaceOpp").style.width=(opponentScore/BATTLE_TARGET*100)+"%";
     $("bsMe").classList.toggle("lead",me>=opponentScore);$("bsOpp").classList.toggle("lead",opponentScore>me);$("hudTarget").textContent="";
-    $("midBtn").classList.toggle("cur",G.battleSpot===7);$("midBtn").textContent=(G.superStock||0)>0?"🔥 中场开放":"🔥 中场待触发";$("midBtn").style.opacity=(G.superStock||0)>0?"1":".55";
+    const midReady=(G.superStock||0)>0||G.battleSpot===7;
+    $("midBtn").classList.toggle("cur",G.battleSpot===7);$("midBtn").classList.toggle("ready",midReady);$("midBtn").textContent=(G.superStock||0)>0?"🔥 中场开放":"🔥 中场待触发";$("midBtn").style.opacity=(G.superStock||0)>0?"1":".55";
   }
   function battleSetSpot(index){
     if(G.mode!=="battle"||G.state!=="battle"||G.battleOver)return;

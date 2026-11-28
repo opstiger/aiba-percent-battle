@@ -31,15 +31,15 @@
             <div class="quickModes" aria-label="其他模式">
               <div class="quickMode primary">
                 <button class="quickInfo" onclick="ensureAudio(true,true);showModeInfo('battle')" aria-label="百分大战说明">i</button>
-                <button class="quickPlay" onclick="ensureAudio(true,true);goDiff('battle')"><small>02 / PERCENT</small><b>百分大战</b><span>先到 100</span></button>
+                <button class="quickPlay" onclick="ensureAudio(true,true);goDiff('battle')"><small>PERCENT</small><b>百分大战</b><span>先到 100</span></button>
               </div>
               <div class="quickMode">
                 <button class="quickInfo" onclick="ensureAudio(true,true);showModeInfo('contest')" aria-label="三分挑战说明">i</button>
-                <button class="quickPlay" onclick="ensureAudio(true,true);goDiff('contest')"><small>03 / CLASSIC</small><b>三分大赛</b><span>70 秒挑战</span></button>
+                <button class="quickPlay" onclick="ensureAudio(true,true);goDiff('contest')"><small>CLASSIC</small><b>三分大赛</b><span>70 秒挑战</span></button>
               </div>
               <div class="quickMode">
                 <button class="quickInfo" onclick="ensureAudio(true,true);showModeInfo('lastshot')" aria-label="绝杀时刻说明">i</button>
-                <button class="quickPlay" onclick="ensureAudio(true,true);openLastShot()"><small>04 / DAILY</small><b>绝杀时刻</b><span>每天一次</span></button>
+                <button class="quickPlay" onclick="ensureAudio(true,true);openLastShot()"><small>DAILY</small><b>绝杀时刻</b><span>每天一次</span></button>
               </div>
             </div>
           </div>${global.AIBALeaderboardHomeMarkup?global.AIBALeaderboardHomeMarkup():""}
