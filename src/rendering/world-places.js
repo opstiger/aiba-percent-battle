@@ -9,7 +9,7 @@
     /* 旧但干净的学校水泥外场:灰蓝 + 海盐绿,低饱和(文档 §4 球场设计)。
        刻意不用荧光街头配色。 */
     /* 浅灰蓝 / 海盐蓝 + 米白线(文档 §球场设计),不做荧光街头配色 */
-    medCliff:{ground:"#cdc3a8",field:"#7d9aa8",key:"#6b8a99",line:"#f4efe2",shirts:[0xf2ece0,0x2c6ba4,0xd9cdb4,0xb05f3d,0xe8e0cf,0x3f7f9e,0xc63a7a,0xcfc3a8]},
+    medCliff:{ground:"#57585b",field:"#535558",key:"#505255",line:"#dfe1dd",shirts:[0x1c232d,0xf2ece0,0x2c6ba4,0x344150,0xd9cdb4,0x3f7f9e,0xe8e0cf,0x222933]},
     shonanCoast:{ground:"#9a9e97",field:"#6d8686",key:"#5b7676",line:"#eef0e8",shirts:[0xe8e4d8,0x2f4f6b,0x8fa8b4,0xd9d2bd,0x44606d,0xf0ece0,0x7d9aa2,0xc3ccc4]},
     beachSunset:{ground:"#454c59",field:"#294152",key:"#db5478",line:"#faf0dc",shirts:[0xf9a8d4,0x5eead4,0xfdba74,0xfef08a,0x38bdf8,0xf43f5e,0xe2e8f0,0xc084fc]},
     ...AIBAWorldWonders.palettes,
@@ -286,9 +286,87 @@
       for(let z=near-3;z<far+4;z+=.48)for(let side of [-1,1]){g.beginPath();g.moveTo(side*8.15,z);g.lineTo(side*16,z);g.stroke();}
       for(let i=0;i<75;i++){g.fillStyle=i%2?"rgba(200,150,105,.13)":"rgba(87,49,36,.09)";g.fillRect((r()-.5)*14,near+r()*COURT.length,.3+r()*.7,.06+r()*.16);}
     }
+    if(name==="medCliff"){
+      /* 洛杉矶天使之门海崖老沥青外场:彻底去掉规则混凝土方格与矩形补丁，
+         改为不规则老沥青摊铺色差、锯齿状有机沥青修补块、草边/篮架底座黑色柏油泥渍与重度磨损白线 */
+      const Z0=COURT.floorMinZ,ZL=COURT.floorMaxZ-COURT.floorMinZ;
+      const drawOrganicBlob=(cx,cz,rx,rz,verts,fill,stroke,lw)=>{
+        g.beginPath();
+        for(let i=0;i<verts;i++){
+          const a=(i/verts)*Math.PI*2;
+          const jitter=.68+r()*.64;
+          const px=cx+Math.cos(a)*rx*jitter,pz=cz+Math.sin(a)*rz*jitter;
+          if(i===0)g.moveTo(px,pz);else g.lineTo(px,pz);
+        }
+        g.closePath();
+        if(fill){g.fillStyle=fill;g.fill();}
+        if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||.03;g.stroke();}
+      };
+      // 1) 不规则大尺度沥青老旧色差(暖灰/冷灰/深浅斑驳，无任何直线网格)
+      for(let m=0;m<95;m++){
+        const mx=(r()-.5)*30,mz=Z0+r()*ZL,rad=1.4+r()*4.6;
+        const rg=g.createRadialGradient(mx,mz,0,mx,mz,rad);
+        const c=r()<.45?"150,148,144":(r()<.5?"36,37,40":"68,69,72");
+        rg.addColorStop(0,`rgba(${c},${.08+r()*.09})`);rg.addColorStop(1,`rgba(${c},0)`);
+        g.fillStyle=rg;g.fillRect(mx-rad,mz-rad,rad*2,rad*2);
+      }
+      // 2) 不规则柔和老沥青修补块(去掉生硬黑描边，改用低反差柔和渐变色差)
+      const patches=[
+        [-4.9,-5.4,1.75,1.15],[4.1,-2.1,2.0,1.2],[-2.1,2.6,1.6,1.05],
+        [5.8,-7.8,1.9,1.25],[-6.8,-1.5,1.5,1.0],[1.6,-9.4,1.8,.95]
+      ];
+      for(const [px,pz,rx,rz] of patches){
+        drawOrganicBlob(px,pz,rx,rz,13,`rgba(38,40,44,${.13+r()*.08})`,null,0);
+        drawOrganicBlob(px+(r()-.5)*.25,pz+(r()-.5)*.2,rx*.75,rz*.7,10,`rgba(44,46,50,.09)`,null,0);
+      }
+      // 3) 篮架底座四周(新大弧度柱脚 near-2.28) + 底线草坡边缘的黑色柏油/泥土积渍
+      drawOrganicBlob(0,near-2.28,1.0,.88,12,"rgba(14,15,17,.58)",null,0);
+      drawOrganicBlob(0,near-2.28,1.5,1.2,10,"rgba(22,22,24,.26)",null,0);
+      for(let i=0;i<16;i++){
+        const ex=(r()-.5)*28,ez=near-2.4+(r()-.5)*.85;
+        drawOrganicBlob(ex,ez,.6+r()*1.5,.28+r()*.42,9,`rgba(18,16,14,${.24+r()*.28})`,null,0);
+      }
+      // 4) 高频投篮区踩踏暗斑(篮下、罚球线、弧顶)
+      for(const [wx,wz,wr] of [[0,near+1.7,2.4],[0,near+5.8,2.1],[0,near+7.9,1.9],[-5.4,near+5.2,1.6],[5.4,near+5.2,1.6]]){
+        const wg=g.createRadialGradient(wx,wz,0,wx,wz,wr);
+        wg.addColorStop(0,"rgba(22,23,26,.24)");wg.addColorStop(.65,"rgba(30,31,34,.09)");wg.addColorStop(1,"rgba(0,0,0,0)");
+        g.fillStyle=wg;g.fillRect(wx-wr,wz-wr,wr*2,wr*2);
+      }
+      // 5) 蜿蜒不规则黑色柏油灌缝裂纹(粗细自然抖动)
+      for(let i=0;i<16;i++){
+        let cx=(r()-.5)*24,cz=near-1.5+r()*(COURT.length+3);
+        const tar=i<7;
+        g.strokeStyle=tar?`rgba(14,15,17,${.48+r()*.22})`:`rgba(28,29,32,${.24+r()*.16})`;
+        g.lineWidth=tar?(.028+r()*.022):.014;g.lineCap="round";g.beginPath();g.moveTo(cx,cz);
+        for(let s=0;s<11;s++){cx+=(r()-.5)*.78;cz+=(r()-.42)*.72;g.lineTo(cx,cz);}
+        g.stroke();
+      }
+      // 6) 禁区两侧罚球站位短刻度线
+      g.strokeStyle=p.line;g.lineWidth=.054;
+      [1,-1].forEach(dir=>{
+        const base=dir===1?near:far;
+        for(const d of [1.75,2.65,3.55,4.45])for(const side of [-1,1]){
+          g.beginPath();g.moveTo(side*2.45,base+dir*d);g.lineTo(side*2.68,base+dir*d);g.stroke();
+        }
+      });
+    }
     // Grain is painted after stripes: the West Coast lines wear with the pavement.
     for(let i=0;i<18000;i++){
       const x=r()*32-16,z=COURT.floorMinZ+r()*D;g.fillStyle=r()>.5?"rgba(255,240,209,.08)":"rgba(28,32,29,.09)";g.fillRect(x,z,.013+r()*.05,.012+r()*.06);
+    }
+    if(name==="medCliff"){
+      // 重度覆盖在白线之上的粗细沥青颗粒与掉漆侵蚀，让划线显得自然旧化而非刚画的新线
+      for(let i=0;i<32000;i++){
+        const x=r()*32-16,z=COURT.floorMinZ+r()*D;
+        g.fillStyle=r()>.46?"rgba(176,176,172,.095)":"rgba(18,19,22,.145)";
+        g.fillRect(x,z,.009+r()*.028,.009+r()*.028);
+      }
+      // 沿白线/禁区/三分弧大量斑驳掉漆擦痕，露出底色老沥青
+      for(let i=0;i<950;i++){
+        const x=(r()-.5)*15.6,z=near-.2+r()*13.5;
+        g.fillStyle=`rgba(83,85,88,${.42+r()*.36})`;
+        g.fillRect(x,z,.03+r()*.14,.02+r()*.09);
+      }
     }
     if(name==="beachSunset"){
       for(let i=0;i<95;i++){const x=r()*29-14.5,z=near+r()*COURT.length;g.fillStyle=`rgba(107,109,99,${.08+r()*.2})`;g.fillRect(x,z,.2+r()*1.3,.1+r()*.8);}
@@ -637,6 +715,153 @@
     });
     root.add(supports);
     if(typeof setHoopRimTheme==="function")setHoopRimTheme("lunarCrater");
+    setPlaceHoops(true,true);
+  }
+  function makeWeatheredSteelTex(){
+    /* 天使之门实景暖灰米水泥色工字弧形立柱贴图:
+       哑光风化米灰涂漆(#a8a094) + 上端焊缝铁锈泪痕 + 纵向雨水污渍 + 底部沥青黑渍 */
+    const cv=document.createElement("canvas");cv.width=256;cv.height=512;
+    const g=cv.getContext("2d"),rr=rng(80291);
+    const bg=g.createLinearGradient(0,0,256,0);
+    bg.addColorStop(0,"#8e867c");bg.addColorStop(.32,"#aca499");bg.addColorStop(.68,"#9c9489");bg.addColorStop(1,"#7f786f");
+    g.fillStyle=bg;g.fillRect(0,0,256,512);
+    // 细腻风化水泥/旧漆颗粒斑驳
+    for(let i=0;i<420;i++){
+      const x=rr()*256,y=rr()*512,rad=2+rr()*11;
+      g.fillStyle=rr()<.5?`rgba(232,226,216,${.04+rr()*.07})`:`rgba(52,48,44,${.05+rr()*.08})`;
+      g.beginPath();g.arc(x,y,rad,0,Math.PI*2);g.fill();
+    }
+    // 纵向雨水冲刷与海风盐蚀流痕
+    for(let i=0;i<110;i++){
+      const x=rr()*256,y=rr()*512,w=1.5+rr()*6,h=22+rr()*125;
+      g.fillStyle=rr()<.5?`rgba(236,230,220,${.05+rr()*.08})`:`rgba(46,42,38,${.06+rr()*.10})`;
+      g.fillRect(x,y,w,h);
+    }
+    // 上半段接缝处铁锈流泪痕(还原实景图里弯弧顶部的锈迹)
+    for(let i=0;i<22;i++){
+      const x=rr()*256,y=35+rr()*135,h=18+rr()*65;
+      const rg=g.createLinearGradient(x,y,x,y+h);
+      rg.addColorStop(0,"rgba(122,62,28,.45)");rg.addColorStop(1,"rgba(122,62,28,0)");
+      g.fillStyle=rg;g.fillRect(x,y,3+rr()*5,h);
+    }
+    // 柱脚贴近地面处的黑色沥青泥渍渐变
+    const baseGrime=g.createLinearGradient(0,435,0,512);
+    baseGrime.addColorStop(0,"rgba(24,22,20,0)");baseGrime.addColorStop(1,"rgba(22,20,18,.68)");
+    g.fillStyle=baseGrime;g.fillRect(0,435,256,77);
+    const tex=new THREE.CanvasTexture(cv);
+    tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding;
+    return tex;
+  }
+  function buildAngelsGateHoops(s,root){
+    /* 洛杉矶天使之门公园标志性暖米灰工字截面弧形篮柱 + 直插地面柏油封边 + 银灰铝框透明脏污亚克力篮板 */
+    const steelTex=makeWeatheredSteelTex();
+    const poleMat=new THREE.MeshStandardMaterial({map:steelTex,bumpMap:steelTex,bumpScale:.022,color:0xc9c2b8,roughness:.84,metalness:.06});
+    const alumFrame=new THREE.MeshStandardMaterial({color:0x8e959c,roughness:.44,metalness:.46});
+    const darkSteel=new THREE.MeshStandardMaterial({color:0x252a30,roughness:.58,metalness:.36});
+    const tarBaseMat=new THREE.MeshStandardMaterial({color:0x1b1c1e,roughness:.95,metalness:.02});
+    // 略带球印污渍与 "PARK PROUD LA" 丝印的透明亚克力篮板
+    const bCv=document.createElement("canvas");bCv.width=512;bCv.height=300;
+    const bg=bCv.getContext("2d"),brr=rng(31904);
+    bg.fillStyle="rgba(226,238,248,0.16)";bg.fillRect(0,0,512,300);
+    // 亚克力板上的旧球印、海风灰尘与划痕
+    for(let i=0;i<55;i++){
+      const x=40+brr()*432,y=30+brr()*240,rad=6+brr()*22;
+      bg.fillStyle=brr()<.5?"rgba(90,96,104,0.08)":"rgba(240,244,248,0.07)";
+      bg.beginPath();bg.arc(x,y,rad,0,Math.PI*2);bg.fill();
+    }
+    bg.fillStyle="rgba(22,26,30,0.82)";bg.font="bold 14px sans-serif";bg.fillText("PARK PROUD",26,232);
+    bg.font="bold 24px sans-serif";bg.fillText("LA",56,258);
+    const boardTex=new THREE.CanvasTexture(bCv);boardTex.encoding=THREE.sRGBEncoding;
+    const glassMat=new THREE.MeshStandardMaterial({map:boardTex,roughness:.24,metalness:.06,transparent:true,opacity:.92,depthWrite:false,side:THREE.DoubleSide});
+    const markMat=new THREE.MeshStandardMaterial({color:0xf0f3f6,roughness:.42,metalness:.12});
+    const redMountMat=new THREE.MeshStandardMaterial({color:0xc8241b,roughness:.36,metalness:.28});
+    const grp=new THREE.Group();grp.name="angelsGateHoops";
+
+    const addShadowBox=(w,h,d,x,y,z,mat,rx=0,ry=0,rz=0)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;grp.add(m);return m;
+    };
+
+    // 工字/凹槽翼缘弧柱轮廓点(还原实景图侧面可见的凹槽棱线)
+    const profile=[
+      [-.95,-1.0],[.95,-1.0],[.95,-.52],[.58,-.42],[.58,.42],[.95,.52],
+      [.95,1.0],[-.95,1.0],[-.95,.52],[-.58,.42],[-.58,-.42],[-.95,-.52]
+    ];
+    hoopSupports().forEach(([z,dir])=>{
+      // 还原天使之门实景 90° 大弯弧:柱脚退至篮板后 2.28m，先直立再大弧度水平托住篮板底端(y=3.04)
+      const baseZ=z-dir*2.28;
+      const p0=new THREE.Vector3(0,-.04,baseZ);
+      const p1=new THREE.Vector3(0,1.88,baseZ+dir*.06);
+      const p2=new THREE.Vector3(0,3.04,baseZ+dir*.98);
+      const p3=new THREE.Vector3(0,3.04,z-dir*.04);
+      const curve=new THREE.CubicBezierCurve3(p0,p1,p2,p3);
+      const SEGS=26,PN=profile.length;
+      const pts=curve.getPoints(SEGS);
+      const pos=[],uv=[],idx=[];
+      for(let i=0;i<=SEGS;i++){
+        const t=i/SEGS,pt=pts[i];
+        const tan=curve.getTangent(t).normalize();
+        const right=new THREE.Vector3(1,0,0);
+        const normal=new THREE.Vector3().crossVectors(tan,right).normalize();
+        const rX=.18*(1-t)+.11*t;
+        const rZ=.235*(1-t)+.115*t;
+        for(let j=0;j<=PN;j++){
+          const [px,pz]=profile[j%PN];
+          const vx=pt.x+right.x*px*rX+normal.x*pz*rZ;
+          const vy=pt.y+right.y*px*rX+normal.y*pz*rZ;
+          const vz=pt.z+right.z*px*rX+normal.z*pz*rZ;
+          pos.push(vx,vy,vz);
+          uv.push(j/PN,t*2.4);
+        }
+      }
+      for(let i=0;i<SEGS;i++){
+        for(let j=0;j<PN;j++){
+          const a=i*(PN+1)+j,b1=(i+1)*(PN+1)+j,c=(i+1)*(PN+1)+j+1,d=i*(PN+1)+j+1;
+          idx.push(a,b1,d,b1,c,d);
+        }
+      }
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+      geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const pole=new THREE.Mesh(geo,poleMat);
+      pole.castShadow=true;pole.receiveShadow=true;grp.add(pole);
+
+      // 2) 柱脚直插地面的不规则黑色柏油封口小丘
+      const tarR=rng(9917);
+      for(let k=0;k<5;k++){
+        const ang=k*1.25+tarR()*.5;
+        const mound=new THREE.Mesh(new THREE.CylinderGeometry(.22+tarR()*.12,.30+tarR()*.14,.04+tarR()*.025,9),tarBaseMat);
+        mound.position.set(Math.cos(ang)*.10,.018,baseZ+Math.sin(ang)*.10);
+        mound.scale.set(1+tarR()*.45,1,.85+tarR()*.45);
+        mound.receiveShadow=true;grp.add(mound);
+      }
+
+      // 3) 篮板后方两根竖向黑钢加强筋 + 实景同款亮红篮筐底座外壳
+      addShadowBox(.88,.09,.10,0,3.04,z-dir*.08,darkSteel);
+      for(const sx of [-.36,.36]){
+        addShadowBox(.048,1.02,.048,sx,3.50,z-dir*.05,darkSteel);
+      }
+      addShadowBox(.26,.18,.16,0,3.04,z+dir*.05,redMountMat);
+
+      // 4) 透明带旧印亚克力篮板
+      const glass=new THREE.Mesh(new THREE.PlaneGeometry(1.86,1.06),glassMat);
+      glass.position.set(0,3.50,z+dir*.02);
+      glass.castShadow=false;glass.receiveShadow=false;grp.add(glass);
+
+      // 5) 银灰铝合金外框 + 灰色瞄准方框 (castShadow=true -> 地面投出完整镂空方框影子)
+      addShadowBox(1.94,.058,.065,0,4.03,z+dir*.02,alumFrame);
+      addShadowBox(1.94,.065,.065,0,2.97,z+dir*.02,alumFrame);
+      addShadowBox(.058,1.12,.065,-.94,3.50,z+dir*.02,alumFrame);
+      addShadowBox(.058,1.12,.065,.94,3.50,z+dir*.02,alumFrame);
+      addShadowBox(.62,.040,.022,0,3.44,z+dir*.032,markMat);
+      addShadowBox(.62,.040,.022,0,3.07,z+dir*.032,markMat);
+      addShadowBox(.040,.40,.022,-.29,3.255,z+dir*.032,markMat);
+      addShadowBox(.040,.40,.022,.29,3.255,z+dir*.032,markMat);
+    });
+    root.add(grp);
+    s.medHoops=grp;
     setPlaceHoops(true,true);
   }
   function themeHoops(s,b,faceMarks=b){
@@ -1440,165 +1665,487 @@
      基本进不了画框。所以海放在**篮筐正后方**(文档允许"主篮筐可朝向海湾或海天线"),
      白色村落压在 +x 与身后,-x 留给石墙与崖边橄榄树。
      边界气质(文档):石墙 + 海崖 + 建筑 —— 没有一段是围栏。 */
-  function med(s,b){
-    const R=s.r,M=s.mobile;
-    /* ⚠ 崖顶视角的几何:站在离崖沿 22m、落差 9.5m 的地方,近处的海全被台地自己
-       挡住,屏幕上只剩靠近地平线的一条窄带(约 3.5°),再被雾一洗就完全读成天空。
-       解法是把崖沿推近到篮筐后 7m、落差压到 4.5m —— 海带一下张开到约 8°,
-       而且最近的海只有 48m,雾吃不掉。 */
-    const CLIFF_Z=-15;                    // 崖沿:再往 -z 就是海
-    b.box(0xcdc3a8,0,-.13,17,150,.12,66); // 半岛台地(只铺到崖沿这一侧)
-
-    /* ---- 海与海天线(锚点之一)---- */
-    const sea=new THREE.Mesh(new THREE.PlaneGeometry(900,700),
-      new THREE.MeshLambertMaterial({color:0x1d6b96}));
-    sea.rotation.x=-Math.PI/2;sea.position.set(0,-4.5,CLIFF_Z-330);sea.name="medSea";
-    s.root.add(sea);s.ocean=sea;
-    /* 海面高光带:朝太阳那一侧(-x)拉一片更亮的水,文档要"海面有大面积自然高光" */
-    const glint=batch();
-    for(let i=0;i<(M?14:26);i++)
-      glint.box(0x6fb6cf,-30-R()*90,-4.46,CLIFF_Z-26-i*13-R()*8,20+R()*30,.02,.6+R()*1.6);
-    for(let i=0;i<(M?10:18);i++)
-      glint.box(0x9fd3e0,-46-R()*80,-4.44,CLIFF_Z-34-i*17-R()*9,14+R()*22,.02,.4+R()*1.0);
-    s.wave=glint.finish(s.root,"medGlint");
-
-    /* ---- 海崖:台地边缘垂下去的岩壁 ---- */
-    for(let x=-70;x<70;x+=5.4){
-      const drop=4+R()*1.6,jut=(R()-.5)*2.4;
-      b.box(0xb9ac90,x,-drop/2,CLIFF_Z-1+jut,5.6,drop,4.6,0,(R()-.5)*.12,0);
-      b.box(0xa2957c,x,-drop-.6,CLIFF_Z-2.4+jut,5.2,1.6,5.4,(R()-.5)*.2,0,0);
-      if(R()<.5)b.add("blob",0x7d8a5f,x+(R()-.5)*3,-.7-R()*1.4,CLIFF_Z-2.6,1.2+R()*1.1,.6,1+R());
-    }
-    /* 崖沿石墙(边界气质:石墙),不是围栏 —— 断续、有豁口 */
-    for(let x=-40;x<40;x+=1.15){
-      if(Math.abs(x-6)<3.2)continue;                       // 留一个下海的豁口
-      const h=.72+R()*.26;
-      b.box(R()<.5?0xd6cbb2:0xc3b79c,x,h/2,CLIFF_Z+.6,1.1,h,.85,0,(R()-.5)*.14,(R()-.5)*.05);
-    }
-
-    /* ---- 白色村落(锚点之二):+x 一侧顺坡叠上去 ---- */
-    const wallTone=[0xf2ece0,0xe8e0cf,0xdfd6c2,0xf6f1e6];
-    const house=(x,y,z,w,h,d,roof)=>{
-      b.box(wallTone[(R()*4)|0],x,y+h/2,z,w,h,d);
-      if(roof)for(let t=0;t<3;t++)b.box(0xb05f3d,x,y+h+.18+t*.34,z,w*(1-t*.17),.34,d*(1-t*.15));
-      else b.box(0xe4dccb,x,y+h+.12,z,w+.24,.24,d+.24);    // 平屋顶女儿墙
-      /* 蓝门窗 + 蓝遮阳棚 */
-      for(let dz=-d/2+1.1;dz<d/2-.6;dz+=1.9){
-        b.box(0x2c6ba4,x-w/2-.04,y+h*.52,z+dz,.07,1.35,.95);
-        if(R()<.45)b.box(0x2f7fb8,x-w/2-.5,y+h*.52+.86,z+dz,.95,.09,1.05,-.26);
-        if(R()<.4){                                        // 陶罐花盆 + 三角梅
-          b.box(0xb9714a,x-w/2-.42,y+h*.52-.72,z+dz,.34,.34,.34);
-          b.add("blob",0xc63a7a,x-w/2-.42,y+h*.52-.42,z+dz,.36,.28,.36);
-        }
+  function makeConcretePBRMaps(){
+    /* 生成可无缝平铺的沥青/水泥 PBR 法线贴图 + 粗糙度贴图:
+       让逆光下的水泥球场呈现真实的碎石颗粒掠射微高光与粗糙度起伏，彻底告别"平贴图"塑料感 */
+    const S=256,h=new Float32Array(S*S),rr=rng(71943);
+    // 多频无缝骨料高度场
+    for(let i=0;i<S*S;i++)h[i]=rr()*.55;
+    // 叠加微米级细砂砾骨料(极细颗粒,绝不显大鹅卵石凸起)
+    for(let k=0;k<700;k++){
+      const cx=rr()*S,cy=rr()*S,rad=.8+rr()*1.4,amp=(rr()-.45)*.38;
+      const r0=Math.ceil(rad);
+      for(let dy=-r0;dy<=r0;dy++)for(let dx=-r0;dx<=r0;dx++){
+        const d2=dx*dx+dy*dy;if(d2>rad*rad)continue;
+        const x=((Math.floor(cx)+dx)%S+S)%S,y=((Math.floor(cy)+dy)%S+S)%S;
+        h[y*S+x]+=amp*(1-d2/(rad*rad));
       }
+    }
+    const nCv=document.createElement("canvas");nCv.width=S;nCv.height=S;
+    const nCtx=nCv.getContext("2d"),nImg=nCtx.createImageData(S,S);
+    const rCv=document.createElement("canvas");rCv.width=S;rCv.height=S;
+    const rCtx=rCv.getContext("2d"),rImg=rCtx.createImageData(S,S);
+    const strength=1.25;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+      const xm=(x-1+S)%S,xp=(x+1)%S,ym=(y-1+S)%S,yp=(y+1)%S;
+      const dx=(h[y*S+xp]-h[y*S+xm])*strength;
+      const dy=(h[yp*S+x]-h[ym*S+x])*strength;
+      const inv=1/Math.hypot(dx,dy,1);
+      const o=(y*S+x)*4;
+      nImg.data[o]=Math.round((-dx*inv*.5+.5)*255);
+      nImg.data[o+1]=Math.round((-dy*inv*.5+.5)*255);
+      nImg.data[o+2]=Math.round((inv*.5+.5)*255);
+      nImg.data[o+3]=255;
+      // 粗糙度:颗粒凸起处略光滑(0.72)在逆光下泛微光,凹孔处更糙(0.95)
+      const rv=Math.round(THREE.MathUtils.clamp(.92-h[y*S+x]*.26,.70,.96)*255);
+      rImg.data[o]=rImg.data[o+1]=rImg.data[o+2]=rv;rImg.data[o+3]=255;
+    }
+    nCtx.putImageData(nImg,0,0);rCtx.putImageData(rImg,0,0);
+    const normalMap=new THREE.CanvasTexture(nCv);
+    const roughnessMap=new THREE.CanvasTexture(rCv);
+    for(const t of [normalMap,roughnessMap]){
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(44,54);
+      t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    }
+    return {normalMap,roughnessMap};
+  }
+  function makeWaterNormalMap(){
+    /* 生成 512x512 无缝平铺的真实海浪切线空间法线贴图(多方向毛细波+交叉浪纹)，
+       配合着色器 3 层不同速度与尺度的 UV 滚动，产生电影级锐利波光粼粼碎光 */
+    const S=256,h=new Float32Array(S*S),tau=Math.PI*2,rr=rng(55421);
+    // 多频无缝随机相干噪声 + 微幅方向涌浪，彻底消除规则斜纹网格感
+    const gridN=(freq)=>{
+      const g=new Float32Array(freq*freq);
+      for(let i=0;i<g.length;i++)g[i]=rr();
+      return (u,v)=>{
+        const x=u*freq,y=v*freq,x0=Math.floor(x)%freq,y0=Math.floor(y)%freq;
+        const x1=(x0+1)%freq,y1=(y0+1)%freq,fx=x-Math.floor(x),fy=y-Math.floor(y);
+        const sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+        const a=g[y0*freq+x0],b=g[y0*freq+x1],c=g[y1*freq+x0],d=g[y1*freq+x1];
+        return (a+(b-a)*sx)+(c-a+(a-b-c+d)*sx)*sy;
+      };
     };
-    for(let t=0;t<(M?3:4);t++){                            // 逐级抬高的台地
-      /* ⚠ tx 是**朝球场那一面的立面**,不是房子中心。
-         原来传的是中心:house(11.8,...) 配上最宽 9.4 的开间,-x 面落在 x≈7.1,
-         比边线(7.62)还靠里 —— 右底角架(x=7.2)的球员站在墙里,
-         跟随机位 (9.96,2.18,-5.44) 到篮筐的 8 条视线被整堵白墙挡死。
-         生产机位包络实测 |x|≤9.96,所以立面定在 11.9;蓝遮阳棚外挑后仍留 0.9m。 */
-      const ty=t*2.6,tx=11.9+t*7;
-      b.box(0xd8cdb3,tx+3,ty*.5,6,12,ty+.3,64);            // 挡土台
-      for(let i=0;i<(M?4:6);i++){
-        const z=-16+i*11+R()*4,h=3.4+R()*2.6,w=7+R()*2.4;
-        house(tx+w/2,ty,z,w,h,8+R()*2,R()<.7);
+    const n4=gridN(4),n8=gridN(8),n16=gridN(16),n32=gridN(32),n64=gridN(64);
+    for(let y=0;y<S;y++){
+      const v=y/S;
+      for(let x=0;x<S;x++){
+        const u=x/S;
+        // 轻微横拉(v方向频率更高)，贴合远眺海面时的横向碎波形态
+        let val=n4(u,v)*0.42+n8(u,(v*1.5)%1)*0.30+n16(u,(v*2)%1)*0.18+n32(u,v)*0.10+n64(u,v)*0.05;
+        val+=Math.sin(tau*(u*1+v*3)+0.5)*0.045+Math.sin(tau*(-u*2+v*5)+1.9)*0.03;
+        h[y*S+x]=val;
       }
-      /* 石阶:每级台地之间。t=0 的一组会埋到地面以下,而且会伸进场内,不画。 */
-      if(t)for(let k=0;k<7;k++)b.box(0xcfc3a8,tx-4.2-k*.45,ty-k*.36,-2+R()*2,.9,.36,2.6);
     }
-    /* 身后也压一排,别让 +z 露空 */
-    for(let i=0;i<(M?3:5);i++)house(8+i*8.5,0,29+R()*5,7+R()*2,3.6+R()*2,8,R()<.6);
+    const cv=document.createElement("canvas");cv.width=S;cv.height=S;
+    const ctx=cv.getContext("2d"),img=ctx.createImageData(S,S);
+    const scale=5.5;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+      const xm=(x-1+S)%S,xp=(x+1)%S,ym=(y-1+S)%S,yp=(y+1)%S;
+      const dx=(h[y*S+xp]-h[y*S+xm])*scale;
+      const dy=(h[yp*S+x]-h[ym*S+x])*scale;
+      const inv=1/Math.hypot(dx,dy,1);
+      const o=(y*S+x)*4;
+      img.data[o]=Math.round((-dx*inv*.5+.5)*255);
+      img.data[o+1]=Math.round((-dy*inv*.5+.5)*255);
+      img.data[o+2]=Math.round((inv*.5+.5)*255);
+      img.data[o+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    const tex=new THREE.CanvasTexture(cv);
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  }
+  function med(s,b){
+    /* 洛杉矶天使之门公园(Angels Gate Park)写实海崖球场:
+       Nubis 风格 Perlin-Worley 锐利体积云蓝天 + 三层滚动海浪法线贴图 GGX 碎光太平洋 + 摄影起伏草坡与 3D 草簇 + 卡塔利娜岛 */
+    const R=s.r,M=s.mobile;
+    const CLIFF_Z=-14.2;
+    const sunDir=new THREE.Vector3(8,19,-40).normalize();
 
-    /* ---- -x 一侧:矮石墙 + 橄榄树 + 灌木 ---- */
-    for(let z=-18;z<32;z+=1.15)b.box(R()<.5?0xd6cbb2:0xc3b79c,-11.4,.42,z,.85,.84,1.1,0,(R()-.5)*.12,0);
-    /* 橄榄树。树冠挂到独立 pivot 上做轻微风摆 —— 场景不能完全静止,
-       而且 world-places.test.mjs 断言每个场景的 s.plants[0] 必须存在并且会动
-       (第一版这里全部塞进静态合批,med 一进测试就是 "reading 'pivot' of undefined")。 */
-    for(let i=0;i<(M?5:9);i++){
-      const x=-14-R()*9,z=-16+i*6+R()*4,h=2.6+R()*1.5;
-      b.box(0x7a6a52,x,h*.5,z,.42+R()*.2,h,.42+R()*.2,(R()-.5)*.1,0,(R()-.5)*.1);
-      const pv=new THREE.Group();pv.position.set(x,h+.5,z);s.root.add(pv);
+    /* ---- 1) 澄澈加州深蓝晴空 + Perlin-Worley 体积云 Shader ----
+       关键原理(参考 Horizon Zero Dawn / Nubis):
+       纯 Perlin 会糊成一团灰雾;用 Worley 细胞噪声做膨胀云团轮廓(billowing) + 高频边缘侵蚀 +
+       Beer-Lambert 消光与 Powder 糖粉散射，同时保留 70% 清透饱和的太平洋钴蓝天空 */
+    const skyGeo=new THREE.SphereGeometry(110,48,32);
+    const skyMat=new THREE.ShaderMaterial({
+      side:THREE.BackSide,depthTest:false,depthWrite:false,fog:false,
+      uniforms:{uTime:{value:0},uSunDir:{value:sunDir.clone()}},
+      vertexShader:`
+        varying vec3 vDir;
+        void main(){
+          vDir=normalize(position);
+          vec4 wp=modelMatrix*vec4(position,1.0);
+          gl_Position=projectionMatrix*viewMatrix*wp;
+        }`,
+      fragmentShader:`
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        vec2 hash2(vec2 p){
+          p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));
+          return fract(sin(p)*43758.5453);
+        }
+        float vnoise(vec2 p){
+          vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+          float a=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5453);
+          float b=fract(sin(dot(i+vec2(1.,0.),vec2(127.1,311.7)))*43758.5453);
+          float c=fract(sin(dot(i+vec2(0.,1.),vec2(127.1,311.7)))*43758.5453);
+          float d=fract(sin(dot(i+vec2(1.,1.),vec2(127.1,311.7)))*43758.5453);
+          return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+        }
+        // 2D Worley 细胞噪声(1 - minDist 形成蓬松鼓起的积云花椰菜边缘)
+        float worley(vec2 p){
+          vec2 n=floor(p),f=fract(p);
+          float md=1.0;
+          for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+            vec2 g=vec2(float(i),float(j));
+            vec2 o=hash2(n+g);
+            vec2 r=g+o-f;
+            md=min(md,dot(r,r));
+          }
+          return 1.0-clamp(sqrt(md),0.0,1.0);
+        }
+        float fbm(vec2 p){
+          float v=0.0,a=0.5;
+          mat2 m=mat2(0.8,0.6,-0.6,0.8);
+          for(int i=0;i<5;i++){v+=a*vnoise(p);p=m*p*2.04+vec2(2.3,1.7);a*=0.5;}
+          return v;
+        }
+        float cloudShape(vec2 uv, float t){
+          vec2 wind=vec2(t*0.008,t*0.0025);
+          // 主视向(-Z)处 uv.y 约在 -1.8..-5.0，把斜掠云带精准落在篮筐正后上方蓝天中，同时左右留出清透钴蓝晴空
+          vec2 diag=vec2(uv.x*0.34+uv.y*0.18, uv.y*0.72-uv.x*0.26);
+          float band=exp(-pow((diag.y+2.35)*0.68,2.0))*1.05 + exp(-pow((diag.y+4.6)*0.75,2.0))*0.55;
+          // Perlin-Worley 混合:Worley 做立体鼓包，高频 fbm 做云缘絮状拉丝侵蚀
+          vec2 p=diag*0.95+wind;
+          float w1=worley(p*1.10);
+          float w2=worley(p*2.45-wind*1.4);
+          float perlin=fbm(p*1.35+vec2(3.2,1.1));
+          float erode=fbm(p*4.4-wind*2.2);
+          float base=mix(perlin,w1*0.66+w2*0.34,0.58)*band;
+          float c=smoothstep(0.28,0.62,base-erode*0.16);
+          return c;
+        }
+        void main(){
+          vec3 d=normalize(vDir);
+          vec3 L=normalize(uSunDir);
+          float h=clamp(d.y,0.0,1.0);
+          // 真实相机直出感的加州低饱和灰钴蓝渐变 + 海岸 Marine Layer 奶灰蓝薄雾带(海天一体柔和过渡)
+          vec3 zenith=vec3(0.10,0.36,0.66);
+          vec3 midSky=vec3(0.22,0.55,0.82);
+          vec3 lowSky=vec3(0.52,0.79,0.93);
+          vec3 marineMist=vec3(0.73,0.80,0.85);
+          vec3 sky=mix(marineMist,lowSky,smoothstep(0.0,0.085,h));
+          sky=mix(sky,midSky,smoothstep(0.06,0.28,h));
+          sky=mix(sky,zenith,smoothstep(0.24,0.76,h));
+
+          // 克制柔和的逆光太阳大气微光(不炸白、不刺眼)
+          float cosT=max(dot(d,L),0.0);
+          sky+=vec3(0.86,0.92,0.96)*pow(cosT,12.0)*0.12;
+          sky+=vec3(0.98,0.97,0.94)*pow(cosT,180.0)*0.22;
+
+          // 极轻薄柔和高空丝缕卷云(保留干净开阔渐变蓝天，不再用大白团压住篮筐)
+          if(d.y>0.04){
+            vec2 uv=d.xz/(d.y+0.12)*1.35;
+            vec2 wind=vec2(uTime*0.004,uTime*0.0015);
+            vec2 diag=vec2(uv.x*0.30+uv.y*0.16, uv.y*0.65-uv.x*0.22);
+            float w=fbm(diag*1.15+wind)*0.65+fbm(diag*2.6-wind*1.4)*0.35;
+            float veil=smoothstep(0.54,0.82,w)*smoothstep(0.04,0.22,d.y)*smoothstep(0.85,0.35,d.y);
+            vec3 veilCol=mix(vec3(0.82,0.88,0.93),vec3(0.96,0.97,0.98),0.6);
+            sky=mix(sky,veilCol,veil*0.24);
+          }
+          gl_FragColor=vec4(sky,1.0);
+        }`
+    });
+    const sky=new THREE.Mesh(skyGeo,skyMat);sky.name="medSky";sky.renderOrder=-100;sky.frustumCulled=false;
+    s.root.add(sky);s.medSky=sky;s.medSkyShader=skyMat;
+
+    /* ---- 2) 柔和丝绸感水平涌浪太平洋 Shader + 与天空同色 Marine Layer 无缝海天融合 ---- */
+    const waterNormalTex=makeWaterNormalMap();
+    const seaGeo=new THREE.PlaneGeometry(960,460,1,1);
+    seaGeo.rotateX(-Math.PI/2);
+    const seaMat=new THREE.ShaderMaterial({
+      fog:false,
+      uniforms:{uTime:{value:0},uSunDir:{value:sunDir.clone()},uNormalMap:{value:waterNormalTex}},
+      vertexShader:`
+        varying vec3 vWorld;
+        void main(){
+          vec4 wp=modelMatrix*vec4(position,1.0);
+          vWorld=wp.xyz;
+          gl_Position=projectionMatrix*viewMatrix*wp;
+        }`,
+      fragmentShader:`
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform sampler2D uNormalMap;
+        varying vec3 vWorld;
+        void main(){
+          vec3 V=normalize(cameraPosition-vWorld);
+          vec3 L=normalize(uSunDir);
+          float dist=length(vWorld.xz-cameraPosition.xz);
+
+          // 横向拉长 4:1 的柔和水平长涌浪(贴近高崖俯瞰真实太平洋的丝绸质感，无高频碎噪点)
+          vec2 uvLong=vec2(vWorld.x*0.0085,vWorld.z*0.036);
+          vec3 n1=texture2D(uNormalMap,uvLong+vec2(uTime*0.005,-uTime*0.010)).rgb*2.0-1.0;
+          vec3 n2=texture2D(uNormalMap,uvLong*1.85+vec2(-uTime*0.008,uTime*0.007)).rgb*2.0-1.0;
+          float distFade=1.0-smoothstep(40.0,260.0,dist)*0.68;
+          vec2 slope=(n1.xy*0.58+n2.xy*0.32)*0.11*distFade;
+          vec3 N=normalize(vec3(slope.x, 1.0, slope.y));
+          vec3 H=normalize(L+V);
+
+          // 克制的低饱和太平洋灰蓝水色 + 水平长涌浪明暗带
+          float swellBand=sin(vWorld.z*0.14+n1.x*2.4+uTime*0.45)*0.5+0.5;
+          vec3 waterNear=vec3(0.22,0.42,0.59);
+          vec3 waterFar=vec3(0.36,0.56,0.70);
+          vec3 waterCol=mix(waterNear,waterFar,smoothstep(20.0,200.0,dist));
+          waterCol*=mix(0.92,1.06,swellBand*distFade);
+
+          // 柔和菲涅尔天光反射
+          float NdotV=max(dot(N,V),0.001);
+          float F=0.02+0.98*pow(1.0-NdotV,4.5);
+          vec3 marineMist=vec3(0.73,0.80,0.85);
+          vec3 reflSky=mix(marineMist,vec3(0.42,0.68,0.86),0.45);
+          vec3 col=mix(waterCol,reflSky,clamp(F*0.58+0.08,0.0,0.72));
+
+          // 极柔和克制的水平丝绸微光(绝不炸白刺眼)
+          float NdotH=max(dot(N,H),0.0);
+          float softSheen=pow(NdotH,32.0);
+          float microGlint=pow(NdotH,180.0);
+          vec2 toSea=normalize(vWorld.xz-cameraPosition.xz);
+          float sunPath=smoothstep(0.86,0.996,dot(toSea,normalize(L.xz)));
+          float rippleBreak=smoothstep(-0.10,0.18,n1.y+n2.y*0.5);
+          col+=vec3(0.84,0.90,0.95)*softSheen*sunPath*(0.16+0.16*rippleBreak);
+          col+=vec3(0.96,0.97,0.98)*microGlint*sunPath*(0.35+0.45*rippleBreak);
+
+          // 远海与天空底部的 Marine Layer 海雾严格同色无缝融合(彻底消灭硬海天线!)
+          float haze=smoothstep(85.0,330.0,dist);
+          col=mix(col,marineMist,haze);
+          gl_FragColor=vec4(col,1.0);
+        }`
+    });
+    const sea=new THREE.Mesh(seaGeo,seaMat);
+    sea.position.set(0,-4.4,CLIFF_Z-225);sea.name="medSea";
+    s.root.add(sea);s.ocean=sea;s.medOceanShader=seaMat;
+
+    /* ---- 3) 远海卡塔利娜岛保持极淡融入海雾，不做生硬切线 ---- */
+
+    /* ---- 4) 摄影纹理起伏海崖草坡 + 1800 株风吹 3D 草叶(彻底告别纯色方块草地) ---- */
+    b.box(0x6e7379,0,-.13,15,150,.12,62);
+    const grassTex=new THREE.TextureLoader().load("assets/meadow/leafy-grass.jpg");
+    grassTex.wrapS=grassTex.wrapT=THREE.RepeatWrapping;grassTex.repeat.set(22,5);
+    grassTex.encoding=THREE.sRGBEncoding;
+    grassTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    const bermGeo=new THREE.PlaneGeometry(176,30,72,16);
+    bermGeo.rotateX(-Math.PI/2);
+    const bp=bermGeo.attributes.position,bCol=new Float32Array(bp.count*3),tmpC=new THREE.Color();
+    const bermHeight=(x,z)=>{
+      // z=0 是靠近球场底线边缘(CLIFF_Z+1.6), z=-30 向海崖下方跌落
+      const d=Math.max(0,-z);
+      const slope=d<5.2?(Math.sin(d/5.2*Math.PI)*.26-d*.03):(-.15-(d-5.2)*.34);
+      const hill=Math.sin(x*.065+1.1)*.28+Math.cos(x*.13)*.14;
+      const leftRise=x<-18?Math.pow((-18-x)/36,1.6)*2.4:0;
+      return slope+(d>1.2?hill*Math.min(1,(d-1.2)/4)+leftRise*Math.min(1,d/6):0);
+    };
+    for(let i=0;i<bp.count;i++){
+      const x=bp.getX(i),lz=bp.getZ(i)-15; // lz in [-30, 0]
+      const y=bermHeight(x,lz);
+      bp.setXYZ(i,x,y,lz);
+      // 深沉稳重的加州橄榄草绿(压低刺眼亮黄感，贴近实景草坪)
+      const sunK=THREE.MathUtils.clamp(.48+y*.24+Math.sin(x*.23+lz*.31)*.06,.20,1.0);
+      tmpC.setRGB(.24+.18*sunK,.35+.21*sunK,.12+.07*sunK);
+      bCol[i*3]=tmpC.r;bCol[i*3+1]=tmpC.g;bCol[i*3+2]=tmpC.b;
+    }
+    bermGeo.setAttribute("color",new THREE.BufferAttribute(bCol,3));
+    bermGeo.computeVertexNormals();
+    const bermMat=new THREE.MeshStandardMaterial({
+      map:grassTex,bumpMap:grassTex,bumpScale:.045,vertexColors:true,
+      roughness:.92,metalness:0
+    });
+    const berm=new THREE.Mesh(bermGeo,bermMat);
+    berm.position.set(0,.02,CLIFF_Z+1.6);
+    berm.receiveShadow=true;berm.name="laGrassBerm";
+    s.root.add(berm);
+
+    // 1800 株低矮细密加州海崖草簇，自然融入摄影草坪纹理
+    {
+      const count=M?700:1800;
+      const bladeGeo=new THREE.ConeGeometry(.024,.14,3);
+      bladeGeo.translate(0,.07,0);
+      const bladeMat=new THREE.MeshLambertMaterial({color:0x445e22});
+      const blades=new THREE.InstancedMesh(bladeGeo,bladeMat,count);
+      const dum=new THREE.Object3D(),cTmp=new THREE.Color();
+      for(let i=0;i<count;i++){
+        const gx=(R()-.5)*64;
+        const gz=-.25-Math.pow(R(),1.35)*6.4;
+        const gy=bermHeight(gx,gz)+.005;
+        dum.position.set(gx,gy,CLIFF_Z+1.6+gz);
+        dum.rotation.set((R()-.5)*.45,R()*6.283,(R()-.5)*.45);
+        const sc=.75+R()*.85;
+        dum.scale.set(sc,.65+R()*.75,sc);
+        dum.updateMatrix();
+        blades.setMatrixAt(i,dum.matrix);
+        const tint=.78+R()*.26;
+        cTmp.setRGB(.30*tint,.44*tint,.16*tint);
+        blades.setColorAt(i,cTmp);
+      }
+      blades.instanceMatrix.needsUpdate=true;
+      if(blades.instanceColor)blades.instanceColor.needsUpdate=true;
+      blades.name="laGrassBlades";
+      s.root.add(blades);
+    }
+
+    // 球场外围风化水泥路缘石
+    b.box(0x8a8f95,0,.02,CLIFF_Z+1.75,38,.08,.28);
+
+    /* ---- 5) 草坡上并肩看海的逆光剪影观众 + 崖边野黄花与灌木 ---- */
+    const sitters=[[4.2,CLIFF_Z-.2],[5.4,CLIFF_Z-.3]];
+    sitters.forEach(([sx,sz],idx)=>{
+      const col=idx===0?0x181e25:0x1f262e;
+      b.box(col,sx,.36,sz,.36,.48,.24);
+      b.add("sphere",col,sx,.72,sz,.14,.15,.14);
+      b.box(col,sx-.09,.16,sz-.24,.13,.16,.36);
+      b.box(col,sx+.09,.16,sz-.24,.13,.16,.36);
+    });
+    // 崖沿克制低饱和海岸野草与微黄野花(避免刺眼亮黄圆球)
+    for(let i=0;i<(M?10:20);i++){
+      const fx=-22+R()*48,fz=CLIFF_Z-3.2-R()*3.2;
+      const fy=bermHeight(fx,fz-(CLIFF_Z+1.6));
+      b.add("blob",i%3===0?0x9c9232:(i%3===1?0x6e782c:0x3a5220),fx,fy+.12,fz,.28+R()*.36,.15+R()*.14,.26+R()*.32);
+    }
+    // 零星低矮海岸灌木丛
+    for(const [bx,bz,bs] of [[-12.5,CLIFF_Z-1.4,.95],[8.8,CLIFF_Z-1.2,.82],[13.5,CLIFF_Z-1.8,1.05],[-22,CLIFF_Z-2.6,1.2]]){
+      for(let k=0;k<4;k++){
+        b.add("blob",k%2?0x3a5220:0x4b6629,bx+(R()-.5)*.6*bs,.26*bs+k*.07,bz+(R()-.5)*.5*bs,(.42+R()*.28)*bs,(.30+R()*.22)*bs,(.40+R()*.25)*bs);
+      }
+    }
+
+    /* ---- 6) 保持篮筐后方海平面 100% 开阔无遮挡(不放挡海的树) ---- */
+
+    /* ---- 7) 圣佩德罗真实周边环境:左右缓升半山草坡 + 韩国友谊钟亭 + 南加州海岸山坡民居 ---- */
+    const hillMat=new THREE.MeshStandardMaterial({
+      map:grassTex,bumpMap:grassTex,bumpScale:.04,vertexColors:true,roughness:.93,metalness:0
+    });
+    const buildHill=(cx,cz,w,d,peakX,peakH,name)=>{
+      const hg=new THREE.PlaneGeometry(w,d,28,20);hg.rotateX(-Math.PI/2);
+      const hp=hg.attributes.position,hc=new Float32Array(hp.count*3),c=new THREE.Color();
+      for(let i=0;i<hp.count;i++){
+        const lx=hp.getX(i),lz=hp.getZ(i);
+        // 向外侧(peakX方向)平滑抬升为加州半山坡，靠球场一侧平滑落回 y=0
+        const t=THREE.MathUtils.clamp((lx*Math.sign(peakX)+w*.42)/(w*.84),0,1);
+        const ridge=Math.pow(t,1.55)*peakH*(.72+.28*Math.cos(lz/d*Math.PI));
+        const undul=Math.sin((cx+lx)*.09)*Math.cos((cz+lz)*.08)*.55*t;
+        const y=Math.max(-.12,ridge+undul);
+        hp.setY(i,y);
+        // 加州阳光草坡 + 干草金黄混色
+        const k=THREE.MathUtils.clamp(.48+y/Math.max(peakH,1)*.42+Math.sin(lx*.2+lz*.2)*.07,.25,1);
+        c.setRGB(.46+.28*k,.55+.26*k,.22+.12*k);
+        hc[i*3]=c.r;hc[i*3+1]=c.g;hc[i*3+2]=c.b;
+      }
+      hg.setAttribute("color",new THREE.BufferAttribute(hc,3));
+      hg.computeVertexNormals();
+      const hm=new THREE.Mesh(hg,hillMat);hm.position.set(cx,0,cz);hm.receiveShadow=true;hm.name=name;
+      s.root.add(hm);
+    };
+    // 左侧(-X)圣佩德罗草丘半山坡(承载韩国友谊钟亭)
+    buildHill(-36,6,48,54,-1,6.8,"sanPedroLeftHill");
+    // 右侧(+X)圣佩德罗半山坡(承载加州海岸山坡住宅群)
+    buildHill(36,8,48,58,1,7.8,"sanPedroRightHill");
+    // 后方(+Z)缓缓抬升的山坡与社区背景
+    {
+      const bg=new THREE.PlaneGeometry(140,42,36,12);bg.rotateX(-Math.PI/2);
+      const bp2=bg.attributes.position,bc2=new Float32Array(bp2.count*3),c=new THREE.Color();
+      for(let i=0;i<bp2.count;i++){
+        const lx=bp2.getX(i),lz=bp2.getZ(i);
+        const t=THREE.MathUtils.clamp((lz+21)/42,0,1);
+        const y=Math.pow(t,1.5)*7.2+Math.sin(lx*.07)*.6*t;
+        bp2.setY(i,y);
+        c.setRGB(.48+.22*t,.56+.20*t,.24+.10*t);
+        bc2[i*3]=c.r;bc2[i*3+1]=c.g;bc2[i*3+2]=c.b;
+      }
+      bg.setAttribute("color",new THREE.BufferAttribute(bc2,3));bg.computeVertexNormals();
+      const bm=new THREE.Mesh(bg,hillMat);bm.position.set(0,0,42);bm.receiveShadow=true;bm.name="sanPedroBackHill";
+      s.root.add(bm);
+    }
+
+    // 地标:天使之门「韩国友谊钟亭 (Korean Friendship Bell)」坐落在左侧草丘高点
+    {
+      const kx=-33,ky=4.2,kz=-8;
+      // 八角石台基座
+      b.box(0xd4cbb8,kx,ky+.45,kz,6.8,.9,6.8);
+      b.box(0xc2b8a3,kx,ky+.98,kz,6.0,.24,6.0);
+      // 12 根朱红亭柱
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        b.box(0x9a2c22,kx+Math.cos(a)*2.45,ky+2.65,kz+Math.sin(a)*2.45,.28,3.2,.28);
+      }
+      // 中央青铜友谊大钟
+      b.add("sphere",0x4a5b4e,kx,ky+2.25,kz,.78,1.05,.78);
+      // 传统双层飞檐黛青瓦顶
+      b.box(0x2c4b47,kx,ky+4.45,kz,7.6,.48,7.6);
+      b.box(0x233d3a,kx,ky+5.05,kz,5.4,.56,5.4);
+      b.box(0x1d3330,kx,ky+5.65,kz,3.2,.52,3.2);
+      b.box(0xc7a354,kx,ky+6.12,kz,.35,.55,.35); // 亭顶金刹
+    }
+
+    // 南加州圣佩德罗半山坡住宅群(沿 +X 山坡与 +Z 后坡错落分布，暖灰泥外墙 + 红陶瓦/深灰坡顶)
+    const stucco=[0xe6ddd0,0xd9cebc,0xcad4dc,0xded5c5,0xebe4d8,0xd2c4b0];
+    const roofs=[0xa65338,0x42474e,0x8f4933,0x52565c];
+    const addHillHouse=(hx,hy,hz,w,h,d,rotY,idx)=>{
+      const wallC=stucco[idx%stucco.length],roofC=roofs[idx%roofs.length];
+      b.box(wallC,hx,hy+h*.5,hz,w,h,d,0,rotY,0);
+      // 斜坡屋顶(三层收窄瓦顶)
+      b.box(roofC,hx,hy+h+.22,hz,w+.35,.32,d+.35,0,rotY,0);
+      b.box(roofC,hx,hy+h+.58,hz,w*.74,.38,d*.74,0,rotY,0);
+      b.box(roofC,hx,hy+h+.92,hz,w*.44,.32,d*.44,0,rotY,0);
+      // 朝向球场一侧的玻璃窗与白色窗框
+      const faceSign=hx>0?-1:1;
+      for(let wz=-d*.28;wz<=d*.28+.01;wz+=d*.28){
+        b.box(0x2a3b4c,hx+faceSign*(w*.5+.03),hy+h*.62,hz+wz,.08,.85,1.05,0,rotY,0);
+      }
+      // 山坡挡土墙底座
+      b.box(0x9a9488,hx,hy-.45,hz,w+.4,1.1,d+.4,0,rotY,0);
+    };
+    const rightHouses=[
+      [25,1.8,-7,6.2,3.4,5.4,-.12],[29,3.2,2,6.8,3.6,6.0,-.08],[26,2.1,11,5.8,3.2,5.2,.05],
+      [38,4.9,-4,7.2,3.8,6.2,-.1],[41,5.6,7,6.6,3.5,5.8,-.05],[35,4.2,17,6.4,3.4,5.5,.08],
+      [48,6.8,-10,7.0,3.8,6.0,-.14],[49,7.1,14,6.8,3.6,5.8,.04]
+    ];
+    rightHouses.forEach((p,i)=>{if(!M||i<5)addHillHouse(p[0],p[1],p[2],p[3],p[4],p[5],p[6],i);});
+    const backHouses=[
+      [-26,3.6,33,6.6,3.5,5.6,.12],[-12,2.8,34,6.4,3.4,5.4,.04],[4,3.0,35,6.8,3.6,5.8,-.04],
+      [18,3.5,33,6.4,3.5,5.5,-.1],[32,4.6,31,7.0,3.7,6.0,-.14]
+    ];
+    backHouses.forEach((p,i)=>{if(!M||i<3)addHillHouse(p[0],p[1],p[2],p[3],p[4],p[5],p[6],i+4);});
+
+    // 公园草坡边的木质野餐桌椅(天使之门公园标配)
+    for(const [tx,ty,tz] of [[-16.5,.45,-3.5],[17.2,.55,-2.5],[16.8,.45,6.5]]){
+      b.box(0x7c5f46,tx,ty+.74,tz,1.8,.08,.9);
+      b.box(0x5c4635,tx,ty+.37,tz-.32,1.5,.74,.1);
+      b.box(0x5c4635,tx,ty+.37,tz+.32,1.5,.74,.1);
+      b.box(0x7c5f46,tx,ty+.44,tz-.72,1.8,.07,.32);
+      b.box(0x7c5f46,tx,ty+.44,tz+.72,1.8,.07,.32);
+    }
+
+    /* ---- 8) 两侧山坡加州棕榈与海岸松柏(树冠随海风微摆) ---- */
+    const palmSpots=[[-22,-10,1.05],[-27,6,1.12],[-19,14,.95],[21,-9,1.02],[24,6,1.08],[19,16,.96],[32,-12,1.15]];
+    palmSpots.forEach(([px,pz,sc],idx)=>{
+      if(M&&idx%2===1)return;
+      const baseH=Math.abs(px)>25?2.2:.8;
+      const h=(5.4+R()*1.8)*sc;
+      b.box(0x5c4d3e,px,baseH+h*.5,pz,.24*sc,h,.24*sc,(R()-.5)*.08,0,(R()-.5)*.08);
+      const pv=new THREE.Group();pv.position.set(px,baseH+h,pz);s.root.add(pv);
       const lb=batch();
-      for(let k=0;k<5;k++){                                 // 橄榄树:灰绿细碎叶团
-        const a=R()*6.283,d=1+R()*1.2;
-        lb.add("blob",R()<.5?0x8a9b78:0x6f8367,Math.cos(a)*d,R()*1.1,Math.sin(a)*d,
-          1+R()*.8,.6+R()*.5,1+R()*.8,(R()-.5)*.8,a,(R()-.5)*.8);
-      }
-      lb.finish(pv,"medOliveCanopy");
-      s.plants.push({pivot:pv,phase:R()*6.28,amp:.026});
-    }
-    /* 崖边三角梅:更轻的摆幅,贴着石墙 */
-    for(let i=0;i<(M?3:6);i++){
-      const x=-8+R()*22,z=CLIFF_Z+1.4;
-      const pv=new THREE.Group();pv.position.set(x,.85,z);s.root.add(pv);
-      const fb=batch();
-      for(let k=0;k<4;k++)fb.add("blob",R()<.5?0xc63a7a:0xd9598f,(R()-.5)*.9,R()*.5,(R()-.5)*.6,
-        .34+R()*.28,.22+R()*.18,.3+R()*.24);
-      fb.finish(pv,"medBougainvillea");
-      s.plants.push({pivot:pv,phase:R()*6.28,amp:.05});
-    }
-    for(let i=0;i<(M?8:16);i++){
-      const x=-12-R()*12,z=-18+R()*50;
-      b.add("blob",R()<.5?0x8d9a72:0x76855f,x,.32,z,.9+R()*.9,.5,.9+R()*.8);
-    }
-
-
-    /* ---- 伸出的崖角 + 阶梯白村落(计划 §D:"部分组团延伸到篮筐侧后方,进入主要画面")----
-       上一轮把白墙按朝场立面重新定位(从压在场里的 x≈7.1 挪到 11.9)之后,
-       最近一组房子落到画框右缘之外 —— 主投篮画面里一点白墙都读不到了。
-       这里不是把村子搬回来,而是按 §D 让一段崖角从 +x 伸进海里、村落顺坡叠下去。
-       ⚠ 只占画框右侧:投篮机位在 z=-16 处右边界 x≈9.6、z=-24 处 12.3,
-         所以崖角从 x≈6 起步,海与海天线仍然占住中间和左边(§D 验收:海的可见宽度不退步)。 */
-    for(let i=0;i<(M?3:4);i++){
-      /* cx 起点必须够靠内:投篮机位在 z=-19 处的右边界只有 x≈10.6,
-         从 6.2 起步的话只有第一栋房子擦到画框边。挪到 2.2 之后村落真的进画面,
-         同时仍然只占右侧约四分之一,海和海天线保住左边(§D 验收)。 */
-      const z0=-17.5-i*7.6,cx=2.2+i*3.2,top=-.1-i*.55;        // 越伸向海里越低
-      b.box(0xa2957a,cx+9,top-2.6,z0-3.4,20+i*3,5.2,8.6);      // 崖体
-      b.box(0xbfb69c,cx+9,top,z0-3.4,20+i*3,.34,8.6);          // 台顶
-      b.box(0xcfc3a8,cx-.4,top+.42,z0-3.4,.5,.85,8.6);         // 台沿矮石墙
-      for(let k=0;k<3;k++){
-        const hx=cx+2.4+k*4.2,hz=z0-1.4-(k%2)*3.2,hh=2.9+R()*1.8-i*.3;
-        b.box([0xf2ede2,0xe7e0d1,0xdcd4c3][(k+i)%3],hx,top+hh/2+.17,hz,3.6,hh,3.8);
-        b.box(0xc0554a,hx,top+hh+.42,hz,3.9,.24,4.1);          // 陶土压顶
-        b.box(0x2f6ba4,hx-1.86,top+hh*.5,hz,.09,1.15,.85);     // 蓝门窗
-        if((k+i)%2===0)b.box(0x2f7fb8,hx-2.3,top+hh*.5+.78,hz,.95,.09,1.05,-.26);
-        if((k+i)%3===0){                                        // 墙脚三角梅,成组不散撒
-          b.box(0xb9714a,hx-1.9,top+.22,hz+1.5,.36,.44,.36);
-          b.add("blob",0xc63a7a,hx-1.9,top+.7,hz+1.5,.42,.3,.4);
+      for(let k=0;k<7;k++){
+        const a=k*Math.PI*2/7;
+        for(let seg=0;seg<3;seg++){
+          lb.box(seg%2?0x466b32:0x365726,Math.cos(a)*(.45+seg*.62)*sc,.35-seg*seg*.12,Math.sin(a)*(.45+seg*.62)*sc,
+            .50*sc,.09,1.02*sc,.12+seg*.18,a+Math.PI/2);
         }
       }
-      if(i)for(let k=0;k<5;k++)b.box(0xcfc3a8,cx-1.2-k*.5,top+.55-k*.18,z0+1.8,.8,.34,2.4);
-    }
-    /* ---- 三个节点(§D)。全部压在 x≥11.2 —— 生产机位包络实测 |x|≤9.96。 ---- */
-    // ① 蓝门小院:低院墙围出一小块,门是蓝的,门前三级石阶
-    b.box(0xe6dfd0,11.7,.72,3.6,.34,1.44,5.4);
-    b.box(0xcfc3a8,11.7,1.5,3.6,.5,.14,5.6);
-    b.box(0x2f6ba4,11.74,.72,3.6,.09,1.3,1.5);
-    b.box(0xe6dfd0,13.8,.72,1.05,4.5,1.44,.34);
-    for(let k=0;k<3;k++)b.box(0xc9bda1,12.3+k*.46,.1+k*.06,3.6,.46,.2+k*.12,2.2);
-    // ② 葡萄藤架露台:四根柱 + 横梁 + 藤叶,下面两组桌椅
-    for(const dx of [11.9,15.3])for(const dz of [-3.6,1.1])b.box(0x7a6a52,dx,1.14,dz,.16,2.28,.16);
-    for(const dz of [-3.6,1.1])b.box(0x7a6a52,13.6,2.3,dz,3.7,.14,.16);
-    for(let k=0;k<6;k++)b.box(0x6b7a4a,13.6,2.42,-3.5+k*.94,3.9,.1,.5);
-    for(let k=0;k<7;k++)b.add("blob",k%2?0x557045:0x6b8a4e,12.2+k*.5,2.58,-3.4+((k*3)%5)*.9,.55,.24,.5);
-    for(const [tx,tz] of [[13,-2.4],[14.2,.1]]){
-      b.box(0xd8cdb3,tx,.74,tz,.9,.09,.9);b.box(0x8a7a60,tx,.37,tz,.13,.74,.13);
-      for(const [ox,oz] of [[-.75,0],[.75,.15]]){
-        b.box(0x2f6ba4,tx+ox,.45,tz+oz,.4,.07,.4);b.box(0x2f6ba4,tx+ox,.72,tz+oz-.2,.4,.6,.07);
-      }
-    }
-    // ③ 向海下行的石阶:从场地侧门一路降到岸边路径,给"能走下去"一个交代
-    for(let k=0;k<10;k++)b.box(0xcfc3a8,11.4+k*.34,-.06-k*.44,-11.2-k*.95,2,.44,1.25);
-    b.box(0xbfb69c,15,-4.3,-21.4,7,.3,4);                       // 岸边平台
-    /* ---- 远景帆船 ---- */
-    for(let i=0;i<(M?2:4);i++){
-      const x=-58+R()*96,z=CLIFF_Z-44-R()*58;
-      b.box(0xe9e4d6,x,-4.1,z,3.4,.7,1.3);
-      b.box(0xf6f3ea,x,-2.6,z,.10,2.6,.10);
-      b.box(0xf9f7f0,x+.5,-2.9,z,1.5,1.9,.06,0,0,-.16);
-    }
+      lb.finish(pv,"laCoastPalm");
+      s.plants.push({pivot:pv,phase:R()*6.28,amp:.032});
+    });
   }
   function coast(s,b){
     // 1. Vice Beach (Ocean Drive) 热带棕榈海滩球场：篮筐后方低矮草坡悬崖，直面加勒比-太平洋晚霞海面
@@ -2054,6 +2601,8 @@
       setPlaceHoops(true,true);
     }else if(name==="lunarCrater"){
       buildLunarAerospaceHoops(s,root);
+    }else if(name==="medCliff"){
+      buildAngelsGateHoops(s,root);
     }else if(name==="rainforest"){
       setPlaceHoops(true,true);
     }else{
@@ -2061,20 +2610,29 @@
     }
     const architecture=b.finish(root,`placeArchitecture:${name}`);
     if(name==="rainforest"&&architecture)architecture.castShadow=true;
-    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"){clouds(s);}
+    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="medCliff"){clouds(s);}
     if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="rainforest"){makeBirdPool(s);}
     if(name==="outdoorSunny"){scene.fog.near=52;scene.fog.far=145;}
     if(name==="shonanCoast"){scene.fog.near=58;scene.fog.far=190;}
-    if(name==="medCliff"){scene.fog.near=95;scene.fog.far=330;}
+    if(name==="medCliff"){scene.fog.near=135;scene.fog.far=440;}
     if(name==="lunarCrater"){scene.fog.near=160;scene.fog.far=380;}
     if(name==="tokyoRooftop"){scene.fog.near=210;scene.fog.far=820;}
     if(name!=="lunarCrater"&&name!=="flowerCourt"&&name!=="rainforest"){
-      const tex=surface(name),m=courtFloor.material;courtFloor.userData.placeTexture=tex;m.map=tex;m.color.setHex(0xffffff);m.roughnessMap=null;
-      /* Rain has a water film; forest soil stays rough, with only a faint damp sheen. */
-      m.roughness=name==="rainyCourt"?.62:(name==="tokyoRooftop"?.46:(name==="shonanCoast"?.92:(name==="medCliff"?.88:.95)));
-      m.clearcoat=name==="rainyCourt"?.12:(name==="tokyoRooftop"?.22:0);
-      if(m.clearcoatRoughness!==undefined)m.clearcoatRoughness=(name==="rainyCourt"||name==="tokyoRooftop")?.24:.5;
-      m.envMapIntensity=name==="tokyoRooftop"?.18:.04;m.needsUpdate=true;
+      const tex=surface(name),m=courtFloor.material;courtFloor.userData.placeTexture=tex;m.map=tex;m.color.setHex(0xffffff);
+      if(name==="medCliff"){
+        const pbr=makeConcretePBRMaps();
+        m.normalMap=pbr.normalMap;m.normalScale=new THREE.Vector2(.15,.15);
+        m.roughnessMap=pbr.roughnessMap;m.roughness=1.0;
+        m.clearcoat=0;m.envMapIntensity=.22;
+      }else{
+        m.normalMap=null;m.roughnessMap=null;
+        /* Rain has a water film; forest soil stays rough, with only a faint damp sheen. */
+        m.roughness=name==="rainyCourt"?.62:(name==="tokyoRooftop"?.46:(name==="shonanCoast"?.92:.95));
+        m.clearcoat=name==="rainyCourt"?.12:(name==="tokyoRooftop"?.22:0);
+        if(m.clearcoatRoughness!==undefined)m.clearcoatRoughness=(name==="rainyCourt"||name==="tokyoRooftop")?.24:.5;
+        m.envMapIntensity=name==="tokyoRooftop"?.18:.04;
+      }
+      m.needsUpdate=true;
     }
     if(name==="outdoorSunny"||name==="beachSunset")buildViceAtmosphere(s);
     const hidden=["courtZone","courtLine","courtMark","nearCourtCrowdRoot"];
@@ -2088,6 +2646,9 @@
     if(s.rainforest)AIBARainforest.update(s,dt,progress);
     s.plants.forEach(p=>{const t=s.time,phase=p.phase;p.pivot.rotation.z=(Math.sin(t*.8+phase)+.32*Math.sin(t*1.73+phase*2))*p.amp;p.pivot.rotation.x=Math.sin(t*.61+phase)*p.amp*.55;});
     if(s.meadowWind)s.meadowWind.value=s.time;
+    if(s.medSkyShader)s.medSkyShader.uniforms.uTime.value=s.time;
+    if(s.medSky&&typeof camera!=="undefined"&&camera)s.medSky.position.copy(camera.position);
+    if(s.medOceanShader)s.medOceanShader.uniforms.uTime.value=s.time;
     /* 湘南的浪:整片泡沫缓慢向岸推移,循环 —— 和 beachSunset 的 s.wave 同机制,
        但那边由日落进度驱动,这里只跟时间。 */
     if(s.name==="shonanCoast"&&s.wave)s.wave.position.z=(s.time*.5)%11;

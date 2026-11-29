@@ -80,6 +80,12 @@
       bloomThreshold:.90,bloomStrength:.31,highlightsOnly:true,
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
+    medCliff:{
+      exposure:0.96,contrast:1.05,saturation:0.94,lift:-.004,
+      warmR:1.004,warmG:1.0,warmB:.996,
+      bloomThreshold:.96,bloomStrength:.12,highlightsOnly:true,
+      vignette:.10,dof:0.14,dofNear:28,dofFar:95
+    },
     /* 真实球馆/转播观感。和 indoor 是**相反**的两个方向,不是强弱之分:
          indoor —— 舞台聚光:压暗角、拉对比,把主体从暗背景里抠出来。
                    v2.20 实主角/观众亮度比 2.5,那是舞台灯的比例。

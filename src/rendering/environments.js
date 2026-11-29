@@ -661,7 +661,7 @@ function applyScenePreset(name,opts){
   cosmicGroundFX.reset();
   currentScenePreset=name;
   if(typeof camera!=="undefined"&&camera){
-    const wantFar=name==="tokyoRooftop"?920:name==="flowerCourt"?630:name==="rainforest"?290:160;
+    const wantFar=name==="tokyoRooftop"?920:name==="flowerCourt"?630:name==="medCliff"?520:name==="rainforest"?290:160;
     const wantNear=name==="rainforest"?.065:.28;
     if(camera.far!==wantFar||camera.near!==wantNear){
       camera.far=wantFar;camera.near=wantNear;camera.updateProjectionMatrix();
@@ -770,14 +770,23 @@ function applyScenePreset(name,opts){
       sun.color.setHex(0xffe0aa);sun.intensity=1.35;sun.position.set(-22,24,9);spot.intensity=0;camFill.intensity=.2;
       arenaLights.forEach(l=>{l.intensity=0;});
     }else if(name==="medCliff"){
-      /* 下午 4~5 点(文档 §灯光):暖金阳光斜射,建筑受光面亮、背光面冷,
-         明暗对比要看得出来 —— 所以 sun 给足、ambient 压住,不能靠环境光洗平。 */
-      scene.background.setHex(0x2b7fb4);scene.fog.color.setHex(0xcfe0de);scene.fog.near=95;scene.fog.far=330;
-      ambient.color.setHex(0xe8eef0);ambient.intensity=.34;
-      hemi.color.setHex(0x9fd0e6);hemi.groundColor.setHex(0x9a8f74);hemi.intensity=.48;
-      sun.color.setHex(0xffe0ac);sun.intensity=1.25;sun.position.set(-26,17,6);
-      spot.intensity=0;camFill.intensity=.2;
+      /* 洛杉矶天使之门海崖午后逆光:太阳在篮筐后方海面上空(+x偏右),
+         让弧形篮架与透明篮板框在水泥球场上拉出锐利斜向投影,同时营造强背光剪影感。 */
+      scene.background.setHex(0x266cad);scene.fog.color.setHex(0xb8cad7);scene.fog.near=145;scene.fog.far=460;
+      ambient.color.setHex(0xdce8f2);ambient.intensity=.30;
+      hemi.color.setHex(0x8bc0e0);hemi.groundColor.setHex(0x565c60);hemi.intensity=.44;
+      sun.color.setHex(0xfff4e2);sun.intensity=1.42;sun.position.set(8,19,-40);
+      spot.intensity=0;camFill.intensity=.16;
       arenaLights.forEach(l=>{l.intensity=0;});
+      if(renderer.shadowMap&&renderer.shadowMap.enabled){
+        sun.castShadow=true;
+        sun.shadow.mapSize.setScalar(AA_COARSE_POINTER?1024:2048);
+        sun.shadow.camera.left=-18;sun.shadow.camera.right=18;
+        sun.shadow.camera.top=22;sun.shadow.camera.bottom=-18;
+        sun.shadow.camera.near=6;sun.shadow.camera.far=95;
+        sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.022;sun.shadow.radius=1.2;
+        sun.shadow.camera.updateProjectionMatrix();
+      }
     }else if(name==="shonanCoast"){
       /* 夏末傍晚金色夕阳(文档 §灯光):太阳压得很低并且在**海那一侧**(-x),
          所以校舍受光面暖、朝球场的一面留冷影,明暗有方向。

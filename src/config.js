@@ -25,8 +25,8 @@
     rainforest:{name:"热带雨林 · 森林峡谷",type:"outdoor",weather:"sunny",progression:"rainforestNight",desc:"随投篮进度从午后斜阳滑入暮色与漆黑深夜，满林萤火虫渐次点亮，球过篮筐如墨水涟漪震散又缓缓聚拢"},
     /* 湘南海岸高校:一侧校舍铁丝网、一侧防波堤与大海,远景电线杆与架空线。
        progression 用 none —— 夜转场是 beachSunset 的招牌,两张都做会撞。 */
-    /* 地中海半岛:锚点是蓝海+白建筑。主篮筐朝海湾,所以海在篮筐后方而不是侧面。 */
-    medCliff:{name:"午后 · 地中海半岛",type:"outdoor",weather:"sunny",progression:"none",desc:"半岛崖顶的海盐蓝球场，一侧白墙村落石阶，篮筐之外是深蓝海湾与远帆"},
+    /* 洛杉矶天使之门海崖球场:逆光蓝天、体积云、波光粼粼太平洋、弧形旧钢篮架与地面清晰投影 */
+    medCliff:{name:"午后 · 洛杉矶海崖",type:"outdoor",weather:"sunny",progression:"none",desc:"洛杉矶天使之门海崖水泥外场，逆光蓝天与层叠体积云下，弧形旧钢篮架倒影落满水泥地，背后是波光粼粼的太平洋"},
     shonanCoast:{name:"夏末 · 湘南海岸",type:"outdoor",weather:"sunny",progression:"none",desc:"海边高校的水泥外场，铁丝网外是防波堤、电车线与夕照的海平线"},
     beachSunset:{name:"夕阳 · 罪城海滩",type:"outdoor",weather:"sunny",progression:"sunsetToNight",desc:"海洋大道棕榈海岸，随比分从落日金滩步入粉紫霓虹夜海，火烈鸟掠过晚霞、快艇破浪、远空飞艇巡航"},
     arcticSnow:{name:"极光 · 雪原冰湖",type:"outdoor",weather:"none",progression:"none",desc:"扫雪硬场与冰湖林线，静夜极光在头顶缓慢舒展"},
