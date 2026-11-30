@@ -3,6 +3,9 @@ let netMesh,farNet,hoopRimMat=null,netPulse=0,netPulseAge=99,netPulseDir=0,lastN
 const courtHoopRigs=[];
 function setHoopRimTheme(venue){
   if(!hoopRimMat)return;
+  const castle=venue==="walkingCastle";
+  // Keep the Verlet nodes active behind the castle's linked iron net.
+  for(const net of [netMesh,farNet])if(net)net.material.visible=!castle;
   if(venue==="lunarCrater"){
     hoopRimMat.color.setHex(0xc8ccd4);
     if(hoopRimMat.isMeshStandardMaterial){
@@ -13,11 +16,12 @@ function setHoopRimTheme(venue){
     if(netMesh?.material?.color)netMesh.material.color.setHex(0xd8dce4);
     if(farNet?.material?.color)farNet.material.color.setHex(0xd8dce4);
   }else{
-    hoopRimMat.color.setHex(venue==="walkingCastle"?0xbf6431:0xe04819);
+    hoopRimMat.color.setHex(castle?0x6f4931:0xe04819);
+    if(castle)hoopRimMat.color.convertSRGBToLinear();
     if(hoopRimMat.isMeshStandardMaterial){
       const env=typeof makeArenaEnvPMREM==="function"?makeArenaEnvPMREM():null;
-      hoopRimMat.roughness=0.30;hoopRimMat.metalness=0.26;
-      hoopRimMat.envMap=env;hoopRimMat.envMapIntensity=env?0.55:0;
+      hoopRimMat.roughness=castle?.91:.30;hoopRimMat.metalness=castle?.23:.26;
+      hoopRimMat.envMap=env;hoopRimMat.envMapIntensity=env?(castle?.012:.55):0;
     }
     if(netMesh?.material?.color)netMesh.material.color.setHex(0xecece6);
     if(farNet?.material?.color)farNet.material.color.setHex(0xecece6);

@@ -81,7 +81,7 @@
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
     walkingCastle:{
-      exposure:1.01,contrast:1.105,saturation:.965,lift:0,
+      exposure:.995,contrast:1.105,saturation:.928,lift:0,
       warmR:1,warmG:1,warmB:1,bloomThreshold:.9,bloomStrength:.12,
       highlightsOnly:true,vignette:.10,dof:.06,dofNear:225,dofFar:330
     },

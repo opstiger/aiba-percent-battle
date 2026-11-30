@@ -850,16 +850,16 @@ function applyScenePreset(name,opts){
         shadow.bias=-.0004;shadow.normalBias=.010;shadow.radius=2.1;shadow.camera.updateProjectionMatrix();
       }
     }else if(castle){
-      scene.background.setHex(0x90bed0);scene.fog.color.setHex(0xb1c0bb);scene.fog.near=13;scene.fog.far=495;
+      scene.background.setHex(0x90bed0);scene.fog.color.setHex(0xa8b5b6);scene.fog.near=13;scene.fog.far=495;
       // Keep pasture bounce visible under the hull without filling the furnace seams.
-      ambient.color.setHex(0xd2e1f0);ambient.intensity=.19;
-      hemi.color.setHex(0xafc9ee);hemi.groundColor.setHex(0x647052);hemi.intensity=.43;
-      sun.color.setHex(0xffdcb2);sun.intensity=1.52;sun.position.set(-61,32,16);
-      spot.intensity=0;camFill.intensity=.08;
+      ambient.color.setHex(0xc1d4eb);ambient.intensity=.14;
+      hemi.color.setHex(0xa3bde3);hemi.groundColor.setHex(0x687155);hemi.intensity=.36;
+      sun.color.setHex(0xffdeb7);sun.intensity=1.27;sun.position.set(-58,37,19);
+      spot.intensity=0;camFill.intensity=.057;
       arenaLights.forEach(l=>{l.intensity=0;});
       if(renderer.shadowMap?.enabled){
         sun.castShadow=true;sun.shadow.mapSize.setScalar(AA_COARSE_POINTER?1024:2048);
-        Object.assign(sun.shadow.camera,{left:-53,right:53,top:38,bottom:-80,near:.7,far:184});
+        Object.assign(sun.shadow.camera,{left:-53,right:53,top:39,bottom:-86,near:.7,far:184});
         sun.shadow.bias=-.00032;sun.shadow.normalBias=.015;sun.shadow.radius=1.4;
         sun.shadow.camera.updateProjectionMatrix();
       }

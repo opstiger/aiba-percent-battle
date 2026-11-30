@@ -4,7 +4,8 @@
 
   const lowerDeck=-34,groundY=lowerDeck-41.2,section=320,stepTime=3.58,stance=.74,stride=5.1;
   const roofBounds=Object.freeze({half:9.62,low:-12.35,high:21.73});
-  const travelSpeed=stride/(stepTime*stance);
+  const travelSpeed=stride/(stepTime*stance),cradleY=lowerDeck-25;
+  const cradleScale={x:.78,y:.96,z:.80},cradleOffset={x:.65,z:1.25};
   const tau=2*Math.PI;
   const iron=0x28383d,soot=0x392e32,copper=0xb56244,brass=0xd9ab60,patina=0x4c8281;
   const wood=0x694738,plaster=0xe2bb83,gold=0xffce76,cream=0xf3deaa;
@@ -38,6 +39,7 @@
   // Shared Ghibli-style macro pasture fields: seamless world-space drifting cloud shadows
   // and sweeping sunlit wind-wave bands synchronized across terrain, grass clumps & foliage.
   const pastureAtmosphereGLSL=`
+    uniform vec4 passingCloud[3];
     float pHash(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=dot(p,p+45.32);
@@ -64,10 +66,17 @@
     }
     // World-space drifting cumulus cloud shadow (0 = full sun, 1 = cool Ghibli cloud shade).
     float sampleCloudShadow(vec2 groundXZ,float clock){
-      vec2 drift=vec2(-2.9,-1.35)*clock;
-      vec2 uv=(groundXZ+drift)*0.0046;
+      vec2 drift=-vec2(1.59,.42)*clock;
+      vec2 uv=(groundXZ+drift+vec2(-17.,26.))*.012;
       float n=pFbm(uv+vec2(0.35*sin(uv.y*1.9),0.35*cos(uv.x*1.7)));
-      return smoothstep(0.47,0.72,n);
+      float coverage=.40*smoothstep(.28,.58,n);
+      for(int i=0;i<3;i++){
+        vec4 cloud=passingCloud[i];
+        vec2 d=(groundXZ-cloud.xy)/cloud.zw;
+        float edge=length(d)+.48*(n-.45);
+        coverage=max(coverage,(1.-smoothstep(.30,1.12,edge))*(.58+.42*n));
+      }
+      return coverage;
     }
     // Macro sweeping wind-wave crest (0..1) aligned with MEADOW_WIND_DIR (0.8819, 0.4714).
     float sampleWindWave(vec2 groundXZ,float clock){
@@ -83,8 +92,13 @@
     }
     // Castle body + heavy claw contact shadow + compressed earth footprint ring.
     vec2 sampleCastleGround(vec2 worldXZ,vec4 contacts[4]){
-      vec2 sc=(worldXZ-vec2(3.5,6.0))/vec2(26.0,31.0);
-      float cover=(1.0-smoothstep(0.36,1.26,length(sc)))*0.31;
+      // High tiers project farther down-sun and have wider penumbrae.
+      vec2 ray=vec2(58.,-19.)/37.;
+      float belly=length((worldXZ-vec2(1.,3.)-ray*20.)/vec2(21.,23.));
+      float tower=length((worldXZ-vec2(-2.,2.)-ray*46.)/vec2(27.,26.));
+      float crown=length((worldXZ-vec2(1.,6.)-ray*66.)/vec2(16.,22.));
+      float cover=max((1.-smoothstep(.57,1.40,belly))*.42,
+                  max((1.-smoothstep(.36,1.56,tower))*.37,(1.-smoothstep(.20,1.72,crown))*.24));
       float roots=0.0,trample=0.0;
       for(int i=0;i<4;i++){
         vec4 foot=contacts[i];
@@ -119,6 +133,7 @@
     geo.setAttribute("normal",new THREE.Float32BufferAttribute(positions.map((_,i)=>i%3===1?1:0),3));
     const mat=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.passingCloud={value:s.passingCloud};
       shader.uniforms.pastureClock=shared.clock;
       shader.uniforms.pastureTravel=shared.travel;
       shader.uniforms.sunDirection={value:sun.position};
@@ -158,7 +173,7 @@
           diffuseColor.rgb+=vec3(0.09,0.10,0.037)*backlit;
           // Synchronized cool cerulean-teal cloud shadow & castle shadow (eliminates bright speckles in shade).
           diffuseColor.rgb*=mix(vec3(1.0),vec3(0.58,0.72,0.78),cloudSh*0.78);
-          diffuseColor.rgb*=1.0-cShade;
+          diffuseColor.rgb*=1.0-cShade*(1.-cloudSh*.56);
         `).replace("#include <fog_fragment>",`
           #ifdef USE_FOG
             float gFog=smoothstep(90.,455.,fogDepth);
@@ -182,7 +197,7 @@
       const z=(r()-.50)*(section-.5);
       const rough=pastureNoise(x/14,z/section*21,21,16),spread=(nearFoot?.95:.88)+r()*1.18;
       points.push({x,z,y:heightAt(x,z)-.10,angle:r()*tau,tone:colors[Math.floor(r()*colors.length)],
-        sx:spread,sy:(nearFoot?.52:.40)+r()*.42+rough*.48,sz:spread*(.80+r()*.38)});
+        sx:spread*.83,sy:((nearFoot?.52:.40)+r()*.42+rough*.48)*.68,sz:spread*(.66+r()*.32)});
     }
     return {mount(parent){
       const blades=new THREE.InstancedMesh(geo,mat,count),pose=new THREE.Object3D();
@@ -252,6 +267,7 @@
     const out=b.finish(new THREE.Group(),"castlePastureStoneAndScrub");
     // Sync hillside trees, rocks & wildflowers with the drifting cloud shadows and alpine haze.
     out.material.onBeforeCompile=shader=>{
+      shader.uniforms.passingCloud={value:s.passingCloud};
       shader.uniforms.pastureClock=shared.clock;
       shader.uniforms.pastureTravel=shared.travel;
       shader.vertexShader=`varying vec2 detailWorldXZ;\n`+shader.vertexShader.replace("#include <begin_vertex>",`
@@ -303,10 +319,12 @@
     turf.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:turf});
     const contacts=Array.from({length:4},()=>new THREE.Vector4());
+    s.passingCloud=Array.from({length:3},()=>new THREE.Vector4(0,0,1,1));
     const shared={clock:{value:0},travel:{value:0},contacts};
     mat.onBeforeCompile=shader=>{
       const vars="varying vec3 pastureWorldPos;varying vec2 pastureLocal;varying vec3 pastureWorldNorm;\n";
       shader.uniforms.clawContact={value:contacts};
+      shader.uniforms.passingCloud={value:s.passingCloud};
       shader.uniforms.pastureClock=shared.clock;
       shader.uniforms.pastureTravel=shared.travel;
       shader.uniforms.sunDirection={value:sun.position};
@@ -369,7 +387,7 @@
           // Castle body & 4 dynamic mechanical claw contact shadows + trampled-earth footprint under claws.
           vec2 cGround=sampleCastleGround(pastureWorldPos.xz,clawContact);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.24,0.20,0.13),cGround.y*0.52);
-          diffuseColor.rgb*=1.0-cGround.x;
+          diffuseColor.rgb*=1.0-cGround.x*(1.-cloudSh*.56);
         `).replace("#include <fog_fragment>",`
           #ifdef USE_FOG
             float falloff=smoothstep(92.,465.,fogDepth);
@@ -382,7 +400,7 @@
     const grass=grassClumps(s,shared),details=pastureDetails(s,kit,shared);
     const tiles=[-1,0,1].map(i=>{
       const tile=new THREE.Group();tile.name="movingMeadowSection";root.add(tile);
-      const ground=mesh(tile,geo,mat,"meadowGrassTerrain");ground.receiveShadow=true;
+      const ground=mesh(tile,geo,mat,"meadowGrassTerrain");ground.receiveShadow=false;
       mesh(tile,details.geometry,details.material,details.name);
       grass.mount(tile);
       return {tile,origin:section*i};
@@ -423,14 +441,16 @@
           vec3 ray=normalize(dir);
           float up=max(ray.y,0.);
           float haze=exp(-up*4.8);
-          vec3 blue=mix(vec3(.139,.372,.65),vec3(.51,.674,.795),haze);
-          blue=mix(blue,vec3(.148,.337,.62),smoothstep(.28,1.,up)*.60);
+          vec3 blue=mix(vec3(.185,.324,.460),vec3(.53,.627,.697),haze);
+          blue=mix(blue,vec3(.179,.292,.42),smoothstep(.28,1.,up)*.60);
           float sun=max(0.,dot(ray,normalize(sunDirection)));
           blue+=vec3(.085,.064,.044)*pow(sun,12.);
           // Retain the painted mountain silhouettes and fade their skyline into a clear live sky.
           float az=atan(ray.x,ray.z)/6.2831853+.5;
           float h=clamp(.19+1.27*asin(ray.y),.012,.993);
           vec3 mountain=texture2D(landscape,vec2(.003+.994*(1.-abs(mod(az*2.+.37,2.)-1.)),h)).rgb;
+          float stone=dot(mountain,vec3(.21,.72,.07));
+          mountain=mix(mountain,stone*vec3(.93,.99,1.06),.21);
           blue=mix(blue,mountain,1.-smoothstep(.047,.097,ray.y));
           blue=mix(blue,vec3(.478,.53,.489),1.-smoothstep(-.19,-.080,ray.y));
           gl_FragColor=vec4(blue,1.);
@@ -474,7 +494,8 @@
         vec4 texel=texture2D(cloudArt,(cell+uv)*.5);
         float soft=clamp(texel.a-(.025+.021*sin(uv.x*27.+time))*ruffle*36.,0.,1.);
         if(soft<.006)discard;
-        vec3 tone=mix(texel.rgb,vec3(.70,.79,.87),depthTint);
+        vec3 cloudLight=mix(vec3(.62,.70,.79),vec3(.91,.91,.90),smoothstep(.13,.85,uv.y));
+        vec3 tone=mix(texel.rgb*cloudLight,vec3(.63,.72,.79),depthTint);
         gl_FragColor=vec4(tone,soft*strength);
       }`;
     // X and Z are world positions, Y is above the roof. Low cumulus, distant banks, and
@@ -502,7 +523,10 @@
       [-412,404,-262,591,225,3,.62,3.12,.87],
       [215,194,-889,364,264,0,.88,1.41,.53],
       [-325,155,-845,423,226,1,.96,1.58,.47],
-      [-86,407,886,658,266,3,.63,3.04,.81]
+      [-86,407,886,658,266,3,.63,3.04,.81],
+      [-325,146,88,164,108,1,.85,1.48,.40],
+      [-435,159,182,245,128,0,.88,1.63,.53],
+      [-266,133,36,139,94,1,.83,1.39,.41]
     ];
     const clouds=formations.map(([x,y,z,w,h,tile,alpha,vx,vz],i)=>{
       const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,side:THREE.DoubleSide,depthWrite:false,
@@ -511,17 +535,22 @@
           ruffle:{value:tile===3?.019:.010+(i%5)*.0015}}});
       const cloud=mesh(s.root,geo,mat,"castleDriftingCloud");
       cloud.scale.set(w,h,1);cloud.frustumCulled=false;cloud.renderOrder=-950;
-      return {cloud,x,y,z,vx,vz,alpha,tile,roll:.09*Math.sin(i*2.13)};
+      return {cloud,x,y,z,vx,vz,alpha,tile,shadowIndex:i-(formations.length-3),roll:.09*Math.sin(i*2.13)};
     });
     // Independent wind and the castle's travel create parallax between the three altitude bands.
     function advance(t,travelled){
       clock.value=t;
-      for(const {cloud,x,y,z,vx,vz,alpha,tile,roll} of clouds){
+      for(const {cloud,x,y,z,vx,vz,alpha,tile,roll,shadowIndex} of clouds){
         const cx=wrap(x+vx*t+1024,2048)-1024;
         const cz=wrap(z+vz*t+travelled+1024,2048)-1024;
         const radius=Math.hypot(cx,cz);
         const close=tile===3?1:smooth(radius,102,235);
         cloud.position.set(cx,y+Math.sin(t*.083+x*.013)*3.1,cz);
+        if(shadowIndex>=0){
+          const height=cloud.position.y-groundY;
+          s.passingCloud[shadowIndex].set(cx-sun.position.x/sun.position.y*height,
+            cz-travelled-sun.position.z/sun.position.y*height,cloud.scale.x*.52,cloud.scale.y*.60);
+        }
         cloud.rotation.set(0,Math.atan2(-cx,-cz),roll,"YXZ");
         cloud.material.uniforms.strength.value=alpha*close*(1-smooth(radius,725,1005));
         cloud.material.uniforms.depthTint.value=smooth(radius,400,985)*.33;
@@ -561,36 +590,9 @@
     b.box(0x845b38,px,y-.028,pz,.052,h*.73,.062,0,angle,0);
     b.box(brass,x,y-h*.50,z,w*1.19,.082,.28,0,angle,0);
   }
-  function house(c,kit,x,y,z,w,d,h,rise,roofColor,wall){
-    const {b,rod}=c,top=y+h;
-    b.box(wall,x,y+h*.5,z,w,h,d);
-    b.box(wood,x,y+.14,z,w+.2,.22,d+.2);b.box(wood,x,top-.1,z,w+.21,.24,d+.22);
-    b.add(kit.gable,wall,x,top,z,w,rise,d);
-    const pitch=Math.atan2(rise,w*.5),slope=Math.hypot(w*.5,rise);
-    for(const side of [-1,1]){
-      b.box(roofColor,x+side*w*.255,top+rise*.50,z,slope+.45,.25,d+.66,0,0,-side*pitch);
-      for(let step=1;step<6;step++){
-        const f=step/6;
-        b.box(step%2?0x884b41:0x68464a,x+side*w*.5*f,top+rise*(1-f)+.15,z,.036,.052,d+.62,0,0,-side*pitch);
-      }
-      for(const end of [-1,1]){
-        const edge=z+end*(d*.5+.37);
-        rod(v(x,top+rise+.02,edge),v(x+side*(w*.5+.29),top-.10,edge),.148,brass);
-        b.box(wood,x+side*(w*.5-.08),y+h*.5,z+end*(d*.5+.012),.16,h,.13);
-      }
-      for(let i=0;i<3;i++){
-        const pz=z+d*(i-1)*.28;
-        if(i!==1||d>3.4)windowAt(b,kit,x+side*(w*.50+.05),y+h*.64,pz,Math.min(.92,d*.21),Math.min(1.46,h*.51),side*Math.PI/2);
-      }
-    }
-    b.box(0x67433d,x,top+rise+.12,z,.19,.14,d+.77);
-    for(const dir of [-1,1]){
-      const face=z+dir*(d*.5+.034);
-      windowAt(b,kit,x,y+h*.60,face,Math.min(1.19,w*.38),Math.min(1.8,h*.68),dir===1?0:Math.PI);
-      for(const side of [-1,1]){
-        rod(v(x+side*(w*.5-.17),y+.27,face),v(x+side*w*.22,y+h*.92,face),.12,wood);
-      }
-    }
+  function outerSkin(shells,point,out){
+    const ray=new THREE.Raycaster(point.clone().addScaledVector(out,70),out.clone().negate(),0,125);
+    return ray.intersectObjects(shells,false)[0];
   }
   // Inset each atlas quadrant and mirror adjacent cells so close views never sample another material.
   function weathered(material,armor=false,houseFinish=null){
@@ -602,9 +604,9 @@
         shader.uniforms.doorTint={value:linear(houseFinish.door)};
         shader.uniforms.surfaceSeed={value:houseFinish.seed};
       }
-      const decl="varying vec3 cPos; varying vec3 cNormal; varying vec3 cTint;\n"+(armor?"varying float cContact;\n":"");
-      shader.vertexShader=decl+(armor?"attribute float forgeContact;\n":"")+shader.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\n cPos=position; cNormal=normal; cTint=color;"+(armor?" cContact=forgeContact;":""));
+      const decl="varying vec3 cPos; varying vec3 cNormal; varying vec3 cTint;\n"+(armor?"varying float cContact,cMineral;\n":"");
+      shader.vertexShader=decl+(armor?"attribute float forgeContact,mineralSkin;\n":"")+shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n cPos=position; cNormal=normal; cTint=color;"+(armor?" cContact=forgeContact;cMineral=mineralSkin;":""));
       const f=houseFinish;
       const same=(rgb)=>{const c=linear(rgb);return 'distance(cTint,vec3('+[c.r,c.g,c.b].map(n=>n.toFixed(5)).join(',')+'))<0.002';};
       shader.fragmentShader=decl+`
@@ -638,11 +640,17 @@
         `:armor?`
           float oxide=smoothstep(.009,.094,pat.r-pat.b*.86)*smoothstep(.058,.27,ferric);
           vec3 steel=cTint*(.68+1.8*ferric)+vec3(.006,.009,.012)*(1.0-oxide);
-          vec3 oxidized=mix(cTint*(.73+1.52*ferric),pat*.68,.26);
+          vec3 oxidized=mix(cTint*(.73+1.52*ferric),pat*vec3(.52,.60,.68),.19);
           // The atlas carries rust and hammer marks. Broad pigment variation only shifts the base tone.
           float underside=1.0-smoothstep(-.73,-.03,n.y);
-          diffuseColor.rgb=mix(steel,oxidized,oxide)*mix(.92,.76,underside)
-                           *mix(.77,1.0,cContact)*mix(.93,1.07,brush);
+          diffuseColor.rgb=mix(steel,oxidized,oxide)*mix(.92,.69,underside)
+                           *mix(.70,1.0,cContact)*mix(.93,1.07,brush);
+          vec3 plasterGrain=surfaceSample(cPos.xy*.19+cPos.z*.08,vec2(1.,1.));
+          float lime=dot(plasterGrain,vec3(.32,.52,.16));
+          float run=paintBrush(vec3(cPos.x*5.1,cPos.y*.32,cPos.z*5.1));
+          float rainStain=smoothstep(.49,.79,run)*(1.-smoothstep(.10,.91,n.y));
+          float chalk=clamp(.62+.51*lime+.22*brush-.24*rainStain,.42,1.1);
+          diffuseColor.rgb=mix(diffuseColor.rgb,cTint*chalk*mix(.65,1.,cContact),cMineral);
         `:f?`
           if(distance(cTint,plasterTint)<.002){
             diffuseColor.rgb=surfaceSample(side*.21+vec2(surfaceSeed,.13),vec2(1.,1.))*.84*mix(.94,1.06,brush);
@@ -653,8 +661,8 @@
           }else{diffuseColor.rgb*=(.78+.52*ferric)*mix(.94,1.06,brush);}
         `:`diffuseColor.rgb*=(.76+.62*ferric)*mix(.93,1.07,brush);`}
       `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-        ${armor?"roughnessFactor=mix(.47,.87,oxide)+.08*(1.0-cContact);":"roughnessFactor=clamp(roughnessFactor+.28*ferric-.12,.42,.96);"}`).replace("#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
-        metalnessFactor*=${armor?"mix(1.0,.34,oxide)":"1.0-.70*ferric"};`).replace("#include <aomap_fragment>",`
+        ${armor?"roughnessFactor=mix(mix(.51,.87,oxide)+.08*(1.0-cContact),.91,cMineral);":"roughnessFactor=clamp(roughnessFactor+.28*ferric-.12,.42,.96);"}`).replace("#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
+        metalnessFactor*=${armor?"mix(1.0,.34,oxide)*(1.-.96*cMineral)":"1.0-.70*ferric"};`).replace("#include <aomap_fragment>",`
         #include <aomap_fragment>
         vec3 pViewDir=normalize(vViewPosition);
         float rimNdotV=abs(dot(normal,pViewDir));
@@ -666,8 +674,11 @@
         ${armor?`
           reflectedLight.indirectDiffuse*=mix(.64,1.0,cContact);
           reflectedLight.indirectSpecular*=cContact;
-          reflectedLight.directSpecular*=mix(.72,1.0,oxide);
+          reflectedLight.directDiffuse*=.91;
+          reflectedLight.directSpecular*=mix(.48,.8,oxide);
         `:""}
+      `).replace("#include <tonemapping_fragment>",`${armor?"gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.299,.587,.114)))*vec3(1.012,1.,.998),.86*cMineral)*mix(1.,.60,cMineral);":""}
+        #include <tonemapping_fragment>
       `).replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
         vec3 dpX=dFdx(-vViewPosition),dpY=dFdy(-vViewPosition);
@@ -684,7 +695,7 @@
     const previous=object.material;
     const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:previous.side,roughness:home?.88:.78,metalness:armor?.65:(home?.04:.29)});
     if(s.reflection){
-      mat.envMap=s.reflection;mat.envMapIntensity=armor?.11:(home?.008:.041);
+      mat.envMap=s.reflection;mat.envMapIntensity=armor?.072:(home?.008:.041);
       mat.userData.castleReflection=mat.envMapIntensity;
     }
     // The venue's disposal walk owns material textures through standard material slots.
@@ -708,10 +719,10 @@
     // Give each vessel a repeatable repair history, independent of paint, plants or device LOD.
     let state=Math.round(seed*104729)>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
-    const positions=[],normals=[],colors=[],indices=[],contactLight=[];
+    const positions=[],normals=[],colors=[],indices=[],contactLight=[],mineralSkin=[];
     // Estimate how much sky light is blocked by the adjoining vessels at each vertex.
     // It stays on the surface as the hull moves and also works with post-processing off.
-    const vertex=(p,n,color)=>{
+    const vertex=(p,n,color,mineral=0)=>{
       const index=positions.length/3;
       positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);colors.push(color.r,color.g,color.b);
       let contact=0;
@@ -722,7 +733,7 @@
         const facing=(n.x*dx+n.y*dy+n.z*dz)/Math.max(.01,Math.hypot(dx,dy,dz));
         contact=Math.max(contact,(1-smooth(d,.86,1.62))*smooth(facing,-.23,.53));
       }
-      contactLight.push(1-contact*.78);
+      contactLight.push(1-contact*.78);mineralSkin.push(mineral);
       return index;
     };
     const pole=Math.PI*.5;
@@ -745,7 +756,7 @@
       const e=-pole+Math.PI*j/up;
       for(let i=0;i<=around;i++){
         const a=tau*i/around,{p,n}=sample(a,e);
-        const index=vertex(p,n,tint(a,e));
+        const index=vertex(p,n,tint(a,e),name==="turretShell"?smooth(e+.09*Math.sin(a*3+seed),-.06,.26):0);
         if(i<around&&j<up){
           const next=index+around+1;
           indices.push(index,index+1,next,index+1,next+1,next);
@@ -753,7 +764,7 @@
       }
     }
 
-    const salvage=[0x5b605c,0x806453,0x66544c,0x727068,0x73534b].map(linear);
+    const salvage=[0x59545a,0x916852,0x544a49,0x87817f,0x715253].map(linear);
     function layPatch(a,e,width,height,roll,underlay=null){
       const centre=v(Math.cos(e)*Math.sin(a),Math.sin(e),Math.cos(e)*Math.cos(a));
       const east=v(Math.cos(a),0,-Math.sin(a)),north=centre.clone().cross(east);
@@ -862,18 +873,15 @@
       }
 
       // Fasteners sit on the proud face. A torn edge can be missing its fixing entirely.
-      const first=Math.floor(random()*contour.length);
-      for(let edge=first;edge<first+3;edge++){
-        const i=edge%contour.length;
-        if(i===tornSide)continue;
-        const start=contour[i],end=contour[(i+1)%contour.length];
-        const bolts=Math.max(1,Math.round(start.distanceTo(end)*scale/(.52+random()*.46)));
+      for(const [i,start] of outline.entries()){
+        const end=outline[(i+1)%outline.length],length=start.distanceTo(end)*scale;
+        if(length<.72&&random()<.68)continue;
+        const bolts=Math.max(1,Math.ceil(length/(1.32+random()*.55)));
         for(let j=0;j<bolts;j++){
-          if(random()<.24)continue;
-          const q=start.clone().lerp(end,(j+.23+random()*.40)/bolts).multiplyScalar(.91);
-          const p=fitted(q,1).addScaledVector(faceNormal(q),.028);
-          const r=.064+.040*random();
-          c.b.add("blob",random()<.72?0x514c43:0x84715a,p.x,p.y,p.z,r,r,r);
+          const q=start.clone().lerp(end,(j+.37+random()*.24)/bolts).multiplyScalar(.94);
+          const n=faceNormal(q),p=fitted(q,1).addScaledVector(n,.032);
+          const r=.092+.035*random();
+          c.b.add(kit.petal,random()<.65?0x4b4240:0x89776c,p.x,p.y,p.z,r,r,r);
         }
       }
       if(underlay)return;
@@ -901,6 +909,7 @@
     for(const [a,e,width,height,roll] of repairs)layPatch(a,e,width,height,roll);
     const geo=new THREE.BufferGeometry();
     for(const [key,array] of [["position",positions],["normal",normals],["color",colors]])geo.setAttribute(key,new THREE.Float32BufferAttribute(array,3));
+    geo.setAttribute("mineralSkin",new THREE.Float32BufferAttribute(mineralSkin,1));
     geo.setAttribute("forgeContact",new THREE.Float32BufferAttribute(contactLight,1));
     geo.setIndex(indices);geo.computeBoundingSphere();
     const shell=mesh(parent,geo,new THREE.MeshStandardMaterial(),name);
@@ -1003,11 +1012,47 @@
     b.add("blob",0xc9a162,xd+Math.cos(angle)*w*.29,y+h*.43,zd-Math.sin(angle)*w*.29,.102,.101,.103);
     b.box(0xb3a08e,x,y+.041,z,w*1.16,.09,.41,0,angle,0);
   }
-  function cottage(s,kit,opts){
+  function cottage(s,kit,opts,shells){
     const {x,y,z,w,d,h,tilt=0,turn=0,roof=0x895047,wall=0xb8ad90,door=0x657c69,awning=false,chase=0}=opts;
     const g=new THREE.Group();g.name="suspendedCastleHouse";g.position.set(x,y,z);g.rotation.set(tilt*.55,turn,tilt,"YXZ");s.root.add(g);
     const c=builder(kit),{b,rod,cyl}=c;
-    house(c,kit,0,0,0,w,d,h,h*.52,roof,wall);
+    const out=v(Math.sin(turn),0,Math.cos(turn));
+    let hit=outerSkin(shells,v(x,y+h*.53,z),out);
+    if(!hit){
+      // A high dormer can clear the cap at sill level. Seat it farther down the slope.
+      for(const offset of [-.4,-1.2,-2.2]){
+        hit=outerSkin(shells,v(x,y+h*offset,z),out);
+        if(hit){g.position.y=hit.point.y-h*.36;break;}
+      }
+    }
+    if(hit){
+      g.position.x=hit.point.x+out.x*d*.05;
+      g.position.z=hit.point.z+out.z*d*.05;
+    }
+    // The shed roof runs back into the vessel; the inhabited bay exposes one eave.
+    const style=Math.abs(Math.round((x+z)*7))%5;
+    const depth=d*.87,back=d*.5-depth,frontZ=d*.50,high=h+(style===3?.22:.55)+w*(style===1?.17:.10),low=h+.18;
+    b.box(wall,0,h*.50,(back+frontZ)*.5,w,h,depth);
+    // The plaster cheek meets the high flashing under the tiles, closing the wedge at both ends.
+    const cheek=new THREE.Shape();
+    cheek.moveTo(back-.20,h-.12);cheek.lineTo(frontZ,h-.12);cheek.lineTo(frontZ,low);
+    cheek.lineTo(back-.20,high-.05);cheek.closePath();
+    const wedge=new THREE.ExtrudeGeometry(cheek,{depth:w,bevelEnabled:false});
+    wedge.rotateY(-Math.PI/2);wedge.translate(w*.5,0,0);
+    b.add(wedge,wall,0,0,0,1,1,1);wedge.dispose();
+    const lanes=5+Math.floor(w*.9);
+    for(let j=0;j<lanes;j++){
+      const px=w*((j+.5)/lanes-.5);
+      const broken=(style===0||style===3)&&j>lanes*.57;
+      const eave=frontZ+(broken?.02:.38)+.10*Math.sin(j*1.78+x);
+      const len=eave-back+.60,pitch=Math.atan2(high-low,len);
+      b.box(broken?0x65554c:roof,px,(low+high)*.5,(back-.60+eave)*.5,w/lanes+.054,.16,Math.hypot(len,high-low),pitch,0,.025*Math.sin(j+turn));
+    }
+    for(const side of [-1,1]){
+      b.box(wood,side*(w*.5-.12),h*.49,frontZ+.035,.16,h,.16);
+      rod(v(side*w*.47,.12,frontZ+.06),v(side*w*.17,h-.1,frontZ+.06),.12,wood);
+      rod(v(side*w*.47,h-.42,frontZ-.36),v(side*w*.47,low-.10,frontZ+.39),.12,wood);
+    }
     const front=d*.5;
     doors(c,kit,-w*.26,.03,front+.048,0,Math.min(1.12,w*.22),h*.64,door);
     b.box(0x5f483a,-w*.25,.02,front+.44,w*.43,.23,.81);
@@ -1019,7 +1064,6 @@
       rod(v(px,-.025,front-.24),v(px,-1.21,front-.68),.13,0x5a453b);
       b.box(0x765844,px,.04,front+.27,.12,.16,.80);
     }
-    const style=Math.abs(Math.round((x+z)*7))%5;
     if(style===1||style===4){
       // A lean-to over a boarded workshop. One board has slipped below the sill.
       const sign=x<0?-1:1,side=sign*(w*.50+.48);
@@ -1058,7 +1102,20 @@
       for(const side of [-1,1])rod(v(side*w*.47,h*.82,front+.06),v(side*w*.47,h*.73,front+.95),.056,wood);
     }
     const model=b.finish(g,"roofTimberDoorsAndWindows");finishSurface(s,model,false,{wall,roof,door,seed:Math.round(s.r()*4)/4});
-    s.sprung.push({object:g,rest:tilt,angle:0,velocity:0,phase:s.r()*tau,stiffness:15+s.r()*13});
+    if(style===1||style===3){
+      const walk=builder(kit),width=w*.92;
+      for(let j=0;j<8;j++){
+        const len=1.01+.26*Math.cos(j*3.7+turn);
+        walk.b.box(j%3?wood:0x8a745e,(j-3.5)*width/8,-.08,frontZ+len*.43,width/8-.028,.14,len,.025*Math.sin(j),0,0);
+      }
+      for(const side of [-1,1]){
+        walk.rod(v(side*w*.38,-.10,frontZ+.82),v(side*w*.38,-1.31,frontZ-.77),.15,iron);
+        walk.rod(v(side*w*.43,-.04,frontZ+.85),v(side*w*.43,.85,frontZ+.81),.09,wood);
+      }
+      walk.rod(v(-w*.43,.82,frontZ+.81),v(w*.18,.65,frontZ+.83),.068,wood);
+      garden(walk,kit,s,-w*.15,-.02,frontZ+.53,w*.39,.56,[0xa17869,0xc8b998,0xa89977]);
+      finishSurface(s,walk.b.finish(g,"windowHerbsAndServiceWalk"));
+    }
     model.castShadow=true;
   }
   function rail(c,kit,a,b,h,woodTop=false){
@@ -1072,6 +1129,41 @@
       const aa=v(a.x,a.y+h*k,a.z),bb=v(b.x,b.y+h*k,b.z);
       c.rod(aa,bb,k===1?.093:.047,k===1&&woodTop?0x967359:patina,k===1);
     }
+  }
+  function salvageFence(c,kit,a,b){
+    const length=a.distanceTo(b),dir=b.clone().sub(a).normalize(),yaw=Math.atan2(dir.x,dir.z);
+    const side=v(dir.z,0,-dir.x),count=Math.ceil(length/2.65),posts=[];
+    const seed=Math.round(a.x*3.1+a.z*1.9);
+    for(let i=0;i<=count;i++){
+      const u=i===0||i===count?i/count:(i+.20*Math.sin(i*7.3+seed))/count;
+      const base=a.clone().lerp(b,u),h=.91+.24*Math.sin(seed+i*2.47);
+      const head=base.clone().addScaledVector(side,.12*Math.sin(i*2.16)).add(v(0,h,0));
+      c.rod(base.clone().add(v(0,-.14,0)),head,i%3?.14:.093,i%3?0x77614d:0x575051,i%3===0);
+      posts.push(head);
+    }
+    const link=new THREE.TorusGeometry(1,.18,4,8).toNonIndexed();
+    for(let i=1;i<posts.length;i++){
+      const a=posts[i-1],b=posts[i],mode=wrap(i+seed,5);
+      const point=u=>a.clone().lerp(b,u).add(v(0,-(.06+(mode<2?.25:.08))*Math.sin(u*Math.PI),0));
+      if(mode===0){
+        const links=Math.ceil(a.distanceTo(b)/.105);
+        for(let j=0;j<links;j++){
+          const p=point((j+.5)/links);
+          c.b.add(link,j%7<3?0x785538:0x575454,p.x,p.y,p.z,.037,.075,.050,Math.PI*.5,yaw,j%2?.92:.14);
+        }
+      }else if(mode===1||mode===4){
+        for(let j=0;j<9;j++)c.rod(point(j/9),point((j+1)/9),.045,0x857057,true);
+      }else{
+        const grain=mode===2?0x786454:0x897252;
+        c.rod(a,b,.13,grain);
+        const boards=mode===2?4:2;
+        for(let j=0;j<boards;j++){
+          const p=point((j+.27)/(boards+.24)),h=.58+.26*Math.sin(j*5.4+i);
+          c.b.box(j%2?grain:0x665246,p.x,p.y-h*.38,p.z,.20+.12*Math.sin(j+i)**2,h,.10,0,yaw+Math.PI*.5,.09*Math.cos(j*3.8+i));
+        }
+      }
+    }
+    link.dispose();
   }
   function terrace(s,c,kit,{x,y,z,w,d,side,plants=true,door=false}){
     const {b,rod,cyl}=c;
@@ -1142,17 +1234,21 @@
   // A rolled pressure vessel has a flared shoulder, a pinched waist, and a separately forged cap.
   // Ring coordinates follow the local centreline so a canted tower still joins its neighbours.
   function pressureTower(s,kit,spec,neighbours){
-    const [x,y,z,rx,rz,height,lean,variant]=spec;
-    const pivot=new THREE.Group();pivot.position.set(x,y,z);pivot.name="castlePressureTurret";s.root.add(pivot);
+    const [x,y,z,rx,rz,height,lean,variant,pitch,roll]=spec;
+    const pivot=new THREE.Group();pivot.position.set(x,y,z);pivot.name="castlePressureTurret";pivot.rotation.set(pitch,0,roll,"ZXY");s.root.add(pivot);
     const rings=[[0,.67],[.07,.80],[.14,.88],[.23,.81],[.36,.76],[.51,.84],[.55,.97],[.59,1.02],[.63,1.01],[.66,.94],[.76,.93],[.85,.83],[.93,.63],[.98,.36],[1,.045]];
     const c=builder(kit);
     const [base,top]=[
-      [0x795344,0x596d78],[0x505e67,0x465b6b],[0x6e5142,0x526967],
-      [0x574640,0x695855],[0x3f5658,0x5b736d],[0x60534a,0x686052]
+      [0x544d4b,0x898381],[0x484348,0x787579],[0x584e4c,0x878485],
+      [0x544e52,0x938e8b],[0x48464a,0x817e80],[0x574a46,0x817c7a]
     ][variant];
-    const tin=linear(base),cap=linear(top);
-    const contacts=neighbours.filter(other=>other!==spec).map(([nx,ny,nz,rx,rz,h,l])=>
-      ({x:nx-x+l*.5,y:ny-y+h*.52,z:nz-z+l*.08,rx:rx*.92,ry:h*.43,rz:rz*.92}));
+    const tin=linear(base),cap=linear(top),cement=linear(variant%2?0xa8a19d:0xb2aaa5);
+    const inverse=pivot.quaternion.clone().invert();
+    const contacts=neighbours.filter(other=>other!==spec).map(([nx,ny,nz,rx,rz,h,l,,ax,az])=>{
+      const centre=v(l*.5,h*.52,l*.08).applyEuler(new THREE.Euler(ax,0,az,"ZXY"))
+        .add(v(nx-x,ny-y,nz-z)).applyQuaternion(inverse);
+      return {x:centre.x,y:centre.y,z:centre.z,rx:rx*.91,ry:h*.43,rz:rz*.91};
+    });
     function slope(index){
       if(index===0||index===rings.length-1)return 0;
       const [x,y]=rings[index], [lo,a]=rings[index-1], [hi,b]=rings[index+1];
@@ -1166,7 +1262,9 @@
       const t=(h-lo)/(hi-lo),ease=t*t*(3-2*t);
       const base=a*(1-ease)+b*ease+(hi-lo)*t*(1-t)*((1-t)*slopes[i-1]-t*slopes[i]);
       const waist=[.01,-.19,.11,-.065,.15,-.17][variant];
-      return base+waist*Math.sin(h*Math.PI)**2+.045*Math.sin(h*8+variant)*Math.sin(h*Math.PI);
+      const flange=[-.042,-.12,.02,-.055,-.102,-.06][variant];
+      return base+waist*Math.sin(h*Math.PI)**2+flange*(1-smooth(h,.08,.43))
+        +.045*Math.sin(h*8+variant)*Math.sin(h*Math.PI);
     }
     function skin(h,a,offset=0){
       const wobble=1+.035*Math.sin(3*a+variant+h*3)+.018*Math.cos(5*a-4*h+variant);
@@ -1176,13 +1274,18 @@
     const repairs=[
       [3.24,.72,.49,.45,-.63],[4.59,.94,.63,.55,.51],[2.27,.41,.55,.76,1.12],
       [.36,-.40,.68,.46,-.72],[5.56,-.15,.36,.51,.64],[1.27,.22,.80,.38,-.19],
-      [4.05,-.39,.42,.57,-.40]
+      [4.05,-.39,.42,.57,-.40],[2.88,.88,.30,.53,-.71],[3.58,.38,.31,.65,.21],
+      [.94,.73,.53,.28,.49],[5.47,.52,.32,.48,-.65]
     ].map(([a,e,w,h,r],i)=>[a+variant*.67,e+Math.sin(i+variant)*.14,w,h,r+.21*variant]);
     forgedShell(s,pivot,c,kit,{
       name:"turretShell",seed:18+variant*.83,scale:Math.min(rx,rz),repairs,contacts,
       skin:(a,e)=>skin(.5+.5*Math.sin(e),a),
-      tint:(a,e)=>tin.clone().lerp(cap,smooth(e,.21,.81))
-        .multiplyScalar(.79+.16*Math.sin(a*2+variant+e)*Math.cos(e)+.07*Math.cos(a*3-3*e))
+      tint:(a,e)=>{
+        const shoulder=e+.049*Math.sin(a*3+variant)+.033*Math.cos(a*7);
+        const seam=smooth(shoulder,.04,.21)*(1-smooth(shoulder,.32,.55));
+        return tin.clone().lerp(cap,smooth(e,.17,.76)).lerp(cement,seam*.84)
+          .multiplyScalar(.77+.15*Math.sin(a*2+variant+e)*Math.cos(e)+.075*Math.cos(a*3-3*e));
+      }
     });
     for(const [a,h,d] of (variant===1||variant===4?[[Math.PI+.38,.75,rx*.25]]:[[Math.PI+.26,.79,rx*.27],[Math.PI-.34,.765,rx*.24]])){
       const yaw=a+[.0,.55,-.68,-.48,1.05,-1.3][variant];
@@ -1199,19 +1302,58 @@
       c.rod(left,l,.075,iron,true);c.rod(l,r,.085,0x574e43,true);c.rod(r,right,.075,iron,true);
       for(const p of [left,right])c.b.add("blob",0x968574,p.x,p.y,p.z,.13,.13,.13);
     }
+    // Staggered yokes carry the tilted vessel back toward the inner frame.
+    if(variant!==2){
+      const inward=Math.atan2(-x,4-z);
+      for(const [offset,level] of [[-.89,.19],[1.08,.26]]){
+        const a=inward+offset,outer=v(Math.sin(a),0,Math.cos(a));
+        const shoe=skin(level,a,.24),head=shoe.clone().addScaledVector(outer,.42);
+        const anchor=v(-x*.47+outer.x*1.3,-3.6,(4-z)*.42+outer.z*1.3);
+        c.rod(shoe.clone().addScaledVector(outer,-.42),head,1.48,0x393b3c,true);
+        c.rod(head,anchor,.65,0x4c5054,true);
+        c.rod(head.clone().add(v(0,-1.65,0)),anchor,.33,0x55524b);
+        c.b.add("blob",0x766b60,head.x,head.y,head.z,.33,.36,.34);
+      }
+    }
     const details=c.b.finish(pivot,"turretBrowsPortsAndLadder");finishSurface(s,details);
-    s.sprung.push({object:pivot,rest:0,angle:0,velocity:0,phase:variant*.81,stiffness:13+variant});
+    // The yoke fixes this tilted rest pose to the upper frame.
     return pivot;
   }
 
   function upperWorks(s,kit){
     // Staggered fore and aft centres keep the roof unobstructed and the skyline off balance.
     const towers=[
-      [-1,-38,4,15.2,17.8,34.9,1.5,2],[-6.8,-29.4,-5.6,11.1,12.8,27.7,-.9,0],
-      [7.0,-41.3,-17.1,10.0,10.5,27.4,2.5,3],[-14.1,-39,-9.6,7.3,8.3,18.3,-2.7,1],
-      [9.4,-32.8,13.5,9.1,10.9,25.2,1.2,4],[-10.8,-26.2,17.8,7.3,7.6,22.4,-1.6,5]
+      [-.4,-39.8,4.8,17.9,18.6,34.0,.8,2,-.045,-.092],
+      [-10.5,-34.6,-7.2,13.6,15.0,32.3,-.7,0,.11,.196],
+      [10.4,-40.8,-16.2,11.9,12.2,28.5,1.5,3,-.101,-.198],
+      [-17.0,-41,-9.2,9.5,9.2,22.4,-.9,1,.10,.227],
+      [12.8,-36,13.3,11.3,12.7,26.9,1.0,4,-.09,-.19],
+      [-12.7,-31.3,17.9,9.7,8.7,25.8,-.8,5,.152,.166]
     ];
-    for(const spec of towers)pressureTower(s,kit,spec,towers);
+    const upperStart=s.root.children.length;
+    const skins=towers.map(spec=>pressureTower(s,kit,spec,towers).getObjectByName("turretShell"));
+    s.root.updateMatrixWorld(true);
+    // A visible girder crosses each of the larger gaps in front of the inner frame.
+    const bracing=builder(kit);
+    for(const [shoe,elbow,heel,side] of [
+      [v(-21.5,-36.7,-15.5),v(-20.3,-44,-14.4),v(-12.1,-53.4,-13.6),-1],
+      [v(15.3,-35.5,-23.5),v(15.6,-41.3,-20.6),v(10.3,-49.5,-15.9),1],
+      [v(-13.1,-32.7,22.5),v(-15.9,-43.1,21.4),v(-9.3,-51.4,17.2),-1],
+      [v(18.1,-31.8,15.5),v(20.2,-39.5,13.3),v(12.5,-50.0,12.7),1]
+    ]){
+      const offset=v(side*.98,-.18,1.3);
+      bracing.rod(shoe,elbow,1.04,0x555655);
+      bracing.rod(elbow,heel,1.16,0x44494f);
+      bracing.rod(shoe.clone().add(offset),heel.clone().add(offset),.47,0x4d5050,true);
+      bracing.rod(elbow,shoe.clone().add(offset),.32,0x554945);
+      bracing.rod(elbow,heel.clone().add(offset),.38,0x554c47);
+      for(const [point,r] of [[shoe,.96],[elbow,1.11],[heel,1.23]]){
+        const axis=v(0,-.32,.72);
+        bracing.rod(point.clone().sub(axis),point.clone().add(axis),r*1.48,0x3d4246,true);
+        bracing.b.add("blob",0x74665a,point.x,point.y-.34,point.z-.77,r*.40,r*.32,r*.21);
+      }
+    }
+    finishSurface(s,bracing.b.finish(s.root,"castleTurretLoadBraces"));
     // Brick drum seated into the shoulder under the playing surface, with a projecting
     // wheelhouse, an off-centre watch cupola and timber braces under the eaves.
     const crown=builder(kit),wall=0xbaa986,tile=0x865246;
@@ -1324,7 +1466,7 @@
       [2.3,-23.4,23.4,7.8,4.0,4.5,.12,.09,0x97654e,0xbfad8f]
     ];
     for(const [i,[x,y,z,w,d,h,turn,tilt,roof,wall]] of dwellings.entries())
-      cottage(s,kit,{x,y,z,w,d,h,turn,tilt,roof,wall,awning:i===0||i===3||i===4,chase:i%3===2?1.3:0});
+      cottage(s,kit,{x,y,z,w,d,h,turn,tilt,roof,wall,awning:i===0||i===3||i===4,chase:i%3===2?1.3:0},skins);
     const c=builder(kit);
     for(const [x,y,z,k] of [[-17,-21.6,-7,-1],[-13,-11.3,11,-1],[15,-16.8,9,1]]){
       for(let j=0;j<2;j++){
@@ -1333,10 +1475,16 @@
       }
     }
     const m=c.b.finish(s.root,"externalFeedAndReturnPipes");finishSurface(s,m);
+    const parts=s.root.children.slice(upperStart),frame=new THREE.Group();
+    frame.name="upperBearingFrame";s.root.add(frame);
+    for(const part of parts)frame.add(part);
+    frame.add(s.flues);s.upperFrame=frame;
+    s.sprung.push({object:frame,rest:0,angle:0,velocity:0,phase:.81,stiffness:19});
   }
 
   function sternWing(s,kit,side){
-    const joint=new THREE.Group();joint.name="castleSternWing";joint.position.set(side*15,-50,17);s.root.add(joint);
+    const joint=new THREE.Group();joint.name="castleSternWing";
+    joint.position.set(side*15,-50-cradleY,18);s.engineCradle.add(joint);
     const c=builder(kit),pos=[],colors=[];
     const fingers=[v(0,1,0),v(side*9,7,5),v(side*16,12,12),v(side*15,1.4,15),v(side*12,-6,13),v(side*7,-11.3,9),v(side,-9,2)];
     const knuckle=v(side*4.2,1.2,2.5);
@@ -1361,12 +1509,13 @@
   }
 
   function sternPropeller(s,kit){
-    const c=builder(kit),joint=new THREE.Group();joint.name="castleTailPropeller";joint.position.set(2,-45,39);s.root.add(joint);
+    const mount=new THREE.Group();mount.position.y=-cradleY;s.engineCradle.add(mount);
+    const c=builder(kit),joint=new THREE.Group();joint.name="castleTailPropeller";joint.position.set(2,-45,39);mount.add(joint);
     for(const x of [-4,4]){
       c.rod(v(x,-48,27),v(2,-45,38.8),.39,iron,true);
       c.rod(v(x,-42,26),v(2,-45,38.8),.28,copper,true);
     }
-    finishSurface(s,c.b.finish(s.root,"sternDriveTruss"));
+    finishSurface(s,c.b.finish(mount,"sternDriveTruss"));
     const rotor=builder(kit);
     rotor.cyl(0x826c54,0,0,0,1.8,2.2,1.8,Math.PI/2);
     for(let i=0;i<3;i++){
@@ -1394,48 +1543,99 @@
     cyl(coat,-.045,2.26,0,.65,.057,.53,0,0,.10);cyl(coat,-.072,2.42,0,.36,.34,.32,0,0,.10);
     cyl(0x805d50,-.058,2.32,0,.37,.065,.33,0,0,.10);
     const m=c.b.finish(pivot,"tailcoatHatAndCrossbar");m.castShadow=true;pivot.scale.setScalar(1.28);
-    const stops=[v(-9.3,1.07,-9),v(-9.3,1.07,15),v(9.3,1.07,17),v(9.3,1.07,-8)];
-    // Each route follows the rail around the outside of the playable space.
-    stops.push(v(-12,1.47,5.70),v(-11.70,5.41,11.4),v(-16.17,-17.5,5.6),v(-17.72,-25.25,-12.9),v(-22.45,lowerDeck-9.3,-14.4));
-    return {pivot,stops,at:0,next:1,start:0,wait:21+s.r()*28,duration:2.7};
+    // Survey the port flank once. Each bin holds the outermost metal or timber in the
+    // visitor's travel corridor, including head/arms, with a margin for suspension travel.
+    const levels=new Float32Array(77).fill(-9.7),shells=[];
+    s.root.updateMatrixWorld(true);
+    for(const assembly of [s.upperFrame,s.engineCradle,s.root.getObjectByName("walkingCastleHullAndRoofline")]){
+      assembly.traverse(o=>{
+        if(!o.isMesh)return;
+        if(o.name==="turretShell"||o.name==="rivetedBoilerArmor")shells.push(o);
+        const geo=o.geometry,attr=geo.attributes.position,idx=geo.index;
+        const box=new THREE.Box3().setFromObject(o);
+        if(box.max.z< -6||box.min.z>0||box.min.x> -8)return;
+        const pts=[v(0,0,0),v(0,0,0),v(0,0,0)];
+        for(let i=0,n=idx?idx.count:attr.count;i<n;i+=3){
+          for(let j=0;j<3;j++)pts[j].fromBufferAttribute(attr,idx?idx.getX(i+j):i+j).applyMatrix4(o.matrixWorld);
+          const [a,b,c]=pts;
+          if(Math.max(a.z,b.z,c.z)< -6||Math.min(a.z,b.z,c.z)>0)continue;
+          const from=Math.max(0,Math.floor(Math.min(a.y,b.y,c.y)-3.7)+68);
+          const to=Math.min(76,Math.ceil(Math.max(a.y,b.y,c.y)) +68);
+          const x=Math.min(a.x,b.x,c.x)-1.8;
+          for(let k=from;k<=to;k++)levels[k]=Math.min(levels[k],x);
+        }
+      });
+    }
+    const clearance=y=>levels[THREE.MathUtils.clamp(Math.round(y)+68,0,76)];
+    const stops=[],mounts=[];
+    for(const [y,z] of [[1.18,-3.6],[-4.3,-2.8],[-10.2,-3.9],[-17.4,-2.3],[-24.3,-3.55],[-31.2,-3.8],[-38.1,-2.2],[-44.5,-3.4],[-51.7,-2.7]]){
+      const hit=outerSkin(shells,v(0,y-.2,z),v(-1,0,0)),owner=hit?hit.object:s.root;
+      const x=clearance(y)-.75,heel=hit?hit.point.x+.45:-roofBounds.half+.22;
+      const ledge=builder(kit),tip=v(x,y,z);
+      if(!hit){
+        ledge.rod(v(heel,-.46,z),v(heel,y,z),.19,wood);
+        ledge.b.box(iron,heel,.04,z,.37,.08,.66);
+      }
+      for(const off of [-.35,.35]){
+        ledge.rod(v(heel,y-.30,z+off),v(x-.40,y-.30,z+off),.17,iron);
+        ledge.rod(v(heel,y-1.55,z+off),v(x+.3,y-.30,z+off),.15,wood);
+      }
+      for(let j=0;j<3;j++)ledge.b.box(j===1?0x80694e:wood,x+(j-1)*.33,y-.11,z,.32,.22,1.03);
+      const perch=ledge.b.finish(s.root,"outerMaintenanceStep");finishSurface(s,perch);
+      owner.attach(perch);stops.push(tip.clone());mounts.push({owner,local:owner.worldToLocal(tip)});
+    }
+    return {pivot,stops,mounts,clearance,at:0,next:1,start:0,wait:21+s.r()*28,duration:2.7};
   }
   function visit(s,t){
     const e=s.castle.visitor;
     if(t<e.start){e.start=t;e.wait=32;e.at=0;e.next=1;}
+    for(const i of [e.at,e.next]){
+      const m=e.mounts[i];m.owner.localToWorld(e.stops[i].copy(m.local));
+      s.root.worldToLocal(e.stops[i]);
+    }
     const a=e.stops[e.at],b=e.stops[e.next],elapsed=t-e.start-e.wait;
     if(elapsed<=0){e.pivot.position.copy(a);e.pivot.rotation.z=.045*Math.sin(t*1.4);return;}
     const u=Math.min(1,elapsed/e.duration),arc=Math.sin(Math.PI*u);
-    e.pivot.position.copy(a).lerp(b,u);
-    if(e.at>=6||e.next>=6)e.pivot.position.x-=2.9*arc;
-    if(a.x*b.x<0)e.pivot.position.z+=(a.z+b.z>0?1:-1)*7*arc;
-    e.pivot.position.y+=4.8*4*u*(1-u);e.pivot.rotation.z=arc*.27+Math.sin(u*tau)*.08;
+    const pos=e.pivot.position.copy(a).lerp(b,u);
+    pos.y+=4.8*4*u*(1-u);
+    // Jump outboard before changing levels. The most protruding point over the whole hop
+    // sets the bend, so a taller turret cannot clip the descent.
+    const high=Math.ceil(Math.max(a.y,b.y)+5),low=Math.floor(Math.min(a.y,b.y));
+    let outside=Math.min(a.x,b.x);
+    for(let y=low;y<=high;y++)outside=Math.min(outside,e.clearance(y)-1.2);
+    pos.x=Math.min(pos.x,pos.x+(outside-pos.x-1.5)*Math.min(1,arc*3.2));
+    if(u>0&&u<1)pos.x=Math.min(pos.x,e.clearance(pos.y));
+    e.pivot.rotation.z=arc*.22;
     if(u===1){
-      e.at=e.next;
-      const choices=[ [1,3,5],[0,2,4],[1,3],[0,2],[1,5,6],[0,4],[4,7],[6,8],[7] ][e.at];
-      e.next=choices[Math.floor(s.r()*choices.length)];e.duration=1.45+.047*e.stops[e.next].distanceTo(e.stops[e.at]);e.start=t;e.wait=24+s.r()*51;
+      e.pivot.position.copy(b);e.at=e.next;
+      e.next=e.at===0?1:e.at===e.stops.length-1?e.at-1:e.at+(s.r()<.52?1:-1);
+      e.duration=1.65+.065*e.stops[e.next].distanceTo(b);e.start=t;e.wait=24+s.r()*51;
     }
   }
 
   // Each parcel is indexed by its birth tick. After emission it lives in pasture space:
   // the moving deck passes underneath while buoyancy, shear and entrainment disperse it.
   function chimneyPlumes(s,stacks){
-    const perStack=s.mobile?10:18,count=stacks.length*perStack,life=9.8;
+    const perStack=s.mobile?10:18,count=stacks.length*perStack,life=10.8;
     const base=new THREE.PlaneGeometry(2,2),geo=new THREE.InstancedBufferGeometry();
     geo.index=base.index;geo.setAttribute("position",base.attributes.position);base.dispose();
     const centres=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
     const parcels=new THREE.InstancedBufferAttribute(new Float32Array(count*4),4);
-    centres.setUsage(THREE.DynamicDrawUsage);parcels.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("centre",centres);geo.setAttribute("parcel",parcels);geo.instanceCount=count;
+    const fuels=new THREE.InstancedBufferAttribute(new Float32Array(count),1);
+    centres.setUsage(THREE.DynamicDrawUsage);parcels.setUsage(THREE.DynamicDrawUsage);fuels.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("centre",centres);geo.setAttribute("parcel",parcels);
+    geo.setAttribute("coal",fuels);geo.instanceCount=count;
     const size=128,data=new Uint8Array(size*size*4);
     for(let i=0;i<data.length;i+=4){data[i]=Math.floor(s.r()*256);data[i+1]=data[i];data[i+2]=data[i];data[i+3]=255;}
     const noise=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
     noise.minFilter=noise.magFilter=THREE.LinearFilter;noise.wrapS=noise.wrapT=THREE.RepeatWrapping;noise.needsUpdate=true;
     const m=new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,uniforms:{volumeNoise:{value:noise}},
-      vertexShader:`attribute vec3 centre; attribute vec4 parcel; varying vec2 disc; varying vec4 puff;
-        void main(){disc=position.xy;puff=parcel;vec4 eye=modelViewMatrix*vec4(centre,1.);
+      vertexShader:`attribute vec3 centre; attribute vec4 parcel; attribute float coal;
+        varying vec2 disc; varying vec4 puff; varying float sootLoad;
+        void main(){disc=position.xy;puff=parcel;sootLoad=coal;vec4 eye=modelViewMatrix*vec4(centre,1.);
           eye.xy+=disc*parcel.x;gl_Position=projectionMatrix*eye;}`,
-      fragmentShader:`uniform sampler2D volumeNoise; varying vec2 disc; varying vec4 puff;
+      fragmentShader:`uniform sampler2D volumeNoise; varying vec2 disc; varying vec4 puff; varying float sootLoad;
         float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
           vec2 a=i.xy+vec2(37.,17.)*i.z+f.xy+.5;
           return mix(texture2D(volumeNoise,a/128.).r,texture2D(volumeNoise,(a+vec2(37.,17.))/128.).r,f.z);}
@@ -1448,8 +1648,12 @@
             float eddy=.66*n3(q)+.34*n3(q*2.34+3.1);
             float density=smoothstep(.10,.58,1.-length(p)+.83*(eddy-.52));
             depth+=density;illum+=density*(.55+.31*dot(p,vec3(-.52,.78,.35))+.18*eddy);}
-          float alpha=(1.-exp(-depth*span*${s.mobile?".59":".39"}))*puff.w;
-          vec3 soot=mix(vec3(.023,.025,.032),vec3(.36,.37,.36),clamp(puff.y*.73+illum/max(.01,depth)*.24,0.,1.));
+          float alpha=(1.-exp(-depth*span*mix(.47,.78,sootLoad)))*puff.w;
+          float scatter=clamp(illum/max(.01,depth),0.,1.);
+          float age=smoothstep(.07,.91,puff.y);
+          vec3 coalColor=mix(vec3(.006,.008,.011),vec3(.062,.068,.080),age)*(.50+scatter*.71);
+          vec3 exhaustColor=mix(vec3(.070,.077,.088),vec3(.25,.265,.275),age)*(.62+scatter*.56);
+          vec3 soot=mix(exhaustColor,coalColor,sootLoad);
           gl_FragColor=vec4(soot,alpha);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
@@ -1460,43 +1664,51 @@
     const all=Array.from({length:count},()=>({p:v(0,0,0),sort:0}));
     const direction=v(0,0,-1);
     const hash=n=>{const k=Math.sin(n*127.1+311.7)*43758.5453;return k-Math.floor(k);};
+    const births=stacks.map(()=>Array.from({length:perStack},()=>({tick:NaN,point:v(0,0,0)})));
     return t=>{
+      s.upperFrame.updateMatrix();
       camera.getWorldDirection(direction);
-      for(const [i,[x,z,y,r]] of stacks.entries()){
+      for(const [i,[x,z,y,r,coal]] of stacks.entries()){
         const interval=life/perStack,clock=t+i*.937,latest=Math.floor(clock/interval);
         for(let j=0;j<perStack;j++){
           const birth=latest-j,age=clock-birth*interval,u=age/life,id=birth+i*971;
           const p=all[i*perStack+j],seed=hash(id),spread=age*.22;
+          const origin=births[i][wrap(birth,perStack)];
+          if(origin.tick!==birth){
+            origin.tick=birth;origin.point.set(x,y,z).applyMatrix4(s.upperFrame.matrix);
+          }
           const flow=1-Math.exp(-age*.74);
-          p.p.set(x+age*(1.23+seed*.34)+.087*age*age+spread*Math.sin(seed*8+age*.49),
-            y+age*(1.48+.13*r)+2.8*flow+spread*.75*Math.sin(seed*7+age*.51),
-            z+age*travelSpeed+age*.12+spread*Math.cos(seed*6+age*.48));
+          p.p.set(origin.point.x+age*(1.23+seed*.34)+.087*age*age+spread*Math.sin(seed*8+age*.49),
+            origin.point.y+age*(1.48+.13*r)+2.8*flow+spread*.75*Math.sin(seed*7+age*.51),
+            origin.point.z+age*travelSpeed+age*.12+spread*Math.cos(seed*6+age*.48));
           p.size=r*(.88+.35*seed)+age*(.50+.16*seed);
-          p.u=u;p.seed=seed*55;p.opacity=(.63+.15*seed)*smooth(age,0,.40)*(1-smooth(u,.45,1));p.sort=p.p.dot(direction);
+          p.u=u;p.seed=seed*55;p.fuel=coal;
+          const feed=.77+.23*Math.sin(birth*.54+i*1.7)**2;
+          p.opacity=(.66+.19*seed)*feed*smooth(age,0,.32)*(1-smooth(u,.43,1));p.sort=p.p.dot(direction);
         }
       }
       // Sort a separate list: the identity and birth history of a parcel never depend on view direction.
       all.sort((a,b)=>b.sort-a.sort);
       for(let i=0;i<count;i++){
         const e=all[i];centres.setXYZ(i,e.p.x,e.p.y,e.p.z);
-        parcels.setXYZW(i,e.size,e.u,e.seed,e.opacity);
+        parcels.setXYZW(i,e.size,e.u,e.seed,e.opacity);fuels.setX(i,e.fuel);
       }
-      centres.needsUpdate=parcels.needsUpdate=true;
+      centres.needsUpdate=parcels.needsUpdate=fuels.needsUpdate=true;
     };
   }
 
   function makeHull(s,kit){
     let c=builder(kit),{b,cyl,rod}=c;
     const start=s.root.children.length;
-    const rust=[0x77483a,0x835545,0x935d47,0x644748,0x8b644e,0x715249];
-    const cold=[0x41525e,0x516775,0x506573,0x414954,0x667172,0x62717a];
-    const crown=[0x46635f,0x59746b,0x506269,0x666e60,0x587169];
+    const rust=[0x494044,0x60504a,0x64514b];
+    const cold=[0x333b46,0x424a50,0x48545e];
+    const crown=[0x515759,0x5a6060,0x666961];
     const bulbs=[
       {x:-.7,y:-19.9,z:2.7,rx:20.7,ry:17.65,rz:24.2,palette:rust,seed:.9},
       {x:-7.6,y:-9.5,z:-3.3,rx:11.5,ry:8.10,rz:15.9,palette:cold,seed:2.3},
       {x:1.9,y:-8.7,z:-19.7,rx:10.25,ry:7.6,rz:9.30,palette:crown,seed:1.2},
       {x:2.85,y:-21.1,z:-24,rx:11.15,ry:8.25,rz:9.10,palette:rust,seed:1.6},
-      {x:3.6,y:-28.25,z:-27.4,rx:8.95,ry:3.65,rz:8.3,palette:[0x8c6655,0xa2765f,0x74574f,0x94715c],seed:2.4},
+      {x:3.6,y:-28.25,z:-27.4,rx:8.95,ry:3.65,rz:8.3,palette:[0x5b5049,0x706056,0x4c4650],seed:2.4},
       {x:-17.1,y:-18.05,z:-3.2,rx:7.3,ry:9.25,rz:11.05,palette:rust,seed:3.2},
       {x:18.15,y:-15.3,z:6.45,rx:7.2,ry:10.6,rz:8.75,palette:cold,seed:4.5},
       {x:-12.55,y:-10.3,z:18.8,rx:6.95,ry:8.2,rz:9.05,palette:rust,seed:1.0},
@@ -1541,7 +1753,7 @@
 
     // Oversized ribbed elbows crawl over the boiler and connect to separate side tanks.
     const pipes=[
-      {p:[v(-4.7,-20.9,-30.2),v(-9.6,-21.32,-31.2),v(-15.2,-19.65,-25.4),v(-17.6,-16.5,-22.1),v(-17.8,-13.4,-22)],r:.91,c:0x5d6c70},
+      {p:[v(-4.7,-20.9,-30.2),v(-9.6,-21.32,-31.2),v(-15.2,-19.65,-25.4),v(-17.6,-16.5,-22.1),v(-17.8,-13.4,-22)],r:.91,c:0x535b62},
       {p:[v(-23,-20.9,-12.3),v(-26.7,-19.6,-9.1),v(-26.1,-23.6,-3.2),v(-20.4,-30.1,3.6),v(-17.8,-31.9,8.6)],r:1.30,c:0x747b76},
       {p:[v(-15.6,-10.9,8.0),v(-23.1,-11.8,9.1),v(-26.0,-16.4,13.05),v(-25,-22.0,18.8),v(-20.4,-24.7,23.4)],r:1.09,c:0x81685a},
       {p:[v(9.5,-16.9,-23.5),v(14.8,-17.25,-25.7),v(21,-21.50,-18),v(23.6,-22.8,-9.4),v(19.5,-19.8,-6.6)],r:1.02,c:0x69716a},
@@ -1576,7 +1788,8 @@
       {x:-10.9,y:-20.4,z:-26.8,w:3.45,d:2.61,h:2.71,tilt:.16,turn:2.98,roof:0x78564e,wall:0xcbb796},
       {x:-16.91,y:-25.2,z:24.55,w:3.95,d:3.44,h:2.96,tilt:-.19,turn:-1.1,roof:0x6f6251,wall:0xc0af9b,awning:true}
     ];
-    for(const home of homes)cottage(s,kit,home);
+    const skins=s.root.children.filter(o=>o.name==="rivetedBoilerArmor");
+    for(const home of homes)cottage(s,kit,home,skins);
     for(const [bx,by,bz] of [[-17.1,-4.25,-4.3],[23.1,-16.6,2.8],[-23.76,-14.4,3.61]]){
       const sign=bx>0?1:-1;
       for(const pz of [-.51,.54])rod(v(bx,by,bz+pz),v(bx+sign*.19,by+1.68,bz+pz),.049,0x806e53);
@@ -1653,9 +1866,11 @@
     }
 
     const fittings=b.finish(s.root,"salvagedEngineRoom");finishSurface(s,fittings);
-    const belly=new THREE.Group();belly.name="suspendedLowerHull";belly.position.set(0,lowerDeck-25,0);
+    const belly=new THREE.Group();belly.name="suspendedLowerHull";
+    belly.position.set(cradleOffset.x,cradleY,cradleOffset.z);
+    belly.scale.set(cradleScale.x,cradleScale.y,cradleScale.z);
     const salvaged=s.root.children.slice(start);s.root.add(belly);
-    for(const item of salvaged){belly.add(item);item.position.y+=25;}
+    for(const item of salvaged){belly.add(item);item.position.y-=cradleY-lowerDeck;}
     s.engineCradle=belly;
     c=builder(kit);({b,cyl,rod}=c);
     // The compact roof continues into the boiler through crooked metal saddles and support trusses.
@@ -1671,7 +1886,9 @@
     rod(mastBase,mastTop,.205,0x675046,true);
     rod(mastTop.clone().add(v(-2.18,-1.15,0)),mastTop.clone().add(v(1.45,-1.17,-.23)),.095,0x9d8363,true);
     b.add(kit.petal,0xa18b69,mastTop.x,mastTop.y+.08,mastTop.z,.26,.27,.26);
-    const smoke=[];
+    const roofRig=c;
+    c=builder(kit);({b,cyl,rod}=c);
+    const smoke=[],coalLoad=[.96,.90,.69,.25,.48,.17];
     for(const [x,y,z,lean,height,radius] of [[11.8,-10.0,17,5.1,19.1,1.35],[16.75,-11.05,20.95,6.42,21.65,1.08],[5.24,-8.65,24.42,3.6,14,1.8],[-15.23,-8.45,16.6,-2.34,14.15,1.33],[-11.58,-10.36,20,-1.45,14.88,.79],[13.8,-8.7,-13.8,1.35,10.1,.49]]){
       const point=v(x+lean,y+height,z+(lean>0?3.75:2.25));
       const kink=lean>0?1:-1;
@@ -1685,8 +1902,10 @@
       const dir=point.clone().sub(points[points.length-2]).normalize();
       rod(point.clone().addScaledVector(dir,-.28),point.clone().addScaledVector(dir,.18),radius*2.36,0x725b49,true);
       rod(point.clone().addScaledVector(dir,.17),point.clone().addScaledVector(dir,.23),radius*1.86,soot,true);
-      smoke.push([point.x+dir.x*.25,point.z+dir.z*.25,point.y+dir.y*.28,radius]);
+      smoke.push([point.x+dir.x*.25,point.z+dir.z*.25,point.y+dir.y*.28,radius,coalLoad[smoke.length]]);
     }
+    s.flues=b.finish(s.root,"rivetedUpperFlues");finishSurface(s,s.flues);
+    c=roofRig;({b,cyl,rod}=c);
     // Roof is a single, compact playable deck above the boiler shell. No hidden top deck overlaps it.
     const {half,low,high}=roofBounds;
     for(const side of [-1,1]){
@@ -1697,9 +1916,9 @@
         for(const zz of [z0-.32,z0+.47])b.add("blob",0x8e7960,x+side*.24,-.28,zz,.09,.092,.095);
       }
       b.box(wood,0,-.48,z,half*2,.81,.29);
-      rail(c,kit,v(x,.0,low),v(x,.0,high),1.03,true);
+      salvageFence(c,kit,v(x,0,low),v(x,0,high));
       const fromZ=side<0?low:high;
-      rail(c,kit,v(-half,.0,fromZ),v(half,.0,fromZ),1.03,true);
+      salvageFence(c,kit,v(-half,0,fromZ),v(half,0,fromZ));
       for(const zz of [-10.1,2.8,18.1]){
         cyl(iron,x-side*.39,.78,zz,.071,1.53);
         cyl(brass,x-side*.39,1.51,zz,.34,.1);
@@ -1710,6 +1929,49 @@
     }
     const hardware=b.finish(s.root,"walkingCastleHullAndRoofline");finishSurface(s,hardware);hardware.castShadow=true;
     return smoke;
+  }
+  function chainBasket(s,near){
+    const config=window.AIBAHoopDynamics?.netConfig||{cols:12,rows:6,depth:.46,topR:.285,botR:.17},{cols,rows,depth,topR,botR}=config;
+    const sim=near&&netMesh?.name==="clothNet"?AIBAHoopDynamics.state.net:null;
+    const hoopZ=near?HOOP.z:COURT.farHoopZ,nodes=[],spans=[];
+    const id=(row,col)=>row*cols+wrap(col,cols);
+    for(let row=0;row<=rows;row++)for(let col=0;col<cols;col++){
+      const u=row/rows,a=(col+.5*(row%2))*tau/cols,r=topR+(botR-topR)*Math.pow(u,.85);
+      nodes.push(v(Math.cos(a)*r,HOOP.y-.024-u*depth,hoopZ+Math.sin(a)*r));
+      if(row===rows)continue;
+      for(const to of [col,col+(row%2?1:-1)]){
+        if(row>=3&&((col*7+row*3+(near?0:2))%13<3))continue;
+        spans.push([id(row,col),id(row+1,to)]);
+      }
+    }
+    const geo=new THREE.TorusGeometry(1,.21,5,9);
+    const mat=new THREE.MeshStandardMaterial({roughness:.86,metalness:.26,envMapIntensity:.018});
+    mat.userData.castleReflection=.018;
+    const links=new THREE.InstancedMesh(geo,mat,spans.length*2);
+    links.name="rustedBasketChain";links.frustumCulled=false;s.root.add(links);
+    const dummy=new THREE.Object3D(),dir=v(0,0,0),a=v(0,0,0),b=v(0,0,0);
+    const shades=[0x66422e,0x4c3935,0x82715f,0x645649,0x494345].map(linear);
+    for(let i=0;i<links.count;i++)links.setColorAt(i,shades[(i*7+Math.floor(i/13))%5]);
+    let lastPulse=-1,initial=true;
+    return ()=>{
+      const pulse=near?netPulse:0;
+      if(!initial&&(sim?sim.asleep&&links.userData.sleeping:pulse===lastPulse))return;
+      initial=false;links.userData.sleeping=sim?.asleep;lastPulse=pulse;
+      const point=(out,i)=>{
+        if(sim?.ready)return out.fromArray(sim.pos,i*3);
+        out.copy(nodes[i]);const f=Math.floor(i/cols)/rows;
+        out.y-=pulse*.095*f*f;out.x+=pulse*.037*f*netPulseDir;return out;
+      };
+      for(const [i,[start,end]] of spans.entries()){
+        point(a,start);point(b,end);dir.subVectors(b,a);const length=dir.length();dir.normalize();
+        for(let j=0;j<2;j++){
+          dummy.position.copy(a).lerp(b,.25+.50*j);
+          dummy.quaternion.setFromUnitVectors(axisY,dir);dummy.rotateY(i*.69+j*Math.PI*.50);
+          dummy.scale.set(.015,length*.285,.016);dummy.updateMatrix();links.setMatrixAt(2*i+j,dummy.matrix);
+        }
+      }
+      links.instanceMatrix.needsUpdate=true;
+    };
   }
   function hoops(s,kit,supports){
     const timber=builder(kit),fittings=builder(kit);
@@ -1751,17 +2013,21 @@
         for(const side of [-1,1])for(const x of [side*(.69+(i%3)*.024),side*.49]){
           fasteners.b.add("blob",0x63594d,x,bottom+.060,.067+inset,.029,.027,.020);
         }
-        const pale=0xd9c8a6,fore=.064+inset;
+        const pale=0xa99775,fore=.064+inset;
         for(const side of [-1,1]){
           const a=Math.max(.124,bottom+.019),b=Math.min(.474,top-.015);
           if(a<b)fasteners.rod(v(side*.286,a,fore),v(side*.284,b,fore),.026,pale);
         }
         if(i===0||i===2){
           const yy=i===0?.122:.468;
-          for(const [a,b] of [[-.30,-.13],[-.112,.087],[.102,.30]])
+          for(const [a,b] of [[-.288,-.15],[-.108,.054],[.115,.281]])
             fasteners.rod(v(a,yy+.001,fore),v(b,yy-.0015,fore),.024,pale);
         }
       }
+      // A salvaged strap bridges the split outside the aim square.
+      const strapSide=dir>0?-1:1;
+      fasteners.b.box(0x4d4945,strapSide*.77,.32,.075,.14,.56,.018,0,0,strapSide*.16);
+      for(const h of [.10,.34,.55])fasteners.b.add("blob",0x816c57,strapSide*(.77+.16*(.32-h)),h,.093,.026,.027,.014);
       for(const side of [-1,1]){
         boards.rod(v(side*.65,.04,-.086),v(side*.59,.98,-.089),.112,0x6d5140);
         fasteners.rod(v(side*.54,.21,-.148),v(-side*.21,.80,-.148),.039,iron);
@@ -1801,12 +2067,14 @@
     }
     finishSurface(s,timber.b.finish(s.root,"salvagedHoopTimbers"),false,{timber:"vertical"});
     finishSurface(s,fittings.b.finish(s.root,"forgedHoopFittings"));
+    s.chainNets=[chainBasket(s,true),chainBasket(s,false)];
     return movingBoard;
   }
   function gears(s,kit){
     const mounts=[];
     for(const side of [-1,1])for(const [k,z] of [-17.2,3.8,18.8].entries()){
-      const axle=new THREE.Group();axle.position.set(side*(k===1?23.3:18.4),lowerDeck-29.55-(k%2)*1.1,z);axle.rotation.y=side*Math.PI/2;s.root.add(axle);
+      const axle=new THREE.Group();axle.position.set(side*(k===1?22.4:17.4),lowerDeck-29.55-(k%2)*1.1-cradleY,z);
+      axle.rotation.y=side*Math.PI/2;s.engineCradle.add(axle);
       const gear=new THREE.Group();gear.name="castleDriveGear";axle.add(gear);
       const {b,cyl,rod}=builder(kit),radius=2.14+(k%2)*.28;
       cyl(0x684438,0,0,0,radius*1.82,.34,radius*1.82,Math.PI/2);
@@ -1821,12 +2089,17 @@
           b.add("blob",brass,Math.sin(a)*radius*.73,Math.cos(a)*radius*.73,.445,.09,.09,.12);
         }
       }
-      b.finish(gear,"cogTeethAndSpokes");mounts.push({gear,direction:(k%2?1:-1)*side,offset:k*.56});
+      const bearing=builder(kit);
+      bearing.cyl(0x3e4145,0,0,-.58,radius*2.16,1.07,radius*2.12,Math.PI/2);
+      bearing.cyl(0x303137,0,0,-.09,radius*1.97,.19,radius*1.95,Math.PI/2);
+      finishSurface(s,bearing.b.finish(axle,"recessedGearBearing"));
+      finishSurface(s,b.finish(gear,"cogTeethAndSpokes"));
+      mounts.push({gear,direction:(k%2?1:-1)*side,offset:k*.56});
     }
     return mounts;
   }
   function makeLegs(s,kit){
-    const segments=[];
+    const segments=[],mounts=builder(kit);
     for(const side of [-1,1])for(const [i,z] of [-14.2,15.5].entries()){
       const group=new THREE.Group();group.name="walkingCastleLeg";s.root.add(group);
       const upper=builder(kit),lower=builder(kit),shoe=builder(kit);
@@ -1868,8 +2141,20 @@
       }
       const joint=hinge.b.finish(group,"kneeJoint");
       const piston=mesh(group,new THREE.CylinderGeometry(.23,.28,1,9),new THREE.MeshLambertMaterial({color:0x8f735d}),"hydraulicPiston");
-      segments.push({top,shin,foot,joint,piston,hip:v(side*(11.4+i*.58),lowerDeck-32.2,z),side,z,phase:(side<0?[0,.26]:[.53,.78])[i]});
+      top.scale.set(.68,1,.68);shin.scale.set(.47,1,.51);
+      foot.scale.set(.73,.85,.74);joint.scale.set(.62,.73,.73);piston.scale.set(.62,1,.62);
+      for(const segment of [top,shin,foot,joint,piston]){
+        segment.castShadow=true;segment.receiveShadow=true;
+      }
+      const hip=v(side*(12.65+i*.55),lowerDeck-32.5,z+(i===0?-.7:.5));
+      const saddle=v(side*(7.3+i*.4),hip.y+6.4,hip.z+side*.46);
+      mounts.rod(saddle,hip,1.32,0x41454c);
+      mounts.rod(saddle.clone().add(v(side*3.1,-.7,1.5)),hip,.63,0x595653);
+      for(const [out,d,w] of [[0,1.51,.81],[.46,1.17,.24],[.64,.61,.18]])
+        mounts.cyl(out===.46?0x786c58:0x46474b,hip.x+side*out,hip.y+.28,hip.z,d,w,d,0,0,Math.PI/2);
+      segments.push({top,shin,foot,joint,piston,hip,side,z,phase:(side<0?[0,.29]:[.58,.82])[i]});
     }
+    finishSurface(s,mounts.b.finish(s.root,"walkingCastleHipBearings"));
     return segments;
   }
   const segmentDir=new THREE.Vector3(),toFoot=new THREE.Vector3(),fold=new THREE.Vector3();
@@ -1882,21 +2167,25 @@
     const p=wrap(t/stepTime+leg.phase,1);let lift=0,z;
     if(p<stance)z=stride*(p/stance-.5);
     else{
-      const swing=(p-stance)/(1-stance),u=swing*swing*(3-2*swing);
-      z=stride*(.5-u);lift=Math.sin(swing*Math.PI)**1.6*(leg.z>0?1.62:2.05);
+      const swing=(p-stance)/(1-stance);
+      const reach=smooth(swing,.08,.91);
+      z=stride*(.5-reach);
+      lift=smooth(swing,0,.39)*(1-smooth(swing,.54,1))*(leg.z>0?1.76:2.13);
     }
     // During stance, the foot moves at grass speed and stays at the contact plane.
-    ankle.set(leg.side*(15.25+.17*lift),groundY+.45+lift,leg.z+z);
-    leg.hip.y=lowerDeck-32.2+.23*Math.sin((p-.10)*tau);
+    const footX=leg.side*(11.25+.20*lift),footZ=leg.z+z;
+    ankle.set(footX,heightAt(footX,footZ-t*travelSpeed)+.45+lift,footZ);
+    // The hip stays seated in its bearing throughout stance and swing.
     toFoot.subVectors(ankle,leg.hip);const distance=toFoot.length();toFoot.divideScalar(distance);
-    fold.set(leg.side*.78,.18,.9).addScaledVector(toFoot,-fold.dot(toFoot)).normalize();
-    const upper=5.85,lower=6.05,along=(upper*upper-lower*lower+distance*distance)/(2*distance);
+    // Project the outward pole onto the hip–ankle plane. From the front the knee clears both ends.
+    fold.set(leg.side,.09,leg.z<0?.42:-.38).addScaledVector(toFoot,-fold.dot(toFoot)).normalize();
+    const upper=5.15,lower=7.15,along=(upper*upper-lower*lower+distance*distance)/(2*distance);
     knee.copy(leg.hip).addScaledVector(toFoot,along).addScaledVector(fold,Math.sqrt(Math.max(0,upper*upper-along*along)));
     aimBetween(leg.top,leg.hip,knee);aimBetween(leg.shin,knee,ankle);
     anchorA.copy(leg.hip).lerp(knee,.44);anchorA.x+=leg.side*.68;
     anchorB.copy(knee).lerp(ankle,.43);anchorB.x+=leg.side*.46;
     aimBetween(leg.piston,anchorA,anchorB);
-    leg.joint.position.copy(knee);leg.joint.rotation.x=z*.075;
+    leg.joint.position.copy(knee);leg.joint.rotation.set(z*.067,leg.side*z*.059,0);
     leg.foot.position.copy(ankle);
     if(leg.dust){
       const age=p/.16,visible=age<1;
@@ -1907,7 +2196,7 @@
         leg.dust.material.opacity=Math.sin(age*Math.PI)*.31;
       }
     }
-    leg.foot.rotation.set(lift*.10,leg.side*.20,0);
+    leg.foot.rotation.set(-lift*.17,-leg.side*.27,leg.side*lift*.051);
   }
   function deckCloth(s,c,kit){
     const palette=[0xbd765c,0x758a82,0xc7ad7f,0xa28556,0x837d89,0x925d51,0x9e9b81].map(linear);
@@ -1966,13 +2255,46 @@
       const x=side*(roofBounds.half+.045);
       const a=v(x,.96,z),b=v(x+side*.03,.97,z+length);
       rags.push({a,b,depth,side,color:palette[color],phase,rag:true});
+      for(const end of [a,b])c.rod(v(end.x,0,end.z),end,.081,0x675044,true);
       c.rod(a,b,.031,0x906f58,true);
       for(const u of [.085,.51,.91]){
         const tie=a.clone().lerp(b,u);
         c.rod(tie.clone().add(v(-side*.14,.075,.021)),tie.clone().add(v(side*.01,-.11,0)),.028,0xb09a6d,true);
       }
     }
-    return [hanging("castleBunting",bunting),hanging("castleTornCanvas",rags)];
+    const outside=[],rig=builder(kit),skins=[];
+    s.upperFrame.traverse(o=>{if(o.name==="turretShell")skins.push(o);});
+    for(const [side,y0,z0,y1,z1] of [[-1,-9,-9,-26,-20],[1,-18,-22,-29,4],[-1,-23,15,-14,1]]){
+      const direction=v(side,0,0);
+      const socket=(y,z)=>{
+        const hit=outerSkin(skins,v(0,y,z),direction);
+        const p=hit?hit.point.clone():v(side*15,y,z);
+        const end=p.clone().addScaledVector(direction,1.65);
+        rig.rod(p.clone().addScaledVector(direction,-.45),end,.23,iron,true);
+        rig.rod(end,p.clone().add(v(0,-1.37,0)),.14,brass);
+        return end;
+      };
+      const a=socket(y0,z0),b=socket(y1,z1);
+      const points=[];
+      for(let j=0;j<=12;j++){
+        const u=j/12,p=a.clone().lerp(b,u),arc=Math.sin(Math.PI*u);
+        p.y-=1.08*arc;p.x+=side*1.5*arc;
+        if(j>0&&j<12){
+          const lip=outerSkin(skins,p,direction);
+          if(lip)p.x=side*Math.max(p.x*side,lip.point.x*side+.60);
+        }
+        points.push(p);
+      }
+      duct(rig,kit,points,.057,0x75624e,false);
+      for(let j=1;j<12;j++)if(j!==8){
+        const p=points[j],q=points[j+1];
+        outside.push({a:p.clone().lerp(q,.09),b:p.clone().lerp(q,.76),depth:.75+.40*Math.sin(j*2.1)**2,
+          side,color:palette[(j+Math.abs(z0))%palette.length],phase:j*.73+z1,rag:false});
+      }
+    }
+    finishSurface(s,rig.b.finish(s.upperFrame,"shoulderSignalLines"));
+    const signals=hanging("castleOuterPennants",outside);s.upperFrame.add(signals.cloth);
+    return [hanging("castleBunting",bunting),hanging("castleTornCanvas",rags),signals];
   }
   function updateDeckCloth(items,t){
     const gust=.90+.24*Math.sin(t*1.46)+.17*Math.sin(t*.72+2.8);
@@ -1990,13 +2312,15 @@
   }
   function flagsAndSteam(s,kit,stacks){
     const flags=[];
-    const lines=builder(kit),{b,cyl}=lines;
+    const lines=builder(kit),{b}=lines;
     const roofCloth=deckCloth(s,lines,kit);
     for(const [i,[x,y,z]] of [[-18.02,-9.19,-13.3],[-16.7,-4.2,-4.2],[16.03,-2.03,4.22]].entries()){
-      const mountY=y+lowerDeck;
+      const mast=builder(kit),{cyl,b}=mast;
+      const mountY=y+lowerDeck-cradleY;
       cyl(wood,x,mountY+1.23,z,.08,2.46);b.add("blob",brass,x,mountY+2.42,z,.11,.14,.11);
       const g=new THREE.PlaneGeometry(1.74,.74,10,4);g.translate(.85,.0,0);
-      const cloth=mesh(s.root,g,new THREE.MeshLambertMaterial({color:[0xb25353,0x3a8b8e,0xe4b46b,0x74638d,0xad6450][i],side:THREE.DoubleSide}),"windPennant");
+      finishSurface(s,b.finish(s.engineCradle,"balconyFlagSocket"));
+      const cloth=mesh(s.engineCradle,g,new THREE.MeshLambertMaterial({color:[0x94685a,0x737b77,0xab966d,0x74638d,0xad6450][i],side:THREE.DoubleSide}),"windPennant");
       cloth.position.set(x,mountY+1.91,z);cloth.rotation.y=-.34;flags.push({cloth,phase:i*1.8});
     }
     finishSurface(s,b.finish(s.root,"castleFlagMastsAndLines"));
@@ -2018,7 +2342,7 @@
     }
     for(const {gear,direction,offset} of castle.gears)gear.rotation.z=t*.98*direction+offset;
 
-    castle.exhaust(t);castle.propeller.rotation.z=t*3.43;
+    castle.propeller.rotation.z=t*3.43;
     const dt=Math.max(0,Math.min(.10,t-castle.lastTime));castle.lastTime=t;
     // Foot loading drives separate damped oscillators. The roof and both hoop anchors remain level.
     for(const part of s.sprung){
@@ -2037,9 +2361,10 @@
     }
     const weight=castle.legs.reduce((sum,leg)=>sum+leg.side*Math.cos(tau*wrap(t/stepTime+leg.phase,1))*(leg.z<0?1:.58),0);
     s.engineCradle.rotation.z=.010*weight;
-    s.engineCradle.position.y=lowerDeck-25-.16*Math.cos(t/stepTime*tau*2);
-    visit(s,t);
+    s.engineCradle.position.y=cradleY-.16*Math.cos(t/stepTime*tau*2);
+    castle.exhaust(t);visit(s,t);
     if(castle.movingBoard)castle.movingBoard.pivot.rotation.copy(castle.movingBoard.source.rotation);
+    for(const updateNet of s.chainNets)updateNet();
     updateDeckCloth(castle.roofCloth,t);
     for(const {cloth,phase} of castle.flags){
       const p=cloth.geometry.attributes.position;
@@ -2069,6 +2394,43 @@
     for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+16)/32,1-(p.getZ(i)-COURT.floorMinZ)/(COURT.floorMaxZ-COURT.floorMinZ));
     const mat=new THREE.MeshStandardMaterial({map:texture,bumpMap:texture,bumpScale:.011,roughness:.87,metalness:0});
     const deck=mesh(s.root,geo,mat,"castleRoofCourt");deck.receiveShadow=true;deck.castShadow=true;
+
+    // Share cut positions and UVs with the timber painter. Inside the sidelines, cups are millimetres deep.
+    const boardPos=[],boardUv=[],boardIndex=[];
+    for(const [i,board] of texture.castleBoards.entries()){
+      const {x,w,z,next,scarf,slant,bite,chip}=board;
+      if(x< -half+.53||x+w>half-.53||z<low+.35||next>high-.35)continue;
+      const apron=Math.abs(x+w*.5)>7.6||z<COURT.nearBaseline||next>COURT.farBaseline;
+      const warp=(apron?.030:.010)*(.45+.55*Math.sin(i*5.47)**2);
+      const base=boardPos.length/3;
+      for(const t of [0,.48,1]){
+        for(const u of [0,.26,.42,.63,1]){
+          const xx=x+.010+u*(w-.020),cut=u===.42?1:0;
+          const lo=z+scarf*u-chip*cut+.012,hi=next+slant*u-bite*cut-.012;
+          const zz=lo+(hi-lo)*t;
+          const lift=warp*(.16+1.3*(u-.4)**2+1.2*(t-.45)**2+.34*t*u);
+          boardPos.push(xx,.002+lift,zz);
+          boardUv.push((xx+16)/32,1-(zz-COURT.floorMinZ)/(COURT.floorMaxZ-COURT.floorMinZ));
+        }
+      }
+      for(let row=0;row<2;row++)for(let j=0;j<4;j++){
+        const k=base+row*5+j;boardIndex.push(k,k+5,k+1,k+1,k+5,k+6);
+      }
+      for(const edge of [[0,1,2,3,4],[4,9,14],[14,13,12,11,10],[10,5,0]]){
+        let last;
+        for(const n of edge){
+          const k=base+n,low=boardPos.length/3;
+          boardPos.push(boardPos[k*3],-.006,boardPos[k*3+2]);boardUv.push(boardUv[k*2],boardUv[k*2+1]);
+          if(last)boardIndex.push(last[0],k,low,last[0],low,last[1]);
+          last=[k,low];
+        }
+      }
+    }
+    const planks=new THREE.BufferGeometry();
+    planks.setAttribute("position",new THREE.Float32BufferAttribute(boardPos,3));
+    planks.setAttribute("uv",new THREE.Float32BufferAttribute(boardUv,2));planks.setIndex(boardIndex);planks.computeVertexNormals();
+    const raised=mesh(s.root,planks,mat,"cuppedRoofTimbers");raised.receiveShadow=true;raised.castShadow=true;
+    delete texture.castleBoards;
 
     const positions=[],colors=[],indices=[];
     const woodTones=[0x87674c,0x735440,0x987557,0x674b3a].map(linear);
@@ -2195,9 +2557,9 @@
         if(active<=0){p.sp.material.opacity=0;continue;}
         const grow=1.4+active*5.8;
         p.sp.position.set(
-          p.nz.x+p.nz.dx*active*6.2,
-          p.nz.y+p.nz.dy*active*5.4+active*active*2.2,
-          p.nz.z+p.nz.dz*active*4.0+active*travelSpeed*.55
+          p.nz.x*cradleScale.x+cradleOffset.x+p.nz.dx*active*6.2,
+          cradleY+(p.nz.y-cradleY)*cradleScale.y+p.nz.dy*active*5.4+active*active*2.2,
+          p.nz.z*cradleScale.z+cradleOffset.z+p.nz.dz*active*4.0+active*travelSpeed*.55
         );
         p.sp.scale.set(grow,grow*.88,1);
         p.sp.material.opacity=Math.sin(active*Math.PI)*.42;
@@ -2209,7 +2571,7 @@
     const pasture=makeTerrain(s,kit),{advance:advanceClouds,steamMap}=atmosphere(s);
     const motes=meadowDriftMotes(s),birds=soaringBirds(s),valves=steamValves(s,steamMap);
     s.sprung=[];
-    const rimLight=new THREE.DirectionalLight(0x96bfe9,.31);
+    const rimLight=new THREE.DirectionalLight(0x8faecc,.23);
     rimLight.position.set(45,12,9);
     s.root.add(rimLight,rimLight.target);
     s.reflection=window.AIBACharacterShading?.getVenueEnv("flowerCourt");

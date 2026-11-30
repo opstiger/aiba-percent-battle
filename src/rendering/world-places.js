@@ -151,6 +151,7 @@
     return map;
   }
   function castleDeckTimber(g,r,z0,length){
+    const boards=[];
     const end=z0+length;
     const joint=(x,z,w,slant,bite)=>{
       g.lineTo(x+w*.26,z+slant*.26);
@@ -165,6 +166,7 @@
         const next=z+1.5+Math.pow(r(),.72)*5.1;
         const slant=(r()-.5)*.15,bite=r()<.35?.055+r()*.19:0;
         const tone=36+r()*9,stain=r()*5;
+        boards.push({x,w,z,next,slant,scarf,bite,chip});
         g.save();
         g.beginPath();g.moveTo(x+.009,z+.009);
         joint(x+.009,z+.009,w-.018,scarf,chip);
@@ -214,13 +216,15 @@
       wear.addColorStop(0,"rgba(48,32,26,.24)");wear.addColorStop(1,"rgba(48,32,26,0)");
       g.fillStyle=wear;g.fillRect(x-radius,z-radius,radius*2,radius*2);
     }
+    return boards;
   }
   function surface(name){
     const cv=document.createElement("canvas");cv.width=1536;cv.height=1728;
     const g=cv.getContext("2d"),p=palettes[name],r=rng(91271),D=COURT.floorMaxZ-COURT.floorMinZ;
     g.scale(cv.width/32,cv.height/D);g.translate(16,-COURT.floorMinZ);g.fillStyle=p.ground;g.fillRect(-16,COURT.floorMinZ,32,D);
     const near=COURT.nearBaseline,far=COURT.farBaseline;
-    if(name==="walkingCastle")castleDeckTimber(g,r,COURT.floorMinZ,D);
+    let boards=null;
+    if(name==="walkingCastle")boards=castleDeckTimber(g,r,COURT.floorMinZ,D);
     else{
       g.fillStyle=p.field;g.fillRect(-COURT.halfWidth,near,COURT.width,COURT.length);
       g.fillStyle=p.key;g.fillRect(-2.45,near,4.9,5.8);g.fillRect(-2.45,far-5.8,4.9,5.8);
@@ -297,6 +301,7 @@
         g.beginPath();g.ellipse(ex+(r()-.5)*2.6,ez+(r()-.5)*3.4,.3+r()*.6,.22+r()*.4,r()*3.14,0,6.283);g.fill();
       }
     }
+    const unpainted=boards?g.getImageData(0,0,cv.width,cv.height):null;
     g.strokeStyle=p.line;g.lineWidth=name==="beachSunset"?.044:.065;
     g.strokeRect(-COURT.halfWidth,near,COURT.width,COURT.length);g.beginPath();g.moveTo(-COURT.halfWidth,COURT.midZ);g.lineTo(COURT.halfWidth,COURT.midZ);g.stroke();
     const circle=(x,z,r,a=0,b=Math.PI*2)=>{g.beginPath();g.arc(x,z,r,a,b);g.stroke();};
@@ -314,6 +319,19 @@
       circle(0,hz,6.75,dir===1?.12:Math.PI+.12,dir===1?Math.PI-.12:Math.PI*2-.12);
       [-1,1].forEach(side=>{g.beginPath();g.moveTo(side*6.7,base);g.lineTo(side*6.7,hz+dir*.82);g.stroke();});
     });
+    if(unpainted){
+      // Reveal the exact underlying grain through flaked paint; preserve the shot markings at playing distance.
+      const ink=g.getImageData(0,0,cv.width,cv.height),data=ink.data,base=unpainted.data;
+      for(let i=0;i<data.length;i+=4){
+        if(data[i]===base[i]&&data[i+1]===base[i+1])continue;
+        const x=(i/4)%cv.width,y=Math.floor(i/(4*cv.width));
+        const grain=Math.sin(x*.69+Math.sin(y*.057))*.19+Math.sin(x*.031+y*.016)*.20;
+        const scuff=Math.sin(x*.093+y*.137+3*Math.sin(y*.019));
+        const wear=THREE.MathUtils.clamp(.56+grain+(r()-.5)*.48-(scuff>.88?.48:0),.025,.93);
+        for(let k=0;k<3;k++)data[i+k]=base[i+k]+(data[i+k]-base[i+k])*wear;
+      }
+      g.putImageData(ink,0,0);
+    }
     if(name==="spanishQuarter"){
       /* 老街场外分带:被晒旧的石板缓冲 → 路缘 → 门前步道 → 墙脚。
          计划 §B 的验收之一是"门前铺装不会形成宽阔、无用途的空广场"。 */
@@ -455,7 +473,7 @@
       g.restore();
     }
     AIBAWorldLife.surface(g,name,p,r);
-    const tex=new THREE.CanvasTexture(cv);tex.name=`placeSurface:${name}`;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;return tex;
+    const tex=new THREE.CanvasTexture(cv);if(boards)tex.castleBoards=boards;tex.name=`placeSurface:${name}`;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;return tex;
   }
   function restore(){
     if(courtFloor?.userData.placeTexture){courtFloor.userData.placeTexture.dispose();delete courtFloor.userData.placeTexture;}
