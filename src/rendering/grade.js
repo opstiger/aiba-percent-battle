@@ -80,11 +80,23 @@
       bloomThreshold:.90,bloomStrength:.31,highlightsOnly:true,
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
+    walkingCastle:{
+      exposure:1.065,contrast:1.045,saturation:1.08,lift:0,
+      warmR:1.025,warmG:1.004,warmB:.987,bloomThreshold:.86,bloomStrength:.24,
+      highlightsOnly:true,vignette:.095,dof:.08,dofNear:65,dofFar:135
+    },
     medCliff:{
       exposure:0.96,contrast:1.05,saturation:0.94,lift:-.004,
       warmR:1.004,warmG:1.0,warmB:.996,
       bloomThreshold:.96,bloomStrength:.12,highlightsOnly:true,
       vignette:.10,dof:0.14,dofNear:28,dofFar:95
+    },
+    theater90s:{
+      exposure:0.90,contrast:1.04,saturation:0.88,lift:0.018,
+      highlightsOnly:true,
+      warmR:1.020,warmG:1.003,warmB:0.974,
+      bloomThreshold:0.84,bloomStrength:0.26,
+      vignette:0.30,dof:0.36,dofNear:11,dofFar:32
     },
     /* 真实球馆/转播观感。和 indoor 是**相反**的两个方向,不是强弱之分:
          indoor —— 舞台聚光:压暗角、拉对比,把主体从暗背景里抠出来。
@@ -704,7 +716,7 @@
     u.forestGrade.value=forest&&!lookLocked?1:0;
     u.meadowGrade.value=weather&&!lookLocked?1:0;
     u.lunarGrade.value=preset==="lunarCrater"&&!lookLocked?1:0;
-    u.arenaGrade.value=preset==="indoor"&&!lookLocked?1:0;
+    u.arenaGrade.value=(preset==="indoor"||preset==="theater90s")&&!lookLocked?1:0;
     u.hasSceneDepth.value=rtScene&&rtScene.depthTexture?1:0;
     u.meadowGold.value=weather?weather.uniforms.meadowSky.value.y:0;
     u.gradeTime.value=(performance.now()%100000)*.001;

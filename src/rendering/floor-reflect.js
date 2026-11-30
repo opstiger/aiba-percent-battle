@@ -155,11 +155,11 @@
   }
   function render(dt){
     if(!enabled)return;
-    if(!courtFloor?.visible||currentScenePreset!=="indoor"){
+    if(!courtFloor?.visible||(currentScenePreset!=="indoor"&&currentScenePreset!=="theater90s")){
       uniforms.aibaReflStrength.value=0;return;
     }
     if(!ensure())return;
-    uniforms.aibaReflStrength.value=STRENGTH;
+    uniforms.aibaReflStrength.value=currentScenePreset==="theater90s"?Math.min(0.45,STRENGTH*1.45):STRENGTH;
     tagAcc+=Number(dt)||0;if(tagAcc>.5){tagAcc=0;tagAll();}
     // 球与新加载的写实蒙皮球星每帧确保已入第 7 反射层
     try{

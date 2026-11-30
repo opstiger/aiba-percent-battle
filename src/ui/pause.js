@@ -6,13 +6,14 @@
   const {$,G,PAUSE,BATTLE_TARGET,scene,balls,handBall,pBall,passerBall,rep,endHero,leaveArenaAudio,applyCamMode}=ctx;
 
   function pauseableState(){
-    return G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="replay"||G.state==="lastshot";
+    return G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="replay"||G.state==="lastshot"||G.state==="panoramic";
   }
   function updatePauseButton(){
     const button=$("pauseBtn");if(!button)return;
     button.classList.toggle("ready",!global.BOOT_GATE_ACTIVE&&(PAUSE.on||pauseableState()));
   }
   function pauseModeLabel(){
+    if(G.mode==="panoramic")return "全景投篮";
     if(G.mode==="lastshot")return global.AIBALastShotSequence.state().cfg?.title||"绝杀时刻";
     if(G.mode==="battle")return "百分大战";
     if(G.mode==="rackrush")return G.rush&&global.isRackRushSpeed(G.rush)?"百分竞速":"投篮机挑战";
@@ -20,6 +21,10 @@
     return "三分大赛";
   }
   function pauseScoreLine(){
+    if(G.mode==="panoramic"){
+      const st=global.AIBAPanoramic&&global.AIBAPanoramic.stats?global.AIBAPanoramic.stats():null;
+      return st?`命中 ${st.makes}/${st.attempts} · ${st.zone}`:"云台全景自由投篮";
+    }
     if(G.mode==="lastshot")return [$("hudTimer").textContent,"秒"].join(" ");
     if(G.mode==="battle")return `你 ${Math.min(G.score||0,BATTLE_TARGET)} : ${Math.min(G.battleOppScore||0,BATTLE_TARGET)} ${G.battleOpp?G.battleOpp.n:"对手"}`;
     if(G.mode==="rackrush"&&G.rush)return `${G.rush.total||0} 分 · ${global.isRackRushSpeed(G.rush)?global.formatRackRushClock(G.rush.elapsed||0):("L"+((G.rush.level||0)+1))}`;
@@ -88,6 +93,7 @@
   }
   function clearLiveObjectsForMenu(options){
     if(G.mode==="lastshot"&&typeof global.exitLastShot==="function")global.exitLastShot();
+    if(G.mode==="panoramic"&&typeof global.exitPanoramic==="function")global.exitPanoramic();
     if(global.AIBANavigation)global.AIBANavigation.cleanup(options);
     const passing=ctx.getPassing();if(passing){scene.remove(passing.mesh);ctx.setPassing(null);}
     balls.slice().forEach(ball=>{scene.remove(ball.mesh);scene.remove(ball.blob);});balls.length=0;
@@ -110,6 +116,7 @@
       else global.openLastShot();
       return;
     }
+    if(mode==="panoramic"){global.startPanoramic();return;}
     if(mode==="battle"){global.startBattle();return;}
     if(mode==="rackrush"){global.startRackRush(variant,spot);return;}
     if(practice){global.startPractice();return;}

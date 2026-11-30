@@ -117,6 +117,7 @@
     uniform vec3 meadowSun;
     uniform vec2 meadowOpening;
     uniform float meadowClock;
+    uniform float meadowIntroClear;
     vec2 cloudUV(vec2 p){return p/620.0+vec2(meadowClock*.0028,-meadowClock*.0012);}
     float cloudDensity(vec2 p){return texture2D(meadowClouds,cloudUV(p)).r;}
     float cloudEdge(){return .29+meadowSky.x*.205-meadowSky.z*.081;}
@@ -458,10 +459,12 @@
           float yNorm=vUv.y*2.0-1.0;
           float billowShape=smoothstep(-.82,-.12,yNorm+(nBillow-.46)*.55)*(1.0-smoothstep(.08,.82,yNorm-(fbm-.46)*.75));
           float shape=edgeFade*billowShape;
-          // Localized islands of varying thickness: some sectors are clear (density=0), others have wispy mist or thick opaque cloud cores.
-          float thresh=mix(.26,.46,meadowSky.x*(1.0-meadowSky.z));
-          float raw=fbm*shape*1.65;
-          float density=smoothstep(thresh,thresh+.34,raw);
+          // Localized islands of varying thickness: during gameplay start (progress=0, introClear=0), thick volumetric clouds shroud the peaks;
+          // during opening/warmup (introClear=1) or as player scores (meadowSky.x -> 1), the cloud curtain parts to reveal the golden snow massif!
+          float clearMix=clamp(max(meadowIntroClear*0.52,meadowSky.x*(1.0-meadowSky.z)),0.0,1.0);
+          float thresh=mix(.10,.46,clearMix);
+          float raw=fbm*shape*mix(2.38,1.62,clearMix);
+          float density=smoothstep(thresh,thresh+.30,raw);
           if(density<.008)discard;
           // 3D volumetric internal billow shading: bright silver/warm upper rim, deep slate-blue self-shadowed belly.
           float topGrad=clamp((yNorm+.38)*.72+(nBillow-.46)*.60-(nWisp-.48)*.22,0.0,1.0);
@@ -471,13 +474,13 @@
           topCol+=vec3(.16,.13,.08)*sunFacing*topGrad*(.4+.6*meadowSky.x);
           float coreThick=smoothstep(.35,.90,density);
           vec3 cloudCol=mix(bellyCol,topCol,smoothstep(.12,.84,topGrad*(1.0-coreThick*.24)));
-          float weatherVis=mix(.78,.32,meadowSky.x)*(1.0-meadowSky.y*.48);
-          // Open a clear high-altitude sky window over the wide Xinjiang golden snow massif corridor ("云海托金顶")
-          // even at opening progress=0 so the Hitchcock arrival zoom always showcases a crisp, towering mountain wall!
+          float weatherVis=mix(.96,.30,clearMix)*(1.0-meadowSky.y*.45);
+          // 开场热身/希区柯克镜头期间(meadowIntroClear=1)打开雪山主峰视窗；正式开赛倒计时后(meadowIntroClear->0)体积云雾合拢遮山，随进球进度(meadowSky.x/y)逐步拨开云雾！
           float frontAz=atan(vWorld.x,max(1.0,4.745-vWorld.z));
           float heroCorridor=1.0-smoothstep(0.65,1.02,abs(frontAz));
-          float summitClear=1.0-heroCorridor*smoothstep(26.0,52.0,vWorld.y)*mix(0.80,0.98,clamp(meadowSky.x+meadowSky.y*0.5,0.0,1.0));
-          float alpha=clamp(pow(density,1.15)*weatherVis*vMeta.y*summitClear,0.0,.86);
+          float openFactor=clamp(max(meadowIntroClear*0.86,meadowSky.x*1.05+meadowSky.y*0.45),0.0,1.0);
+          float summitClear=1.0-heroCorridor*smoothstep(22.0,52.0,vWorld.y)*openFactor;
+          float alpha=clamp(pow(density,1.06)*weatherVis*vMeta.y*summitClear,0.0,.94);
           gl_FragColor=vec4(cloudCol,alpha);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
@@ -528,8 +531,9 @@
     const uniforms={meadowClouds:{value:cloudMap()},meadowSky:{value:new THREE.Vector4()},
       meadowAir:{value:new THREE.Vector4()},meadowStorm:{value:new THREE.Vector2()},meadowSun:{value:new THREE.Vector3()},meadowOpening:{value:new THREE.Vector2()},
       meadowActors:{value:new THREE.Vector4(999,999,999,999)},meadowBall:{value:new THREE.Vector4(999,999,999,999)},
-      meadowClock:{value:0},meadowWind:{value:0}};
+      meadowClock:{value:0},meadowWind:{value:0},meadowIntroClear:{value:1.0}};
     const w={uniforms,progress:0,progressVel:0,sunProgress:0,sunProgressVel:0,flowerProgress:0,score:0,stage:"cloudy",wind:uniforms.meadowWind,
+      introClear:1.0,introClearVel:0,
       wetness:0,ballWetness:0,previousRain:0,fxDisabled:false,
       sunColor:new THREE.Color(0xffe7c5),skyColor:new THREE.Color(0xc1c9d5),wetColor:new THREE.Color(0xa5baca),
       warmColor:new THREE.Color(0xffb06b),coolFog:new THREE.Color(0x879eab),clearingFog:new THREE.Color(0x9aafb7),
@@ -629,6 +633,12 @@
     u.meadowSky.value.set(clear,gold,rain,wet);
     u.meadowAir.value.set(mist,beams,rainbow,flash);
     u.meadowStorm.value.set(bank,blackout);
+    const gState=(typeof G!=="undefined"&&G)?G.state:"menu";
+    const inOpening=gState==="menu"||gState==="diff"||gState==="pregame"||gState==="cinematic"||
+      !!(global.AIBAMeadowIntro&&global.AIBAMeadowIntro.isActive&&global.AIBAMeadowIntro.isActive());
+    const targetIntroClear=inOpening?1.0:0.0;
+    w.introClear=smoothDamp(w.introClear==null?1:w.introClear,targetIntroClear,w,"introClearVel",inOpening?0.7:1.8,0.9,step);
+    u.meadowIntroClear.value=w.introClear;
     moveSun(w,w.sunProgress);
     const sweep=curve(w.sunProgress,.53,.745);
     u.meadowOpening.value.set(lerp(-42,15,sweep)+Math.sin(time*.26)*2.8,lerp(-63,-24,sweep));

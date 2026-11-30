@@ -7,7 +7,7 @@
   "use strict";
 
   const LS_KEY="aiba_perf_settings_v1";
-  const DEFAULTS={autoTune:true,lowRes:false,hideCones:false,crowd:"full",hideParticles:false,fpsMeter:false};
+  const DEFAULTS={autoTune:true,lowRes:false,hideCones:false,crowd:"full",hideParticles:false,fpsMeter:false,panoSlider:false};
   const AUTO_DEVICE=(()=>{
     try{
       const ua=navigator.userAgent||"";
@@ -136,6 +136,9 @@
   function applyAll(){
     applyRuntimePolicy();
     updateMeter(S.fpsMeter);
+    if(global.AIBAPanoramic&&typeof global.AIBAPanoramic.syncSliderVisibility==="function"){
+      global.AIBAPanoramic.syncSliderVisibility();
+    }
   }
 
   /* ---------- 实时 FPS / draw call / 分辨率 读数 ---------- */
@@ -217,6 +220,7 @@
       ${crowdRow()}
       ${toggleRow("hideParticles","关火焰/纸屑特效","关掉热手火焰轨迹与庆祝纸屑粒子")}
       ${toggleRow("fpsMeter","显示 FPS 读数","右上角常显 帧率 / draw call / 分辨率倍率")}
+      ${toggleRow("panoSlider","全景模拟滑块","在全景投篮模式显示底部角度滑块，无云台时手动测试用")}
       <div class="perfActions">
         <button class="btn sm" type="button" onclick="AIBAPerfReset()">全部恢复默认</button>
         <button class="btn" type="button" onclick="AIBAPerfClose()">完成</button>

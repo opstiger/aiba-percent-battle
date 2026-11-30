@@ -359,6 +359,8 @@
       const overheadReach=(restPos.RightArm?restPos.RightArm.y:1.42)+(LIMB.armR?LIMB.armR.l1+LIMB.armR.l2:.56);
       Object.assign(state,{root,M,mesh,fp,hullVerts,soleVertices,groundedSole,modelId:id,base:M.position.clone(),scale:s,footRest:footMin(),hipY:restPos.Hips.y,overheadReach});
       state.shootingFingerVertices=(id==="star30"||id==="jean")?findShootingFingerVertices(mesh):null;
+      getShotClip("common_run.json");
+      getShotClip("common_backstep.json");
       if(MODELS[id]&&MODELS[id].shotClip)getShotClip(MODELS[id].shotClip);
       readRun(gltf.animations&&gltf.animations[0]);
     }
@@ -389,10 +391,51 @@
       const a=clamp((t-tm[i])/Math.max(1e-6,tm[i+1]-tm[i]),0,1);
       T.Quaternion.slerpFlat(_sq,0,tr.values,i*4,tr.values,(i+1)*4,a);return out.fromArray(_sq);
     }
-    const _sq=[0,0,0,1],_cq=new T.Quaternion();
-    /* 把 run 动画按权重 w 混到当前姿势上;armKeep 越大,手臂越保留原姿势(持球/接球时) */
-    function applyRun(phase,w,armKeep){
-      const run=state.run;if(!run||w<=.001)return;
+    const _sq=[0,0,0,1],_cq=new T.Quaternion(),_runQ=new Float32Array(22*4),_rqTmp=new T.Quaternion(),_rqCur=new T.Quaternion();
+    function sampleCyclicRun(clip,phase,out){
+      if(!clip||!clip.q||!clip.n)return null;
+      const n=clip.n,p=((phase%1)+1)%1,f=p*n;
+      const i=Math.floor(f)%n,j=(i+1)%n,k=f-Math.floor(f);
+      const A=clip.q[i],B2=clip.q[j];
+      for(let b=0;b<22;b++){
+        const o=b*4;
+        let ax=A[o],ay=A[o+1],az=A[o+2],aw=A[o+3],bx=B2[o],by=B2[o+1],bz=B2[o+2],bw=B2[o+3];
+        let d=ax*bx+ay*by+az*bz+aw*bw;
+        if(d<0){bx=-bx;by=-by;bz=-bz;bw=-bw;d=-d;}
+        let s0,s1;
+        if(d>.9995){s0=1-k;s1=k;}
+        else{const th=Math.acos(Math.min(1,Math.max(-1,d))),sn=Math.sin(th);s0=Math.sin((1-k)*th)/sn;s1=Math.sin(k*th)/sn;}
+        const x=s0*ax+s1*bx,y=s0*ay+s1*by,z=s0*az+s1*bz,w2=s0*aw+s1*bw,inv=1/(Math.hypot(x,y,z,w2)||1);
+        out[o]=x*inv;out[o+1]=y*inv;out[o+2]=z*inv;out[o+3]=w2*inv;
+      }
+      const hy=clip.hy?(clip.hy[i]+(clip.hy[j]-clip.hy[i])*k):0;
+      return hy;
+    }
+    /* 把 run/backstep 动画按权重 w 混到当前姿势上;
+       前跑统一走 common_run.json (Mixamo Running (1) 去偏航),
+       投篮落地后退统一走 common_backstep.json (Mixamo Running Backward 去偏航);
+       armKeep 越大,手臂越保留原姿势(持球/接球时) */
+    function applyRun(phase,w,armKeep,useBackstep){
+      if(w<=.001)return;
+      const clip=useBackstep?(getShotClip("common_backstep.json")||getShotClip("common_run.json")):getShotClip("common_run.json");
+      if(clip&&clip.q&&clip.n){
+        const hy=sampleCyclicRun(clip,phase,_runQ);
+        for(let i=0;i<DANCE_BONES.length;i++){
+          const isArm=i>=6&&i<=13;
+          const k=isArm?w*(1-armKeep):w;if(k<=.001)continue;
+          const n=DANCE_BONES[i],bone=B[n];if(!bone)continue;
+          _rqTmp.set(_runQ[i*4],_runQ[i*4+1],_runQ[i*4+2],_runQ[i*4+3]).multiply(restW[n]);
+          const targetQ=k<1?(bone.getWorldQuaternion(_rqCur).slerp(_rqTmp,k)):_rqTmp;
+          bone.parent.getWorldQuaternion(_pq).invert();
+          bone.quaternion.copy(_pq).multiply(targetQ);
+          bone.updateMatrix();
+          bone.matrixWorld.multiplyMatrices(bone.parent.matrixWorld,bone.matrix);
+        }
+        if(B.Hips&&Number.isFinite(hy))B.Hips.position.y+=hy*state.hipY*0.65*w;
+        state.root.updateMatrixWorld(true);
+        return;
+      }
+      const run=state.run;if(!run)return;
       const t=run.t0+(phase-Math.floor(phase))*run.span;
       for(const bn in run.rot){
         const k=run.arm.test(bn)?w*(1-armKeep):w;if(k<=.001)continue;
@@ -401,7 +444,7 @@
       if(run.hips){
         const tr=run.hips,tm=tr.times,n=tm.length;let i=0;while(i<n-2&&tm[i+1]<=t)i++;
         const a=clamp((t-tm[i])/Math.max(1e-6,tm[i+1]-tm[i]),0,1),v=tr.values;
-        B.Hips.position.y+=(v[i*3+1]+(v[(i+1)*3+1]-v[i*3+1])*a-restP.Hips.y)*w;   // 只取上下起伏,水平位移由游戏的走位决定
+        B.Hips.position.y+=(v[i*3+1]+(v[(i+1)*3+1]-v[i*3+1])*a-restP.Hips.y)*w;
       }
     }
 
@@ -697,11 +740,18 @@
       state.armHold=ease(state.armHold,(holding||catchNow()||!!guy._celebRunArms)?1:0,.12);
       const rw=state.runW*state.runW*(3-2*state.runW),hw=state.holdW*state.holdW*(3-2*state.holdW);
 
-      /* 跑动相位:按这一帧实际走过的距离推进,一个循环对应 run.stride 这么远 */
+      /* 跑动相位:按这一帧实际走过的距离推进,一个循环对应 stride 这么远;
+         后退复位若有专属 Running Backward 动捕则正向推进相位(步幅 1.15m 匹配短后退步),不再倒放前跑 */
       g.matrixWorld.decompose(_gp,_gq,_gs);
+      const hasBackClip=!!getShotClip("common_backstep.json");
+      if(recovery&&!state.wasRecovering&&hasBackClip)state.phase=0.08;
+      state.wasRecovering=!!recovery;
       if(state.prevX!=null&&state.run){
         const dx=_gp.x-state.prevX,dz=_gp.z-state.prevZ,d=Math.hypot(dx,dz);
-        if(d<1.5)state.phase+=(recovery?(Number(recovery.direction)||-1):1)*d/state.run.stride;
+        if(d<1.5){
+          if(recovery&&hasBackClip)state.phase+=d/1.15;
+          else state.phase+=(recovery?(Number(recovery.direction)||-1):1)*d/state.run.stride;
+        }
       }
       state.prevX=_gp.x;state.prevZ=_gp.z;
 
@@ -830,7 +880,7 @@
       // Set the backstep torso before solving the arms so the running spine cannot pull the wrists farther back.
       const backstep=recovery||(!moving&&guy.shotRecovery?.distance>0);
       if(backstep&&rw>.001){
-        applyRun(state.phase,rw,1);
+        applyRun(state.phase,rw,1,true);
         M.updateMatrixWorld(true);
       }
 
@@ -960,7 +1010,7 @@
       const shootPole=releaseWeight?TV().copy(R.pole).lerp(TV().copy(up).negate().add(TV(-.10,0,0)),releaseWeight):R.pole;
       if(holding)solveLimb(R.L,R.free,R.pole);
       else solveLimb(R.L,releaseWristTarget(R,R.free,form,releaseWeight,up),shootPole);
-      const isOneHandDunk=ud.pregameDunkStyle==="one-hand"&&ud.pregameDunkPhase&&ud.pregameDunkPhase!=="recover";
+      const isOneHandDunk=(ud.pregameDunkStyle==="one-hand"||ud.pregameDunkStyle==="air-jordan")&&ud.pregameDunkPhase&&ud.pregameDunkPhase!=="recover";
       if(holding&&ball){
         const br=BALL_R*BALL_VIS*Math.max(ball.scale.x,.01);ballR=br;
         /* 球心相对手腕的向量直接取自 AIBA 那只手(方块手里球本来就在掌心),手的朝向已经抄过来了 */
@@ -1231,7 +1281,7 @@
       const footRef=footMin()-state.footRest;
       /* 专属投篮动作(蓄力深蹲/落地缓冲)脚掌会前倾后仰，按脚踝/脚趾关节对齐会让鞋底陷进地板 8cm；
          这类动作改按蒙皮极值顶点(鞋底)对齐地面，和街舞同一套贴地。nvidia23 有自己的 plantShotFeet，不动。 */
-      const hullW=(!state.groundedSole&&sw>.001)?1:dw;
+      const hullW=Math.max((!state.groundedSole&&sw>.001)?1:dw,rw);
       const ours=hullW>.001?footRef+(hullMinY()-footRef)*hullW:footRef;
       const danceJump=danceFlat>.001&&dn.hy>.02?dn.hy*state.hipY*danceFlat*.35:0;
       /* 腾空高度直接用游戏的起跳高度(一条抛物线),不经过任何平滑,否则离地/触地那两帧的速度会被改掉。

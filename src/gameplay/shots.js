@@ -81,7 +81,7 @@ function battleShot(){
   return {rack:sp.rack,deep:sp.deep,super:sp.super,money:false,val:sp.val,ball:G.shotIdx%5,label:sp.n,p:sp.p,battle:true,spotIdx:G.battleSpot||0,
     superChanceId:sp.super?(G.battleChargeSuperChanceId||G.superChanceId||0):0};
 }
-function curShot(){return G.mode==="battle"?battleShot():(G.mode==="rackrush"?rackRushShot():G.seq[G.shotIdx]);}
+function curShot(){return G.mode==="panoramic"?(typeof panoramicShot==="function"?panoramicShot():null):(G.mode==="battle"?battleShot():(G.mode==="rackrush"?rackRushShot():G.seq[G.shotIdx]));}
 function shotBase(shot){
   if(!shot)return RACKS[2].p;
   if(shot.super)return HALFCOURT.p;
@@ -152,6 +152,10 @@ function updPowerUI(){
 function updDotsUI(){
   const s=curShot(),wrap=$("hudDots");
   if(!s){wrap.innerHTML="";$("hudRackName").textContent="完成!";return;}
+  if(G.mode==="panoramic"){
+    wrap.innerHTML="";
+    return;
+  }
   if(G.mode==="battle"){
     const sp=BATTLE_SPOTS[G.battleSpot||0];
     const st=battleSpotStatus(G.battleSpot||0);
@@ -486,11 +490,22 @@ function releaseShot(power,shot,automatic=false,meterPower=power){
 /* 球已生成之后的回合推进：统计、下一球、英雄时刻。旧判定与真实物理共用。 */
 function afterBallSpawn(B,shot,err,isBattle,isRush,isDeep){
   B.resultClutch=noteResultAttempt(shot);balls.push(B);
+  ballHandSound("release");
+  if(isDeep||Math.random()<.33)playerEffort(isDeep?"deep":"release");
   G.lastErr=err;
   // stats
-  if(!G.practice&&!isBattle&&!isRush){
+  if(!G.practice&&!isBattle&&!isRush&&G.mode!=="panoramic"){
     if(isDeep)G.stats.deepT++;
     if(shot.money)G.stats.moneyT++;
+  }
+  if(G.mode==="panoramic"){
+    if(window.AIBAPanoramic&&AIBAPanoramic.onShotReleased)AIBAPanoramic.onShotReleased();
+    G.shotIdx++;G.canShoot=false;
+    afterPlayerLands(220,()=>{
+      if(G.state!=="panoramic")return;
+      readyBall();
+    });
+    return;
   }
   if(isBattle){
     if(shot.super)G.stats.deepT++;
@@ -539,7 +554,7 @@ function playRimImpactSound(b,made){
   b.rimSoundPlayed=true;
   // 旧系统的球没有碰撞冲量，给一个中等值，让篮筐也颤一下
   if(globalThis.AIBAHoopDynamics&&b.mesh)AIBAHoopDynamics.impact("rim",{x:b.mesh.position.x,y:b.mesh.position.y,z:b.mesh.position.z,impulse:2.6});
-  if(made)sRimMake();else sClank();
+  impactSfx(made?"rimMake":"rim",2.6,b.mesh?.position);
   document.documentElement.dataset.lastRimSound=made?"make":"miss";
   return true;
 }
@@ -563,6 +578,16 @@ function madeBall(b){
     globalThis.AIBARainforest?.onShotResult?.(true);
   }
   triggerStreetCrowdReaction("make",b.val);
+  if(G.mode==="panoramic"){
+    if(window.AIBAPanoramic&&AIBAPanoramic.onShotResult)AIBAPanoramic.onShotResult(true);
+    bloomOnScore(b.val);pulseNet(1,b.netDir);madeShotSound(b);
+    const big=G.streak>=4;
+    cheerSound(big);G.cheer=Math.min(1,G.cheer+(big?.75:.45));
+    if(navigator.vibrate)navigator.vibrate(big?[16,24,16]:16);
+    popScore("✔ 命中","#7CFC6B");
+    toast(CHEERS[(Math.random()*CHEERS.length)|0]+(G.streak>=3?" 🔥x"+G.streak:""),big?"#ffd23f":"#7CFC6B");
+    return;
+  }
   if(G.practice){
     pulseNet(1,b.netDir);madeShotSound(b);cheerSound(false);G.cheer=Math.min(1,G.cheer+0.4);
     if(navigator.vibrate)navigator.vibrate(18);
@@ -649,6 +674,13 @@ function missBall(){
   G.streak=0;$("hudStreak").style.display="none";
   globalThis.AIBARainforest?.onShotResult?.(false);
   triggerStreetCrowdReaction("miss",0);
+  if(G.mode==="panoramic"){
+    if(window.AIBAPanoramic&&AIBAPanoramic.onShotResult)AIBAPanoramic.onShotResult(false);
+    if(Math.random()<0.35)aww();
+    const e=G.lastErr||0;
+    toast(e>0?"发力略大 · 稍微早一点松手":"发力略轻 · 等起跳顶点出手","#ff8d7a");
+    return;
+  }
   if(G.practice){
     const e=G.lastErr||0;
     toast(e>0?"发力过猛 · 跳过头才松手了":"出手太早 · 等跳到最高点","#ff8d7a");
@@ -802,7 +834,7 @@ function updBalls(frameDt){
           if(globalThis.AIBARainforest?.impulse)globalThis.AIBARainforest.impulse(HOOP.x,HOOP.y+.35,HOOP.z-.35,3.2,"board");
           if(globalThis.AIBAMeadowCourt?.triggerHoopPetals)globalThis.AIBAMeadowCourt.triggerHoopPetals("board",3.4);
           if(globalThis.AIBAWorldPlaces?.hoopImpact)globalThis.AIBAWorldPlaces.hoopImpact("board",HOOP.x,HOOP.y+.35,HOOP.z-.35,3.2);
-          sBoard();b.phase="bankdrop";b.bt=0;
+          impactSfx("board",3.2,b.mesh.position);b.phase="bankdrop";b.bt=0;
           b.bFrom=b.mesh.position.clone();
         }else if(b.outcome==="rattle"||b.outcome==="rattleout"){
           if(globalThis.AIBARainforest?.impulse)globalThis.AIBARainforest.impulse(HOOP.x,HOOP.y,HOOP.z,3.8,"rim");
@@ -876,13 +908,14 @@ function updBalls(frameDt){
       if(b.phase==="free"&&b.vel.z<0&&p.z<(-8.5+SHOT_BALL_RADIUS)&&p.z>(-8.78-SHOT_BALL_RADIUS)){
         const onBoard=currentScenePreset==="rainforest"?AIBABallPhysics.hitsRainforestBoard(p.x,p.y):
           Math.abs(p.x)<(.98+SHOT_BALL_RADIUS)&&p.y>(2.9-SHOT_BALL_RADIUS)&&p.y<(4.1+SHOT_BALL_RADIUS);
-        if(onBoard){p.z=-8.5;b.vel.z*=-0.45;sBoard();}
+        if(onBoard){p.z=-8.5;const force=-b.vel.z;b.vel.z*=-0.45;impactSfx("board",force,p);}
       }
       // floor
       if(p.y<BALL_FLOOR_PHYSICS.y&&b.vel.y<0){
         p.y=BALL_FLOOR_PHYSICS.y;
-        splashMeadowBall(p.x,p.z,-b.vel.y);
-        if(resolveFloorBounce(b))sBounce();
+        const force=-b.vel.y;
+        splashMeadowBall(p.x,p.z,force);
+        if(resolveFloorBounce(b))impactSfx("floor",force,p);
       }
       b.life-=dt;
       if(b.life<=0){

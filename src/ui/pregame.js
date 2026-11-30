@@ -59,6 +59,11 @@
     const chosen=global.AIBAOpponentSelect?global.AIBAOpponentSelect.picks(G.mode,LEGENDS,G.myStar).map(star=>({...star})):[];
     const rest=pool.filter(star=>!chosen.some(c=>keyOf(c)===keyOf(star)));
 
+    if(G.mode==="panoramic"){
+      G.opponents=[];
+      if(typeof global.requestPanoramicOrientationPermission==="function")global.requestPanoramicOrientationPermission();
+      global.startPanoramic();return;
+    }
     if(G.mode==="rackrush"){
       G.opponents=[];global.showRackRushIntro();return;
     }

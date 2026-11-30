@@ -470,10 +470,10 @@
         uniforms.aibaSunDir.value.copy(directionScratch).normalize();
       }
       /* 切换球场时同步更新所有写实 PBR 角色/篮球/篮筐的 PMREM 环境反射贴图（IBL）；真浮点 HDR 亮度高，按场地精准定标防过曝 */
-      const envKey=(preset==="flowerCourt"||preset==="lunarCrater"||preset==="rainforest"||preset==="indoor")?preset:"indoor";
+      const envKey=preset==="walkingCastle"?"flowerCourt":(preset==="flowerCourt"||preset==="lunarCrater"||preset==="rainforest"||preset==="indoor")?preset:"indoor";
       const envInt=_hdriEnabled
-        ?(preset==="lunarCrater"?0.58:(preset==="rainforest"?0.46:(preset==="flowerCourt"?0.055:0.34)))
-        :(preset==="lunarCrater"?0.62:(preset==="rainforest"?0.52:(preset==="flowerCourt"?0.58:0.54)));
+        ?(preset==="lunarCrater"?0.58:(preset==="rainforest"?0.46:(envKey==="flowerCourt"?0.055:0.34)))
+        :(preset==="lunarCrater"?0.62:(preset==="rainforest"?0.52:(envKey==="flowerCourt"?0.58:0.54)));
       if(_activeEnvKey!==envKey||!_activeEnvTex){
         const tex=getVenueEnv(envKey);
         if(tex){
@@ -511,7 +511,7 @@
   if(enabled)setInterval(sweep,400);
 
   global.AIBACharacterShading=Object.freeze({
-    enabled,register,shadeTree,patchMaterial,syncSceneLight:onBeforeRender,uniforms,
+    enabled,register,shadeTree,patchMaterial,getVenueEnv,syncSceneLight:onBeforeRender,uniforms,
     get patched(){return patched;}
   });
 })(window);

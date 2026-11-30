@@ -31,12 +31,12 @@ function releaseCameraFov(owner){
   applyCameraFovStack();return true;
 }
 /* 机位 5:转播过肩。排在自定义视角(3、4)之后编号,这样已保存的自定义机位编号不变 */
-const CAM_SHOULDER=5,CAM_MEADOW_LOW=6,CAM_MEADOW_TELE=7;
-const CAM={mode:0,names:CAM_BASE_NAMES.concat(["自定义视角 1","自定义视角 2","转播过肩","草甸低机位","天山长焦"])};
+const CAM_SHOULDER=5,CAM_MEADOW_LOW=6,CAM_MEADOW_TELE=7,CAM_CASTLE=8;
+const CAM={mode:0,names:CAM_BASE_NAMES.concat(["自定义视角 1","自定义视角 2","转播过肩","草甸低机位","天山长焦","城堡全景"])};
 function cameraInPlay(){
   return G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||
     G.state==="rushintro"||G.state==="rushbetween"||G.state==="pregame"||G.state==="lastshot"||
-    G.state==="bootshot"||G.state==="resultbeat"||G.state==="victorycine"||G.state==="wincine"||
+    G.state==="panoramic"||G.state==="bootshot"||G.state==="resultbeat"||G.state==="victorycine"||G.state==="wincine"||
     G.state==="cinematic";
 }
 function cameraNum(v,f){return Number.isFinite(Number(v))?Number(v):f;}
@@ -79,12 +79,13 @@ function availableCameraModes(){
   if(typeof window!=="undefined"&&window.AIBAVisionAim&&window.AIBAVisionAim.active())return [0,1];
   const modes=[0,1,2,CAM_SHOULDER];
   if(currentScenePreset==="flowerCourt")modes.push(CAM_MEADOW_LOW,CAM_MEADOW_TELE);
+  if(currentScenePreset==="walkingCastle"&&window.AIBAWalkingCastle)modes.push(CAM_CASTLE);
   customCameraSlots.forEach((v,i)=>{if(v||cameraEditor&&cameraEditor.slot===i)modes.push(3+i);});
   return modes;
 }
 function cameraModeLabel(mode){
   const i=customCameraSlotIndex(mode);
-  if(mode===CAM_SHOULDER||mode===CAM_MEADOW_LOW||mode===CAM_MEADOW_TELE)return CAM.names[mode];
+  if(mode===CAM_SHOULDER||mode===CAM_MEADOW_LOW||mode===CAM_MEADOW_TELE||mode===CAM_CASTLE)return CAM.names[mode];
   return i>=0?"自定义视角 "+(i+1):(CAM_BASE_NAMES[mode]||CAM_BASE_NAMES[1]);
 }
 function setCameraIcon(){
@@ -387,6 +388,7 @@ function updPlayCam(dt){
   const aimYaw=aimOn&&typeof window.AIBAVisionAim.yawRad==="function"?window.AIBAVisionAim.yawRad():0;
   if(aimOn&&CAM.mode!==0&&CAM.mode!==1){CAM.mode=1;setCameraIcon();applyCamMode();}
   const isContest=G.mode==="contest";
+  if(CAM.mode===CAM_CASTLE&&(currentScenePreset!=="walkingCastle"||!window.AIBAWalkingCastle))setCameraMode(1,{silent:true});
   if((CAM.mode===CAM_MEADOW_LOW||CAM.mode===CAM_MEADOW_TELE)&&currentScenePreset!=="flowerCourt"){
     CAM.mode=1;setCameraIcon();applyCamMode();
   }
@@ -445,6 +447,12 @@ function updPlayCam(dt){
       camTarget.pos.set(P.pos.x-rx*2.95,2.15+P.jump*0.4,P.pos.z-rz*2.95);
       camTarget.look.set(P.pos.x+rx*3.2,1.72+P.jump*0.45,P.pos.z+rz*3.2);
       dampRig(dt,7);
+    }else if(G.mode==="panoramic"){
+      // 全景环绕视角：球场与篮筐保持绝对静止，相机随球员沿三分线环绕并始终朝向篮筐
+      const backDist=3.65,camH=2.28+P.jump*0.35;
+      camTarget.pos.set(P.pos.x-d.x*backDist,camH,P.pos.z-d.z*backDist);
+      camTarget.look.set(P.pos.x*0.22+HOOP.x*0.78,2.48+P.jump*0.28,P.pos.z*0.22+HOOP.z*0.78);
+      dampRig(dt,7.5);
     }else if(isBattle||isRush||isContest){
       // 投篮机同款低位越肩球员锁定镜头；百分大战会随距离平滑拉远。
       updatePlayerLockCamera(dt);
@@ -453,6 +461,9 @@ function updPlayCam(dt){
       camTarget.look.set(P.pos.x+d.x*2.45,1.66+P.jump*0.5,P.pos.z+d.z*2.45);
       dampRig(dt,6);
     }
+  }else if(CAM.mode===CAM_CASTLE){
+    AIBAWalkingCastle.overview(camTarget.pos,camTarget.look,camera.aspect,environmentRoot.userData.placeState?.time||0);
+    dampRig(dt,5);
   }else if(CAM.mode===CAM_SHOULDER){
     updateShoulderCamera(dt);
   }else if(CAM.mode===CAM_MEADOW_LOW){
@@ -865,6 +876,10 @@ function updateCameraDirector(dt){
   }
   if(G.state==="aishow"){updShowCam();return "show";}
   if(["menu","diff","intro","roundend","sim","bracket","champion","runnerup","eliminated","battleend","rushend","lsend"].includes(G.state)){
+    if(currentScenePreset==="walkingCastle"&&window.AIBAWalkingCastle){
+      AIBAWalkingCastle.overview(rig.pos,rig.look,camera.aspect,environmentRoot.userData.placeState?.time||0);
+      return "menu";
+    }
     const a=G.tNow*0.1;
     /* 菜单环绕默认走 18×20、高 8m 的椭圆。世界地图把建筑和植被收到边线外 5~6m 之后,
        这条椭圆会从屋脊或树冠里穿过去 —— 雨林场实测整屏被一团叶子糊住。
@@ -877,7 +892,7 @@ function updateCameraDirector(dt){
   }
   /* 绝杀观看阶段由模式接管转头镜头；球到手后再回到常规跟随。 */
   if(G.state==="lastshot"&&typeof updateLastShotCam==="function"&&updateLastShotCam(dt))return "lastshot";
-  if((G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="bootshot"||G.state==="resultbeat")&&!G.glideCam){
+  if((G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="bootshot"||G.state==="resultbeat"||G.state==="panoramic")&&!G.glideCam){
     updPlayCam(dt);return "play";
   }
   if(G.state==="lastshot"){updPlayCam(dt);return "play";}

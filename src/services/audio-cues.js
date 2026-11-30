@@ -18,7 +18,7 @@ function resetAudioCueMemory(){
        enterArenaAudio,看门狗若同时负责停,会把刚起的声音掐掉
    也不覆盖已经在放的音乐(如冠军过场的 music(true)),否则会把胜利曲切掉。 */
 const ARENA_AMBIENCE_STATES=["cinematic","pregame","round","aishow","tiebreak","battle",
-  "rackrush","lastshot","rushintro","rushbetween","wincine","victorycine","replay"];
+  "rackrush","lastshot","rushintro","rushbetween","wincine","victorycine","replay","panoramic"];
 let arenaAmbienceTick=0;
 function arenaAmbienceWanted(){return ARENA_AMBIENCE_STATES.indexOf(G.state)>=0;}
 function syncArenaAmbience(dt){
@@ -27,7 +27,7 @@ function syncArenaAmbience(dt){
   arenaAmbienceTick=.5;
   const st=typeof window.__aibaAudioState==="function"?window.__aibaAudioState():null;
   if(!st||!st.ready||st.muted)return;
-  if(!arenaAmbienceWanted()||st.arenaMusic||st.menuMusic)return;
+  if(!arenaAmbienceWanted()||st.arenaMusic||st.menuMusic||st.voiceSpace!=="arena")return;
   if(typeof enterArenaAudio==="function")enterArenaAudio(.85);
 }
 

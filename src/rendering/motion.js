@@ -1925,7 +1925,10 @@ function updPose(dt){
     blip(960,0.03,"square",0.045);
   }
   if(phys&&phys.autoRelease&&G.charging)doRelease(true);
-  if(phys&&phys.justLanded)landT=0.3;
+  if(phys&&phys.justLanded){
+    landT=0.3;
+    courtFootstep(Math.max(.48,Math.min(1.2,(phys.landingImpact||1)*.85)));
+  }
   if(landT>0)landT-=dt;
   const lk=landT>0?Math.sin((0.3-landT)/0.3*Math.PI):0;
   P.jump=phys&&phys.airborne?Math.max(0,c.jmp*0.55):Math.max(-0.06,c.jmp*0.55-c.over*0.55);
@@ -2202,7 +2205,7 @@ function updPass(dt){
         props.takeRackBall(p.rack,p.ballIndex,null,true);
       }
       p.mesh.visible=true;
-      noiseBus(sfxBus||master,0.035,0.02,1400,5200);   // 手真正抓到球那一刻才响起抓球摩擦声
+      ballHandSound("pickup");
     }
     if(kb>=ROLL_KB&&!p.rackRolled){
       p.rackRolled=true;
@@ -2261,7 +2264,7 @@ function updPass(dt){
       G.passCatch.active=true;G.passCatch.settling=true;G.passCatch.settle=0;G.passCatch.progress=1;
     }
     if(G.buzzed||!curShot())return;
-    sBounce();
+    if(!wasPickup)ballHandSound("catch");
     if(navigator.vibrate)navigator.vibrate(8);
     G.canShoot=true;setHandBall();updPowerUI();updDotsUI();
   }
@@ -2360,7 +2363,7 @@ function updWalk(dt){
   }
   if(((walk.t*3.4)|0)!==walk.step){
     walk.step=(walk.t*3.4)|0;
-    blipBus(playerBus||master,150,0.04,"sine",0.035,90);
+    courtFootstep(.65);
     if(Math.random()<0.55)shoeSqueak(false);
   }
   if(k>=1){

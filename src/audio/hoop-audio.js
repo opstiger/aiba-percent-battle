@@ -18,12 +18,13 @@
     outdoorSunny:{boardMat:"acrylic",rimBase:330,rimBright:0.96,rimDecay:0.24,boardBody:152,boardRing:600,roomSec:0.35,roomWet:0.09,lpHz:5400,poleHz:112,valleyEcho:0},
     rainyCourt:{boardMat:"acrylic",rimBase:335,rimBright:0.90,rimDecay:0.22,boardBody:150,boardRing:560,roomSec:0.42,roomWet:0.11,lpHz:4800,poleHz:110,valleyEcho:0},
     spanishQuarter:{boardMat:"wood",rimBase:318,rimBright:0.88,rimDecay:0.22,boardBody:172,boardRing:390,roomSec:0.46,roomWet:0.13,lpHz:4600,poleHz:108,valleyEcho:0},
+    walkingCastle:{boardMat:"wood",rimBase:326,rimBright:.88,rimDecay:.24,boardBody:144,boardRing:438,roomSec:.29,roomWet:.06,lpHz:4900,poleHz:103,valleyEcho:0},
     flowerCourt:{boardMat:"wood",rimBase:352,rimBright:0.94,rimDecay:0.24,boardBody:158,boardRing:410,roomSec:0.36,roomWet:0.08,lpHz:5200,poleHz:122,valleyEcho:0.14},
     rainforest:{boardMat:"wood",rimBase:336,rimBright:0.86,rimDecay:0.22,boardBody:146,boardRing:360,roomSec:0.44,roomWet:0.12,lpHz:4400,poleHz:118,valleyEcho:0.08},
     beachSunset:{boardMat:"acrylic",rimBase:350,rimBright:1.0,rimDecay:0.22,boardBody:152,boardRing:620,roomSec:0.26,roomWet:0.07,lpHz:5300,poleHz:116,valleyEcho:0},
     arcticSnow:{boardMat:"glass",rimBase:376,rimBright:1.10,rimDecay:0.26,boardBody:124,boardRing:1620,roomSec:0.55,roomWet:0.14,lpHz:5800,poleHz:104,valleyEcho:0.10},
-    medCliff:{boardMat:"acrylic",rimBase:344,rimBright:0.98,rimDecay:0.23,boardBody:148,boardRing:640,roomSec:0.46,roomWet:0.11,lpHz:5300,poleHz:114,valleyEcho:0.12},
-    lunarCrater:{boardMat:"metal",rimBase:258,rimBright:0.65,rimDecay:0.34,boardBody:86,boardRing:390,roomSec:0.16,roomWet:0.05,lpHz:1900,poleHz:78,valleyEcho:0}
+    medCliff:{boardMat:"glass",rimBase:344,rimBright:0.98,rimDecay:0.21,boardBody:121,boardRing:1150,roomSec:0.24,roomWet:0.04,lpHz:6900,poleHz:107,valleyEcho:0},
+    lunarCrater:{boardMat:"metal",rimBase:258,rimBright:0.65,rimDecay:0.26,boardBody:86,boardRing:390,roomSec:0.12,roomWet:0.015,lpHz:1360,poleHz:78,valleyEcho:0,contactGain:.57}
   };
 
   function currentPreset(){
@@ -34,7 +35,7 @@
   }
   function currentWetness(){
     try{
-      const m=global.environmentRoot?.userData?.placeState?.meadow;
+      const m=typeof environmentRoot!=="undefined"&&environmentRoot?.userData?.placeState?.meadow;
       if(m)return clamp(m.wetness||0,0,1);
       if(currentPreset()==="rainyCourt")return 0.72;
     }catch(e){}
@@ -123,6 +124,7 @@
     if(targetBus&&st.target!==targetBus){
       try{st.masterGain.disconnect();st.masterGain.connect(targetBus);st.target=targetBus;}catch(e){}
     }
+    st.masterGain.gain.setTargetAtTime((profile.contactGain||1)*.92,ac.currentTime,.018);
     const rKey=profile.roomSec.toFixed(2)+":"+(profile.valleyEcho||0).toFixed(2);
     if(st.roomKey!==rKey){
       st.convolver.buffer=buildRoomImpulse(ac,profile.roomSec,profile.valleyEcho||0);
@@ -355,6 +357,7 @@
     }
     const profile=getProfile();
     const bus=ensureBus(ac,targetBus,profile);
+    if(profile.contactGain)samples=null;
     if(kind==="rim")playRim(ac,bus,impulse,ev,profile,false,samples);
     else if(kind==="rimMake")playRim(ac,bus,impulse,ev,profile,true,samples);
     else if(kind==="board"||kind==="connector")playBoard(ac,bus,impulse,ev,profile);

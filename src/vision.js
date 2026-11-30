@@ -37,7 +37,7 @@ function saveVisionControlPreference(value){
 }
 /* 能自动恢复体感的入口状态。原来只认 "diff"(难度选择界面)，
    而绝杀时刻是从主菜单直接进 "lastshot" 的——整个模式永远等不到体感启动。 */
-const VISION_AUTO_STATES={diff:true,lastshot:true};
+const VISION_AUTO_STATES={diff:true,lastshot:true,panoramic:true};
 function visionCanAutoStart(){
   return (VISION_CONTROL_PREFERENCE==="vision"||VISION_CONTROL_PREFERENCE==="visionAim")&&VISION.supported
     &&!VISION.desired&&!VISION.enabled&&!VISION.loading&&!!VISION_AUTO_STATES[G.state];
@@ -106,9 +106,10 @@ function visionLostPromptActive(){
   if(G.state==="battle")return G.running&&!G.battleOver;
   if(G.state==="rackrush")return G.running&&!G.buzzed;
   if(G.state==="lastshot")return G.running&&!G.buzzed;
+  if(G.state==="panoramic")return G.running&&!G.buzzed;
   return false;
 }
-function visionGameActive(){return (G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot")&&G.canShoot&&!G.cutAway&&!G.battleCut;}
+function visionGameActive(){return (G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic")&&G.canShoot&&!G.cutAway&&!G.battleCut;}
 function resetVisionGesture(sm){
   sm.phase="idle";sm.holdStart=0;sm.chargeStart=0;sm.lastSeen=0;sm.cooldownUntil=0;sm.releaseFlashUntil=0;
   sm.chargeBaseY=0;sm.releaseLineY=VISION.releaseLineY;sm.power=0;sm.lastPowerAt=0;

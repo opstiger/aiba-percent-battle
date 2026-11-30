@@ -198,6 +198,7 @@ function refillRackBalls(ri){
   seatRackBalls(ri,0,false);
 }
 const rackThemeNames={
+  walkingCastle:{body:0xa77a54,frame:0x456665,trim:0xd5a460,metalness:.32},
   shonanCoast:{body:0x777863,frame:0x52717a,trim:0xa28760,metalness:.28},
   outdoorSunny:{body:0x526a61,frame:0x434b4f,trim:0xb5a289,metalness:.36},
   lunarCrater:{body:0x7d8796,frame:0xb4becb,trim:0x343c48,metalness:.84},
@@ -668,7 +669,7 @@ function buildRacks(){
 }
 function resetRackBalls(){
   const single=G.mode==="rackrush"?G.rush?.spot??2:G.practice?2:null;
-  const course=single===null&&G.mode!=="battle"&&G.mode!=="lastshot";
+  const course=single===null&&G.mode!=="battle"&&G.mode!=="lastshot"&&G.mode!=="panoramic";
   rackStands.forEach((stand,i)=>{stand.visible=course||i===single;});
   deepStands.forEach(stand=>{stand.visible=course;});
   placeRacks(currentRackSide());

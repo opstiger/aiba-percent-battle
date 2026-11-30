@@ -13,7 +13,7 @@ function setHoopRimTheme(venue){
     if(netMesh?.material?.color)netMesh.material.color.setHex(0xd8dce4);
     if(farNet?.material?.color)farNet.material.color.setHex(0xd8dce4);
   }else{
-    hoopRimMat.color.setHex(0xe04819);
+    hoopRimMat.color.setHex(venue==="walkingCastle"?0xbf6431:0xe04819);
     if(hoopRimMat.isMeshStandardMaterial){
       const env=typeof makeArenaEnvPMREM==="function"?makeArenaEnvPMREM():null;
       hoopRimMat.roughness=0.30;hoopRimMat.metalness=0.26;

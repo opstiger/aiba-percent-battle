@@ -655,13 +655,147 @@ function weatherAdjustedIdeal(shot,withNoise){
   const noise=withNoise&&mod.noiseMax>mod.noiseMin?rnd(mod.noiseMin,mod.noiseMax):0;
   return clamp(shotIdeal(shot)+mod.idealBias+noise,0,99);
 }
+let courtTheaterTexture=null;
+function buildTheater90sAtmosphere(){
+  /* 1) 浓郁多层场馆空气烟幕（紧贴场边广告板外围与看台上空，把硬朗的看台结构与观众柔化成深蓝灰暗幕） */
+  const hazeCanvas=document.createElement("canvas");
+  hazeCanvas.width=512;hazeCanvas.height=256;
+  const ctx=hazeCanvas.getContext("2d");
+  const grad=ctx.createRadialGradient(256,128,16,256,128,250);
+  grad.addColorStop(0,"rgba(76,98,126,0.72)");
+  grad.addColorStop(0.42,"rgba(54,72,96,0.48)");
+  grad.addColorStop(0.76,"rgba(36,49,68,0.22)");
+  grad.addColorStop(1,"rgba(26,36,52,0)");
+  ctx.fillStyle=grad;ctx.fillRect(0,0,512,256);
+  // 叠多层不规则柔光烟团，营造体育馆顶灯穿透烟雾的空气质感
+  for(let i=0;i<24;i++){
+    const cx=64+((i*73)%384),cy=42+((i*53)%172),r=38+((i*29)%68);
+    const g2=ctx.createRadialGradient(cx,cy,4,cx,cy,r);
+    g2.addColorStop(0,"rgba(148,172,202,0.22)");
+    g2.addColorStop(0.6,"rgba(90,114,146,0.09)");
+    g2.addColorStop(1,"rgba(50,68,94,0)");
+    ctx.fillStyle=g2;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();
+  }
+  const hazeTex=new THREE.CanvasTexture(hazeCanvas);
+  hazeTex.encoding=THREE.sRGBEncoding;
+  const hazeLayers=[];
+  const hazeSpecs=[
+    // 球场上空与篮筐周围的轻薄漫射空气烟雾（让球员、篮架与地板呼吸同一层空气，彻底消除“免除烟雾”的割裂感）
+    {x:0,y:3.6,z:-6.2,w:22,h:8.5,ry:0,op:0.13,spd:0.20,ph:0.8},
+    {x:-3.8,y:2.8,z:-2.4,w:18,h:7.0,ry:0.22,op:0.09,spd:0.26,ph:2.9},
+    {x:3.8,y:2.8,z:-2.4,w:18,h:7.0,ry:-0.22,op:0.09,spd:0.23,ph:4.1},
+    // 近场看台前沿厚烟幕（紧贴底线/边线广告板外，将看台与观众席自然融进深蓝灰暗幕）
+    {x:0,y:4.8,z:-11.6,w:34,h:12.5,ry:0,op:0.46,spd:0.18,ph:0.2},
+    {x:-6.5,y:6.2,z:-13.8,w:28,h:13.0,ry:0.14,op:0.42,spd:0.24,ph:1.7},
+    {x:6.5,y:6.2,z:-13.8,w:28,h:13.0,ry:-0.14,op:0.42,spd:0.21,ph:3.4},
+    {x:0,y:9.2,z:-16.5,w:42,h:14.0,ry:0,op:0.52,spd:0.14,ph:2.6},
+    {x:-11.6,y:5.4,z:-1.0,w:30,h:12.5,ry:Math.PI/2,op:0.44,spd:0.20,ph:2.1},
+    {x:11.6,y:5.4,z:-1.0,w:30,h:12.5,ry:-Math.PI/2,op:0.44,spd:0.20,ph:4.5}
+  ];
+  hazeSpecs.forEach(s=>{
+    const m=new THREE.Mesh(
+      new THREE.PlaneGeometry(s.w,s.h),
+      new THREE.MeshBasicMaterial({map:hazeTex,transparent:true,opacity:s.op,depthWrite:false,side:THREE.DoubleSide,fog:false})
+    );
+    m.position.set(s.x,s.y,s.z);m.rotation.y=s.ry;m.renderOrder=2;
+    environmentRoot.add(m);
+    hazeLayers.push({mesh:m,baseX:s.x,baseZ:s.z,spd:s.spd,ph:s.ph,ry:s.ry});
+  });
+
+  /* 2) 悬在暗蓝烟雾中的独立细小发光广告灯箱（无粗黑外框，复刻参考图 New Era / PUMA / Tissot 悬浮发光块） */
+  const badges=[
+    {x:-10.8,y:9.6,z:-16.8,w:3.2,h:0.68,bg:"#eef3f8",fg:"#182230",txt:"CLASSIC"},
+    {x:-6.6,y:9.6,z:-16.8,w:2.8,h:0.68,bg:"#e6edf5",fg:"#161e2b",txt:"90s"},
+    {x:-2.8,y:9.6,z:-16.8,w:2.5,h:0.68,bg:"#d92b3a",fg:"#ffffff",txt:"FINALS"},
+    {x:3.2,y:9.6,z:-16.8,w:2.6,h:0.68,bg:"#eef3f8",fg:"#162030",txt:"SHOWTIME"},
+    {x:7.0,y:9.6,z:-16.8,w:2.8,h:0.68,bg:"#1d78b8",fg:"#ffffff",txt:"LIVE"},
+    {x:10.8,y:9.6,z:-16.8,w:3.0,h:0.68,bg:"#edf2f7",fg:"#1a2230",txt:"ARENA"}
+  ];
+  badges.forEach(b=>{
+    const bc=document.createElement("canvas");bc.width=256;bc.height=64;
+    const bx=bc.getContext("2d");
+    bx.fillStyle=b.bg;bx.fillRect(0,0,256,64);
+    bx.fillStyle=b.fg;bx.font="bold 28px sans-serif";bx.textAlign="center";bx.textBaseline="middle";
+    bx.fillText(b.txt,128,33);
+    const bt=new THREE.CanvasTexture(bc);bt.encoding=THREE.sRGBEncoding;
+    const bm=new THREE.Mesh(new THREE.PlaneGeometry(b.w,b.h),new THREE.MeshBasicMaterial({map:bt,fog:false}));
+    bm.position.set(b.x,b.y,b.z);bm.renderOrder=3;
+    environmentRoot.add(bm);
+  });
+
+  /* 3) 场边受光复古挡板（低光泽 PBR 材质吃顶灯聚光衰减与烟雾，彻底告别死黑贴纸感） */
+  const boardC=document.createElement("canvas");boardC.width=1024;boardC.height=128;
+  const bgx=boardC.getContext("2d");
+  bgx.fillStyle="#222936";bgx.fillRect(0,0,1024,128);
+  bgx.fillStyle="rgba(226,232,240,0.82)";bgx.font="italic bold 34px sans-serif";bgx.textAlign="center";bgx.textBaseline="middle";
+  for(let i=0;i<3;i++)bgx.fillText("aiBA CLASSIC",170+i*341,66);
+  const boardTex=new THREE.CanvasTexture(boardC);boardTex.encoding=THREE.sRGBEncoding;
+  const boardMat=new THREE.MeshStandardMaterial({map:boardTex,roughness:0.72,metalness:0.05});
+  const backBoard=new THREE.Mesh(new THREE.PlaneGeometry(19.2,1.02),boardMat);
+  backBoard.position.set(0,0.51,-11.05);environmentRoot.add(backBoard);
+  const leftBoard=new THREE.Mesh(new THREE.PlaneGeometry(24,1.02),boardMat);
+  leftBoard.position.set(-9.65,0.51,2.0);leftBoard.rotation.y=Math.PI/2;environmentRoot.add(leftBoard);
+  const rightBoard=new THREE.Mesh(new THREE.PlaneGeometry(24,1.02),boardMat);
+  rightBoard.position.set(9.65,0.51,2.0);rightBoard.rotation.y=-Math.PI/2;environmentRoot.add(rightBoard);
+
+  /* 4) 球馆顶灯光束中的极细空气浮尘微粒（THREE.Points，挂在 environmentRoot 切场自动释放） */
+  const moteC=document.createElement("canvas");moteC.width=32;moteC.height=32;
+  const mctx=moteC.getContext("2d");
+  const mg=mctx.createRadialGradient(16,16,1,16,16,15);
+  mg.addColorStop(0,"rgba(255,244,222,0.85)");
+  mg.addColorStop(0.5,"rgba(220,232,248,0.32)");
+  mg.addColorStop(1,"rgba(180,205,235,0)");
+  mctx.fillStyle=mg;mctx.fillRect(0,0,32,32);
+  const moteTex=new THREE.CanvasTexture(moteC);
+  const moteCount=130,motePos=new Float32Array(moteCount*3),moteSeed=new Float32Array(moteCount*2);
+  for(let i=0;i<moteCount;i++){
+    const s1=((i*73+19)%100)/100,s2=((i*41+7)%100)/100,s3=((i*29+53)%100)/100;
+    motePos[i*3]=(s1-0.5)*22;
+    motePos[i*3+1]=1.2+s2*9.2;
+    motePos[i*3+2]=-11.5+s3*19.0;
+    moteSeed[i*2]=s1*6.283;
+    moteSeed[i*2+1]=0.18+s2*0.24;
+  }
+  const moteGeo=new THREE.BufferGeometry();
+  moteGeo.setAttribute("position",new THREE.BufferAttribute(motePos,3));
+  const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({
+    map:moteTex,size:0.13,transparent:true,opacity:0.26,depthWrite:false,blending:THREE.AdditiveBlending,fog:true
+  }));
+  motes.frustumCulled=false;motes.renderOrder=3;
+  environmentRoot.add(motes);
+
+  environmentRoot.userData.theaterHaze=hazeLayers;
+  environmentRoot.userData.theaterMotes={points:motes,base:motePos.slice(),seed:moteSeed};
+}
+function updateTheater90s(dt){
+  const layers=environmentRoot.userData.theaterHaze;
+  const t=(environmentRoot.userData.theaterClock=(environmentRoot.userData.theaterClock||0)+(dt||0));
+  if(layers&&layers.length){
+    for(const l of layers){
+      const drift=Math.sin(t*l.spd+l.ph)*1.15;
+      if(Math.abs(l.ry)>0.8)l.mesh.position.z=l.baseZ+drift;
+      else l.mesh.position.x=l.baseX+drift;
+    }
+  }
+  const mt=environmentRoot.userData.theaterMotes;
+  if(mt&&mt.points){
+    const attr=mt.points.geometry.attributes.position,arr=attr.array,base=mt.base,seed=mt.seed;
+    const n=seed.length>>1;
+    for(let i=0;i<n;i++){
+      const ph=seed[i*2],spd=seed[i*2+1];
+      arr[i*3]=base[i*3]+Math.sin(t*spd+ph)*0.35;
+      arr[i*3+1]=base[i*3+1]+Math.cos(t*spd*0.85+ph)*0.22;
+    }
+    attr.needsUpdate=true;
+  }
+}
 function applyScenePreset(name,opts){
   opts=opts||{};
-  if(!SCENE_PRESETS[name])name="indoor";
+  if(!SCENE_PRESETS[name]||(name==="walkingCastle"&&!window.AIBAWalkingCastle))name="indoor";
   cosmicGroundFX.reset();
   currentScenePreset=name;
   if(typeof camera!=="undefined"&&camera){
-    const wantFar=name==="tokyoRooftop"?920:name==="flowerCourt"?630:name==="medCliff"?520:name==="rainforest"?290:160;
+    const wantFar=name==="tokyoRooftop"?920:(name==="flowerCourt"||name==="walkingCastle")?630:name==="medCliff"?520:name==="rainforest"?290:160;
     const wantNear=name==="rainforest"?.065:.28;
     if(camera.far!==wantFar||camera.near!==wantNear){
       camera.far=wantFar;camera.near=wantNear;camera.updateProjectionMatrix();
@@ -669,29 +803,38 @@ function applyScenePreset(name,opts){
   }
   if(typeof syncBallVenue==="function")syncBallVenue(name);
   if(typeof applyRackVenue==="function")applyRackVenue(name);
-  const rainforest=name==="rainforest";
+  const rainforest=name==="rainforest",castle=name==="walkingCastle"&&!!window.AIBAWalkingCastle;
   const preset=SCENE_PRESETS[name],outdoor=preset.type==="outdoor",rainy=preset.weather==="rain",flower=preset.progression==="flowerBloom",beach=preset.progression==="sunsetToNight";
   currentWeather=preset.weather;
   indoorRoot.visible=!outdoor;
   rainState=null;
   sun.castShadow=false;
   if(window.AIBAWorldPlaces)AIBAWorldPlaces.restore();
-  disposeEnvironmentRoot(environmentRoot);disposeEnvironmentRoot(weatherRoot);if(outdoor&&!rainforest&&!flower&&window.AIBAVisual)environmentRoot.add(AIBAVisual.makeSkyDome(THREE,name,COURT.midZ));
+  disposeEnvironmentRoot(environmentRoot);disposeEnvironmentRoot(weatherRoot);if(outdoor&&!rainforest&&!flower&&!castle&&window.AIBAVisual)environmentRoot.add(AIBAVisual.makeSkyDome(THREE,name,COURT.midZ));
   resetStreetCrowd();
   if(courtFloor){
     if(outdoor&&!courtOutdoorTexture)courtOutdoorTexture=makeCourtTexture("outdoorSunny");
-    courtFloor.material.map=outdoor?courtOutdoorTexture:courtIndoorTexture;
-    courtFloor.material.color.setHex(rainy?0x9aa7ad:(beach?0xc0a9a0:0xffffff));if(window.AIBAVisual)AIBAVisual.tuneCourt(courtFloor,name);courtFloor.material.needsUpdate=true;
+    if(name==="theater90s"&&!courtTheaterTexture)courtTheaterTexture=makeCourtTexture("theater90s");
+    courtFloor.material.map=outdoor?courtOutdoorTexture:(name==="theater90s"?courtTheaterTexture:courtIndoorTexture);
+    courtFloor.material.color.setHex(name==="theater90s"?0xd8c4a4:(rainy?0x9aa7ad:(beach?0xc0a9a0:0xffffff)));if(window.AIBAVisual)AIBAVisual.tuneCourt(courtFloor,name);courtFloor.material.needsUpdate=true;
+  }
+  if(typeof scene!=="undefined"&&scene){
+    scene.traverse(o=>{
+      if(o.isMesh&&o.name==="courtZone"&&o.material&&o.material.color){
+        o.material.color.setHex(name==="theater90s"?0x7a1c28:0x261142);
+        o.material.opacity=name==="theater90s"?0.22:0.36;
+      }
+    });
   }
   if(outdoor){
     if(beach){
-      scene.background.setHex(0xe87a48);scene.fog.color.setHex(0xc97b5f);scene.fog.near=68;scene.fog.far=210;
+      scene.background.setHex(0xe87a48);scene.fog.color.setHex(0xc97b5f);scene.fog.near=10;scene.fog.far=195;
       ambient.color.setHex(0xffd7b5);ambient.intensity=.36;
       hemi.color.setHex(0xffb47c);hemi.groundColor.setHex(0x463d44);hemi.intensity=.52;
       sun.color.setHex(0xffbe78);sun.intensity=1.25;sun.position.set(-22,8.5,-36);spot.intensity=0;camFill.intensity=.2;
       arenaLights.forEach(l=>{l.intensity=0;});
     }else if(rainforest){
-      scene.background.setHex(0x737353);scene.fog.color.setHex(0x998c64);scene.fog.near=20;scene.fog.far=139;
+      scene.background.setHex(0x737353);scene.fog.color.setHex(0x998c64);scene.fog.near=4;scene.fog.far=128;
       /* 压低平淡全局环境光、拉深苔藓地面反弹色，让金黄丁达尔树隙光束与幽深树荫层次立起来 */
       ambient.color.setHex(0xc4cc9e);ambient.intensity=.28;
       hemi.color.setHex(0xc6dca0);hemi.groundColor.setHex(0x283416);hemi.intensity=.52;
@@ -706,8 +849,21 @@ function applyScenePreset(name,opts){
         Object.assign(shadow.camera,{left:-16,right:16,top:18,bottom:-18,near:1,far:95});
         shadow.bias=-.0004;shadow.normalBias=.010;shadow.radius=2.1;shadow.camera.updateProjectionMatrix();
       }
+    }else if(castle){
+      scene.background.setHex(0x90bed0);scene.fog.color.setHex(0xc4d2ba);scene.fog.near=116;scene.fog.far=350;
+      ambient.color.setHex(0xe4ecf4);ambient.intensity=.32;
+      hemi.color.setHex(0xa8d7f4);hemi.groundColor.setHex(0x71614b);hemi.intensity=.49;
+      sun.color.setHex(0xffe3bd);sun.intensity=1.29;sun.position.set(-42,38,-41);
+      spot.intensity=0;camFill.intensity=.16;
+      arenaLights.forEach(l=>{l.intensity=0;});
+      if(renderer.shadowMap?.enabled){
+        sun.castShadow=true;sun.shadow.mapSize.setScalar(AA_COARSE_POINTER?1024:2048);
+        Object.assign(sun.shadow.camera,{left:-47,right:47,top:34,bottom:-77,near:.7,far:179});
+        sun.shadow.bias=-.00035;sun.shadow.normalBias=.018;sun.shadow.radius=1.4;
+        sun.shadow.camera.updateProjectionMatrix();
+      }
     }else if(flower){
-      scene.background.setHex(0x8cbacb);scene.fog.color.setHex(0xa8c4d0);scene.fog.near=64;scene.fog.far=925;
+      scene.background.setHex(0x8cbacb);scene.fog.color.setHex(0xa8c4d0);scene.fog.near=10;scene.fog.far=780;
       /* 高原晴朗日光反差：微压平摊环境光、强化暖金直射阳光与草地绿光反弹 */
       ambient.color.setHex(0xdce6ea);ambient.intensity=.29;
       hemi.color.setHex(0xb8ddf5);hemi.groundColor.setHex(0x5c7838);hemi.intensity=.52;
@@ -723,7 +879,7 @@ function applyScenePreset(name,opts){
         sun.shadow.camera.updateProjectionMatrix();
       }
     }else if(name==="arcticSnow"){
-      scene.background.setHex(0x081524);scene.fog.color.setHex(0x536c7c);scene.fog.near=48;scene.fog.far=180;
+      scene.background.setHex(0x081524);scene.fog.color.setHex(0x536c7c);scene.fog.near=8;scene.fog.far=155;
       ambient.color.setHex(0xb8d1e5);ambient.intensity=.44;
       hemi.color.setHex(0x9fbcd5);hemi.groundColor.setHex(0xc3d5da);hemi.intensity=.58;
       sun.color.setHex(0xb9cfe5);sun.intensity=.42;sun.position.set(-14,20,-4);spot.intensity=0;camFill.intensity=.24;
@@ -748,7 +904,7 @@ function applyScenePreset(name,opts){
       }
     }else if(name==="tokyoRooftop"){
       /* 东京摩天楼顶夜场：920m 远景视距 + 都市夜色光雾(0x13223d) + 清晰空气透视层次。 */
-      scene.background.setHex(0x040916);scene.fog.color.setHex(0x13223d);scene.fog.near=240;scene.fog.far=880;
+      scene.background.setHex(0x040916);scene.fog.color.setHex(0x13223d);scene.fog.near=18;scene.fog.far=820;
       ambient.color.setHex(0x8498bd);ambient.intensity=.38;
       hemi.color.setHex(0x6d89bd);hemi.groundColor.setHex(0x23293a);hemi.intensity=.48;
       sun.color.setHex(0xffe8c8);sun.intensity=1.12;sun.position.set(-14,21,8);
@@ -764,7 +920,7 @@ function applyScenePreset(name,opts){
         sun.shadow.camera.updateProjectionMatrix();
       }
     }else if(name==="spanishQuarter"){
-      scene.background.setHex(0x6093af);scene.fog.color.setHex(0xcdbb9e);scene.fog.near=48;scene.fog.far=135;
+      scene.background.setHex(0x6093af);scene.fog.color.setHex(0xcdbb9e);scene.fog.near=8;scene.fog.far=125;
       ambient.color.setHex(0xd5dce0);ambient.intensity=.3;
       hemi.color.setHex(0xb8ced8);hemi.groundColor.setHex(0x886e51);hemi.intensity=.45;
       sun.color.setHex(0xffe0aa);sun.intensity=1.35;sun.position.set(-22,24,9);spot.intensity=0;camFill.intensity=.2;
@@ -772,7 +928,7 @@ function applyScenePreset(name,opts){
     }else if(name==="medCliff"){
       /* 洛杉矶天使之门海崖午后逆光:太阳在篮筐后方海面上空(+x偏右),
          让弧形篮架与透明篮板框在水泥球场上拉出锐利斜向投影,同时营造强背光剪影感。 */
-      scene.background.setHex(0x266cad);scene.fog.color.setHex(0xb8cad7);scene.fog.near=145;scene.fog.far=460;
+      scene.background.setHex(0x266cad);scene.fog.color.setHex(0xb8cad7);scene.fog.near=12;scene.fog.far=440;
       ambient.color.setHex(0xdce8f2);ambient.intensity=.30;
       hemi.color.setHex(0x8bc0e0);hemi.groundColor.setHex(0x565c60);hemi.intensity=.44;
       sun.color.setHex(0xfff4e2);sun.intensity=1.42;sun.position.set(8,19,-40);
@@ -793,20 +949,20 @@ function applyScenePreset(name,opts){
          不用 beachSunset 那套日落橙 —— 那是"日落时刻",这里要的是"放学时分"。 */
       /* 雾别太厚:第一版 near46/far132 把海、校舍、远山一起洗成奶白,
          "一侧校园一侧海"的对比全没了。拉到 58/190 仍有夏日海雾,但物体读得出。 */
-      scene.background.setHex(0x8fb6cd);scene.fog.color.setHex(0xd6cfb6);scene.fog.near=58;scene.fog.far=190;
+      scene.background.setHex(0x8fb6cd);scene.fog.color.setHex(0xd6cfb6);scene.fog.near=10;scene.fog.far=175;
       ambient.color.setHex(0xf2e6cf);ambient.intensity=.40;
       hemi.color.setHex(0xbcd6e4);hemi.groundColor.setHex(0x6b6a5c);hemi.intensity=.52;
       sun.color.setHex(0xffcf8a);sun.intensity=1.05;sun.position.set(-34,9,-16);
       spot.intensity=0;camFill.intensity=.2;
       arenaLights.forEach(l=>{l.intensity=0;});
     }else if(rainy){
-      scene.background.setHex(0x657987);scene.fog.color.setHex(0x758690);scene.fog.near=28;scene.fog.far=68;
+      scene.background.setHex(0x657987);scene.fog.color.setHex(0x758690);scene.fog.near=5;scene.fog.far=64;
       ambient.color.setHex(0xdce8ee);ambient.intensity=.32;
       hemi.color.setHex(0x9db6c4);hemi.groundColor.setHex(0x405347);hemi.intensity=.46;
       sun.color.setHex(0xc5d5dc);sun.intensity=.34;sun.position.set(-10,18,10);spot.intensity=0;camFill.intensity=.2;
       arenaLights.forEach(l=>{l.intensity=0;});
     }else{
-      scene.background.setHex(0x236fa8);scene.fog.color.setHex(0x91b8c5);scene.fog.near=42;scene.fog.far=94;
+      scene.background.setHex(0x236fa8);scene.fog.color.setHex(0x91b8c5);scene.fog.near=10;scene.fog.far=92;
       ambient.color.setHex(0xeaf3f5);ambient.intensity=.36;
       hemi.color.setHex(0xb7dded);hemi.groundColor.setHex(0x40583b);hemi.intensity=.55;
       sun.color.setHex(0xffe2a3);sun.intensity=.9;sun.position.set(-12,22,14);spot.intensity=0;camFill.intensity=.2;
@@ -820,7 +976,7 @@ function applyScenePreset(name,opts){
       sun.shadow.bias=-0.0005;sun.shadow.normalBias=0.028;sun.shadow.radius=1.8;
       sun.shadow.camera.updateProjectionMatrix();
     }
-    const place=window.AIBAWorldPlaces&&(AIBAWorldPlaces.enabled||flower||rainforest);
+    const place=window.AIBAWorldPlaces&&(AIBAWorldPlaces.enabled||flower||rainforest||castle);
     if(place){
       AIBAWorldPlaces.build(environmentRoot,name);
       if(rainy)buildRainWeather();
@@ -830,7 +986,26 @@ function applyScenePreset(name,opts){
       else{buildOutdoorPark(rainy,flower);if(rainy)buildRainWeather();if(flower)buildFlowerCourt();}
       if(window.AIBAEnvironmentCraft)AIBAEnvironmentCraft.build(environmentRoot,name);
     }
-    if(!rainforest)buildStreetCrowd({beach,rainy,flower,place:place?name:null});
+    if(!rainforest&&!castle)buildStreetCrowd({beach,rainy,flower,place:place?name:null});
+  }else if(name==="theater90s"){
+    /* 90s/00s NBA 复古剧院灯光转播馆（斯台普斯/联合中心质感）：
+       全场连续空气透视雾（near 2.5m 起步，球员、地板、篮架与看台呼吸同一层烟雾）+ 沉稳琥珀枫木舞台 + 悬浮独立小灯箱 */
+    scene.background.setHex(0x141b27);
+    scene.fog.color.setHex(0x233142);scene.fog.near=2.5;scene.fog.far=26.5;
+    ambient.color.setHex(0x4a5e78);ambient.intensity=.15;
+    hemi.color.setHex(0x3f5472);hemi.groundColor.setHex(0x6e4a24);hemi.intensity=.24;
+    sun.color.setHex(0xffe0b0);sun.intensity=.38;sun.position.set(4.5,23,3.5);
+    spot.color.setHex(0xffebc2);spot.intensity=.72;spot.distance=46;spot.angle=.52;spot.penumbra=.82;spot.decay=1.25;
+    spot.position.set(4.5,16.8,3.2);spot.target.position.set(0,.8,-3.8);spot.target.updateMatrixWorld();
+    applyArenaLightMix();
+    arenaLights.forEach(l=>{l.intensity*=.34;});
+    if(typeof indoorRoot!=="undefined"&&indoorRoot.traverse){
+      indoorRoot.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.type==="ConeGeometry")o.visible=false;});
+    }
+    buildTheater90sAtmosphere();
+    rim.intensity=0;rim.position.set(-5,4.5,-15);
+    camFill.intensity=0.22;camFill.distance=12;camFill.position.set(0,-.15,1);
+    updJumbo();
   }else{
     /* 室内是唯一有"主光"的预设,四盏灯的分工见 rendering/core.js 顶部。
        这里必须把 core.js 的默认值逐项重写一遍 —— 切过一次户外场景再切回来,
@@ -838,7 +1013,7 @@ function applyScenePreset(name,opts){
     /* 不用纯黑当背景。顶棚和横幅墙之间那条缝里没有几何体,露出来的就是背景色 ——
        纯黑在那里读作"破洞",带一点蓝的深色才读作"暗处的空气"。 */
     scene.background.setHex(0x05070e);
-    scene.fog.color.setHex(0x080a14);scene.fog.near=26;scene.fog.far=96;
+    scene.fog.color.setHex(0x080a14);scene.fog.near=4.5;scene.fog.far=86;
     /* NBA 剧场光比升级：压住平淡泛光、注入暖枫木地板漫反射(groundColor=0x4c351d)与更聚焦的顶棚主光池 */
     ambient.color.setHex(0x7d8eb4);ambient.intensity=.30;
     hemi.color.setHex(0x647ab8);hemi.groundColor.setHex(0x4c351d);hemi.intensity=.40;
@@ -848,6 +1023,9 @@ function applyScenePreset(name,opts){
     /* 灯阵恢复。户外分支把强度清成 0 了,切回来必须逐盏写回 ——
        和 spot/ambient 一样,漏写就会停在户外的值上(全黑)。 */
     applyArenaLightMix();
+    if(typeof indoorRoot!=="undefined"&&indoorRoot.traverse&&!(window.AIBAPerfSettings&&AIBAPerfSettings.get&&AIBAPerfSettings.get().hideCones)){
+      indoorRoot.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.type==="ConeGeometry")o.visible=true;});
+    }
     /* .46→.18。**这里才是 rim 的权威值**(core.js 那份是初始化值,切场景会被本行覆盖,
        两边必须一起改,否则改了 core.js 会看起来"没生效")。
        原因见 core.js 的注释:rim 俯角只有 16°,是掠射角,漫反射余弦仅 0.27 却因
@@ -908,6 +1086,7 @@ function updateEnvironment(dt){
   updateRain(dt);
   updateFlowerCourt(progress,dt);
   updateBeachSunset(progress,dt);
+  updateTheater90s(dt);
   if(window.AIBAWorldPlaces)AIBAWorldPlaces.update(dt,progress);
 }
 

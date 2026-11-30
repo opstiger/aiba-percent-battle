@@ -90,6 +90,7 @@ function animate(){
   if(G.state==="battle"&&!G.battleCut)updBattle(realDt);
   if(G.state==="rackrush"&&!cosmicShotInFlight())updateRackRush(realDt);
   if(G.state==="lastshot"&&typeof updateLastShot==="function")updateLastShot(realDt);
+  if(G.state==="panoramic"&&typeof updatePanoramic==="function")updatePanoramic(realDt);
   if(G.state==="pregame")updPreGameShow(realDt);
   updFire(dt);
   updConf(dt);

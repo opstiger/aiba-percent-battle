@@ -6,10 +6,7 @@ function audioGestureUnlock(e){
   if(document.documentElement.dataset.bootShot==="1")return;
   if(e&&e.target&&e.target.id==="muteBtn")return;
   const menuLike=G.state==="menu"||G.state==="diff";
-  const arenaLike=G.state==="cinematic"||G.state==="pregame"||G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="rushintro"||G.state==="rushbetween"||G.state==="victorycine";
   if(!AC||AC.state==="suspended"||(menuLike&&!audioState().menuMusic))ensureAudio(menuLike,true);
-  if(arenaLike&&extA.crowd&&extA.crowd.paused)extPlay("crowd");
-  if(arenaLike&&extA.crowdCheer&&extA.crowdCheer.paused)extPlay("crowdCheer");
   syncSceneAmbience();
 }
 function onDown(e){
@@ -20,7 +17,8 @@ function onDown(e){
   if(e.target&&e.target.closest&&e.target.closest("#visionPreview"))return;
   if(e.target&&e.target.closest&&e.target.closest("#battleControls"))return;
   if(e.target&&e.target.closest&&e.target.closest("#spotDots"))return;
-  if(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"){e.preventDefault();startCharge();}
+  if(e.target&&e.target.closest&&e.target.closest("#panoHud"))return;
+  if(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic"){e.preventDefault();startCharge();}
 }
 function onUp(e){
   if(BOOT_GATE_ACTIVE)return;
@@ -30,7 +28,8 @@ function onUp(e){
   if(e.target&&e.target.closest&&e.target.closest("#visionPreview"))return;
   if(e.target&&e.target.closest&&e.target.closest("#battleControls"))return;
   if(e.target&&e.target.closest&&e.target.closest("#spotDots"))return;
-  if(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"){doRelease();}
+  if(e.target&&e.target.closest&&e.target.closest("#panoHud"))return;
+  if(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic"){doRelease();}
 }
 ["pointerdown","touchstart","touchend","mousedown","click"].forEach(type=>{
   addEventListener(type,audioGestureUnlock,{passive:true,capture:true});
@@ -47,17 +46,17 @@ addEventListener("keydown",e=>{
   }
   if(PAUSE.on)return;
   if(e.code==="Space"){
-    const inPlay=G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot";
+    const inPlay=G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic";
     if(inPlay)e.preventDefault();
     if(!e.repeat)startCharge();
   }
-  if(e.code==="KeyC"&&(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"))cycleCam();
+  if(e.code==="KeyC"&&(G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic"))cycleCam();
   if(G.state==="battle"&&(e.code==="ArrowLeft"||e.code==="KeyA"))battlePrevSpot();
   if(G.state==="battle"&&(e.code==="ArrowRight"||e.code==="KeyD"))battleNextSpot();
 });
 addEventListener("keyup",e=>{
   if(e.code==="Space"){
-    const inPlay=G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot";
+    const inPlay=G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic";
     if(inPlay)e.preventDefault();
     doRelease();
   }
@@ -77,7 +76,7 @@ addEventListener("contextmenu",e=>e.preventDefault());
         又足以让握姿变化在十几秒内被消化掉。 */
 const TILT_CAL_MS=2000,TILT_CAL_MIN=8,TILT_SETTLE=25;
 const TILT={raw:0,base:0,on:false,ready:false,cal:null,lastT:0};
-function tiltDeg(){return (TILT.on&&TILT.ready)?clamp(TILT.raw-TILT.base,-30,30):0;}
+function tiltDeg(){return (G.mode!=="panoramic"&&TILT.on&&TILT.ready)?clamp(TILT.raw-TILT.base,-30,30):0;}
 const tiltNow=()=>(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
 addEventListener("deviceorientation",e=>{
   if(e.gamma==null&&e.beta==null)return;

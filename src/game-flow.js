@@ -58,7 +58,7 @@ function rookieMeterProgress(){
 function barHiddenFor(shot){
   if(!shot)return false;
   if(globalThis.AIBARainforest?.isPitchDarkBlind?.())return true;
-  if(G.practice)return false;
+  if(G.practice||G.mode==="panoramic")return false;
   if(G.diff==="easy")return rookieMeterProgress()>=0.7;
   if(G.mode==="battle")return G.shotIdx>=BATTLE_BAR_VISIBLE_SHOTS;
   if(G.mode==="rackrush")return rackRushBarHidden();

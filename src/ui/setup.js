@@ -45,6 +45,7 @@
     html+=global.visionModeMarkup();
     if(G.mode==="battle")html+='<div class="note">百分大战中,难度会影响你的甜区宽度和对手命中节奏。</div>';
     if(G.mode==="rackrush")html+='<div class="note">难度决定每关晋级目标与投篮甜区，供球速度按关卡逐步加快。</div>';
+    if(G.mode==="panoramic")html+='<div class="note">全景投篮：手机夹在水平跟踪云台上，绕着云台走动即可沿三分线换位投篮。无云台可在「游戏设置」开启模拟滑块。</div>';
     for(const key in DIFFS){
       const diff=DIFFS[key];
       html+=`<button class="btn ${key==="easy"?"green":key==="hard"?"red":""}" style="display:block;width:88%;margin:10px auto"

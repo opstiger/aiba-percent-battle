@@ -444,9 +444,11 @@ h2.sub{font-size:13px;color:#8fd0ff;margin-top:8px;text-shadow:2px 2px 0 #000;le
 .sceneSelect strong{display:block;font-size:13px;letter-spacing:1px}.sceneSelect small{display:block;margin-top:2px;color:#8ea3b8;font-size:9px;letter-spacing:1px}
 .sceneSelectMark{color:#8fdfff;font-size:18px;font-weight:bold}.sceneSwatch{display:block;width:38px;height:30px;border:2px solid #05070b;box-shadow:0 0 0 1px #536072}
 .sceneSwatch.indoor{background:repeating-linear-gradient(90deg,#9b6f3b 0 7px,#80552b 7px 14px)}
+.sceneSwatch.theater90s{background:linear-gradient(#1a2330 0 22%,#c9d5e2 22% 26%,#253244 26% 62%,#d7a762 62% 100%)}
 .sceneSwatch.outdoorSunny{background:linear-gradient(#72c8f2 0 55%,#79a958 55% 72%,#59636d 72%)}
 .sceneSwatch.rainyCourt{background:repeating-linear-gradient(105deg,transparent 0 7px,rgba(205,231,244,.65) 7px 9px),linear-gradient(#566b7b 0 58%,#46564e 58% 72%,#3d474e 72%)}
 .sceneSwatch.flowerCourt{background:radial-gradient(circle at 22% 38%,#ff7fa7 0 3px,transparent 4px),radial-gradient(circle at 68% 48%,#ffe26d 0 3px,transparent 4px),radial-gradient(circle at 45% 72%,#9ad7ff 0 3px,transparent 4px),linear-gradient(#79cbe9 0 48%,#59924c 48%)}
+.sceneSwatch.walkingCastle{background:radial-gradient(circle at 58% 26%,#ffd490 0 3px,transparent 4px),linear-gradient(107deg,transparent 34%,#694d48 35% 39%,transparent 40% 47%,#3f6765 48% 66%,transparent 67%),linear-gradient(#8dc1d5 0 46%,#dabf8e 46% 52%,#829753 52% 100%)}
 .sceneSwatch.rainforest{background:linear-gradient(118deg,transparent 33%,#b8b37c84 37% 43%,transparent 48%),repeating-linear-gradient(94deg,#1f3529 0 5px,#50624a 5px 7px,#364c37 7px 12px)}
 .sceneSwatch.beachSunset{background:radial-gradient(circle at 72% 42%,#ffe08a 0 5px,transparent 6px),linear-gradient(#915f92 0 42%,#ef8c5c 42% 58%,#4a7390 58% 76%,#304f67 76%)}
 .sceneSwatch.lunarCrater{background:radial-gradient(circle at 74% 34%,#4ea3ff 0 5px,#143d78 6px,transparent 7px),radial-gradient(circle at 22% 24%,#fff 0 1px,transparent 1.5px),radial-gradient(circle at 46% 18%,#cfe2ff 0 1px,transparent 1.5px),linear-gradient(#04060c 0 58%,#6e7176 58% 72%,#52555a 72%)}
@@ -963,3 +965,37 @@ html[data-hint-learned="1"] #hint{opacity:0;pointer-events:none;transition:opaci
 .oppOrder{position:absolute;top:8px;right:8px;min-width:20px;height:20px;padding:0 4px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#160806;background:#ff6b4a}.oppOrder:empty{display:none}
 .oppActions{display:grid;grid-template-columns:1fr auto auto;gap:8px}.oppActions .btn{margin:0}
 @media (max-width:820px){.oppGrid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:48vh}.oppHead h1{font-size:20px}.oppActions{grid-template-columns:1fr 1fr}.oppActions .btn:first-child{grid-column:1/-1}}
+/* Panoramic Gimbal Shooting Mode */
+.panoModeBar{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:8px;margin-top:8px}
+.panoBarPlay,.panoBarInfo{border:1px solid rgba(126,231,255,.32);border-radius:12px;background:linear-gradient(135deg,rgba(14,34,54,.84),rgba(10,22,38,.78));color:#eef8ff;cursor:pointer;backdrop-filter:blur(8px);transition:transform .14s ease,border-color .14s ease,background .14s ease}
+.panoBarPlay{display:flex;align-items:center;gap:10px;padding:10px 13px;text-align:left;min-width:0}
+.panoBarPlay small{font:700 9px/1 Orbitron,monospace;letter-spacing:1.1px;color:#7ee7ff;white-space:nowrap;padding:3px 6px;border-radius:6px;background:rgba(126,231,255,.12);border:1px solid rgba(126,231,255,.26)}
+.panoBarPlay b{font-size:14px;font-weight:800;color:#fff;white-space:nowrap}
+.panoBarPlay span{font-size:11px;color:#b8d4ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.panoBarInfo{font:700 13px/1 Orbitron,sans-serif;color:#9fdcff;display:flex;align-items:center;justify-content:center}
+.panoBarPlay:hover,.panoBarInfo:hover{border-color:rgba(126,231,255,.72);background:linear-gradient(135deg,rgba(20,48,74,.92),rgba(12,28,48,.88))}
+.panoBarPlay:active,.panoBarInfo:active{transform:scale(.98)}
+@media (max-width:680px){.panoBarPlay{flex-wrap:wrap;gap:4px 8px;padding:9px 11px}.panoBarPlay span{flex-basis:100%;font-size:10px}}
+#hud[data-mode="panoramic"] #hudRack{display:none}
+#panoHud{position:fixed;inset:0;z-index:26;pointer-events:none;display:none}
+.panoTopBar{position:absolute;top:max(58px,calc(env(safe-area-inset-top,0px) + 54px));left:50%;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:999px;background:rgba(9,18,30,.72);border:1px solid rgba(126,231,255,.28);backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.28);max-width:calc(100vw - 24px)}
+.panoCompass{display:flex;align-items:center;gap:10px;min-width:0}
+.panoArcTrack{position:relative;width:72px;height:6px;border-radius:99px;background:linear-gradient(90deg,rgba(126,231,255,.18),rgba(255,210,63,.55) 50%,rgba(126,231,255,.18));flex-shrink:0}
+#panoArcDot{position:absolute;top:50%;left:50%;width:10px;height:10px;border-radius:50%;background:#7ee7ff;border:2px solid #fff;transform:translate(-50%,-50%);box-shadow:0 0 8px rgba(126,231,255,.9)}
+.panoMeta{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+#panoZone{font-size:12px;font-weight:800;color:#fff}
+#panoDeg{font:700 12px/1 Orbitron,monospace;color:#7ee7ff;min-width:34px}
+#panoLockTag{font-style:normal;font-size:10px;padding:2px 6px;border-radius:99px;background:rgba(255,210,63,.2);color:#ffd23f;border:1px solid rgba(255,210,63,.45);display:none}
+#panoLockTag.on{display:inline-block}
+.panoActions{display:flex;align-items:center;gap:6px}
+.panoChip{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#eaf6ff;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.panoChip.accent{background:rgba(126,231,255,.22);border-color:rgba(126,231,255,.65);color:#aef2ff}
+.panoChip:hover{background:rgba(255,255,255,.18)}
+.panoSimWrap{position:absolute;left:50%;bottom:max(42px,calc(env(safe-area-inset-bottom,0px) + 38px));transform:translateX(-50%);pointer-events:auto;width:min(420px,calc(100vw - 28px));padding:10px 14px 11px;border-radius:14px;background:rgba(9,18,30,.82);border:1px solid rgba(126,231,255,.32);backdrop-filter:blur(10px);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.panoSimHead{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#a8c6de;margin-bottom:6px}
+.panoSimHead b{color:#7ee7ff;font-family:Orbitron,sans-serif;font-size:12px}
+#panoSimSlider{width:100%;accent-color:#7ee7ff;cursor:pointer;margin:2px 0 8px}
+.panoSimPresets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.panoSimPresets button{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#dff2ff;border-radius:8px;padding:5px 2px;font-size:11px;font-weight:700;cursor:pointer}
+.panoSimPresets button:hover{border-color:rgba(126,231,255,.6);background:rgba(126,231,255,.16)}
+@media (max-width:640px){.panoTopBar{flex-wrap:wrap;justify-content:center;border-radius:16px;padding:7px 10px;gap:6px}.panoArcTrack{width:54px}}

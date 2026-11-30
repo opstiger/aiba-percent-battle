@@ -34,7 +34,9 @@
       G.state="round";applyCamMode();readyBall();toast("热身 · 按住蓄力,顶点出手!","#ffd23f");
     };
     const isMeadow=typeof global.currentScenePreset==="string"&&global.currentScenePreset==="flowerCourt";
-    if(isMeadow&&!global.__flowFreeze&&global.AIBAMeadowIntro&&typeof global.AIBAMeadowIntro.start==="function"){
+    if(currentScenePreset==="walkingCastle"&&!global.__flowFreeze&&global.AIBAWalkingCastle){
+      global.AIBAWalkingCastle.intro(shotEye(G.seq[0]),HOOP.clone().add(V3(0,.15,0)),readyPractice);
+    }else if(isMeadow&&!global.__flowFreeze&&global.AIBAMeadowIntro&&typeof global.AIBAMeadowIntro.start==="function"){
       global.AIBAMeadowIntro.start({dur:5.4,endPos:shotEye(G.seq[0]),endLook:HOOP.clone().add(V3(0,0.15,0))},readyPractice);
     }else{
       glideTo(shotEye(G.seq[0]),HOOP.clone().add(V3(0,0.15,0)),1.4,readyPractice);

@@ -18,10 +18,12 @@
 
   const SCENE_PRESETS=Object.freeze({
     indoor:{name:"室内经典",type:"indoor",weather:"none",progression:"none",desc:"木地板、看台与球馆灯光"},
+    theater90s:{name:"复古剧院 · 90s 转播",type:"indoor",weather:"none",progression:"none",desc:"暗看台聚光、场馆薄雾与暖枫木倒影"},
     outdoorSunny:{name:"霓虹 · 罪城街区",type:"outdoor",weather:"sunny",progression:"none",desc:"棕榈与装饰艺术街区，随投篮从毒辣骄阳滑入紫粉晚霞与霓虹夜场，低趴改装车、鳄鱼与五星通缉直升机齐聚"},
     rainyCourt:{name:"雨天 · 京都雨巷",type:"outdoor",weather:"rain",progression:"none",desc:"木屋瓦檐、暖灯与雨中的石板巷"},
     // Stable preset ID preserves saved selections and the score-driven bloom.
     flowerCourt:{name:"鲜花 · 天山草甸",type:"outdoor",weather:"sunny",progression:"flowerBloom",desc:"随比分穿过山雨与彩虹，野花开满草坡，终场暖光照亮雪峰"},
+    walkingCastle:{name:"风行 · 哈尔的移动城堡",type:"outdoor",weather:"sunny",progression:"none",desc:"露天球场嵌在城堡最高的甲板上，层层房屋、阳台和花园随巨大的机械城堡穿过草原。"},
     rainforest:{name:"热带雨林 · 森林峡谷",type:"outdoor",weather:"sunny",progression:"rainforestNight",desc:"随投篮进度从午后斜阳滑入暮色与漆黑深夜，满林萤火虫渐次点亮，球过篮筐如墨水涟漪震散又缓缓聚拢"},
     /* 湘南海岸高校:一侧校舍铁丝网、一侧防波堤与大海,远景电线杆与架空线。
        progression 用 none —— 夜转场是 beachSunset 的招牌,两张都做会撞。 */

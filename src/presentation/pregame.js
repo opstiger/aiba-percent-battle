@@ -334,18 +334,16 @@ function pregameBuildActors(opts){
 function pregameBuildShots(opts){
   const shots=[],actors=PREGAME.actors;
   const hero=actors[0],rival=actors[1]||actors[0];
-  /* 5幕电影级转播热身秀(~11.4s):每一幕都有明确主角(球员或吉祥物),主打街舞/定格炫舞+飞跃暴扣+子弹时间环绕跟拍 */
-  const canRivalDunk=rival!==hero&&rival.role!=="teammate"&&(!rival.guy||rival.guy!==passer);
-  const dunkActor=canRivalDunk&&Math.random()<0.45?rival:hero;
-  const showcaseActor=dunkActor===hero?rival:hero;
-  const isTeammate=showcaseActor&&(showcaseActor.role==="teammate"||showcaseActor.guy===passer);
-  const showcaseAction=isTeammate?pregamePick(["dance","dance","shoot"]):pregamePick(["dance","dance","dance","chalk","shoot"]);
+  /* 精简 3 幕赛前热身秀(~6.5s)：
+     1) 主角热身投篮/热舞亮相（稳健推轨）
+     2) 招牌 T台 Air Jordan 飞跃暴扣（慢镜定格展现 AJ 空中舒展姿态）
+     3) 赛前收尾定格（双人对位或单人致意），干净利落切入比赛 */
+  const hasRival=rival!==hero&&rival.role!=="teammate"&&(!rival.guy||rival.guy!==passer);
+  const openerAction=Math.random()<0.55?"shoot":"dance";
   const plan=[
-    {actor:hero,action:"dance",cam:"bulletOrbit",dur:rnd(2.25,2.45),side:1,group:false},
-    {actor:rival,action:"dance",cam:"whipPush",dur:rnd(2.20,2.40),side:-1,group:false},
-    {actor:dunkActor,action:"dunk",cam:"dunkBulletCam",dur:rnd(2.35,2.55),side:Math.random()<0.5?-1:1,group:false},
-    {actor:showcaseActor,action:showcaseAction,cam:"lowHeroArc",dur:showcaseAction==="dance"?rnd(2.15,2.35):rnd(1.95,2.15),side:1,group:false},
-    {actor:hero,action:"dance",cam:"finaleDualCrane",dur:rnd(2.20,2.40),side:-1,group:actors.length>1}
+    {actor:hero,action:openerAction,cam:"whipPush",dur:2.05,side:1,group:false,speedRamp:false},
+    {actor:hero,action:"dunk",cam:"dunkBulletCam",dur:2.45,side:1,group:false,speedRamp:true},
+    {actor:hasRival?rival:hero,action:"dance",cam:"lowHeroArc",dur:1.95,side:-1,group:false,speedRamp:false}
   ];
   if(typeof currentScenePreset==="string"&&currentScenePreset==="flowerCourt"&&window.AIBAMeadowIntro){
     plan.unshift({actor:hero,action:"hitchcock",cam:"meadowHitchcock",dur:5.2,side:1,group:false,speedRamp:false});
@@ -420,31 +418,13 @@ function pregameIdle(actor,t,seg){
   const guy=actor.guy,ball=pregameBallFor(guy);
   pregamePlace(actor,actor.base,actor.face);pregameNeutral(guy);
   if(ball)ball.visible=false;
-  if(window.AIBADance&&AIBADance.ready&&AIBADance.ids&&AIBADance.ids.length){
-    const other=PREGAME.actors.find(a=>a!==actor);
-    const activeClip=seg&&seg.clip;
-    const avoid=[activeClip,seg&&seg.clip2,other&&other._idleClip].filter(Boolean);
-    if(!actor._idleClip||(activeClip&&actor._idleClip===activeClip)||(seg&&seg.clip2&&actor._idleClip===seg.clip2)||(other&&other._idleClip&&actor._idleClip===other._idleClip)){
-      actor._idleClip=AIBADance.pick(pregameSkinned(guy,actor),avoid);
-    }
-    const smp=actor._idleClip?AIBADance.sample(actor._idleClip,t+(actor.role==="hero"?0:1.7)):null;
-    if(smp){
-      const hasRig=pregameHasSkinnedRig(guy),clipInfo=AIBADance.clips[actor._idleClip];
-      if(!hasRig&&clipInfo&&clipInfo.vox_ok)AIBADance.applyVox(guy,smp.vox,0.78);
-      if(hasRig||pregameSkinned(guy,actor)){
-        if(!guy._danceQ)guy._danceQ=new Float32Array(smp.q.length);
-        guy._danceQ.set(smp.q);
-        guy.pregameDance={q:guy._danceQ,hy:smp.hy,w:0.78};
-      }
-      return;
-    }
-  }
-  const groove=Math.sin(t*6.2+(actor.role==="hero"?0:1.4));
-  guy.g.position.y=Math.abs(groove)*0.045;
-  guy.g.rotation.z=groove*0.035;
-  guy.arms[0].rotation.x=-0.95+groove*0.28;
-  guy.arms[1].rotation.x=-0.95-groove*0.28;
-  guy.elbows.forEach(e=>e.rotation.x=-0.65);
+  /* 非主角场边待命：保持沉稳的呼吸与轻微律动，不再在背景里各自乱跳街舞抢镜 */
+  const breath=Math.sin(t*2.6+(actor.role==="hero"?0:1.4));
+  guy.g.position.y=Math.max(0,breath)*0.015;
+  guy.g.rotation.x=0.03+breath*0.01;
+  guy.arms[0].rotation.set(-0.08+breath*0.03,0,-0.08);
+  guy.arms[1].rotation.set(-0.08-breath*0.03,0,0.08);
+  guy.elbows.forEach(e=>e.rotation.set(-0.18,0,0));
 }
 /* 扣篮时间轴(手球合一从篮圈上方狠狠砸进篮筐，无挂框卡顿)：
    0.00→0.32 地面真实跑动助跑 → 0.32→0.49 起跳蓄力后拉飞跃至篮圈上方 → 0.49→0.55 掌心正对篮圈爆发下劈压腕砸入
@@ -553,16 +533,33 @@ function pregameAnimate(actor,action,u,seg){
   if(action==="shoot"){
     updatePregameWarmupShot(actor,guy,ball,u,seg);
   }else if(action==="hitchcock"){
-    // Grounded, calm athletic stance holding the basketball facing the hoop so the player stays rock-solid
-    // as the Vertigo focal anchor while the Tian Shan Golden Peak surges 4x closer behind them!
-    const breath=Math.sin(t*2.4)*0.018;
-    guy.g.rotation.x=0.04+breath*0.35;
-    guy.arms[0].rotation.x=-0.92+breath;guy.arms[1].rotation.x=-0.92+breath;
-    guy.arms[0].rotation.z=-0.16;guy.arms[1].rotation.z=0.16;
-    guy.elbows.forEach(e=>e.rotation.x=-1.18);
-    guy.legs.forEach(l=>l.rotation.x=-0.06);
-    guy.knees.forEach(k=>k.rotation.x=0.14);
-    if(ball){ball.material=matBall;pregameHoldBall(guy,ball);}
+    /* 希区柯克变焦镜头配合动作（5.2s）：
+       0.00→0.24 伸手迎球等待传球飞来 → 0.24→0.38 接球下沉稳住三威胁
+       → 0.38→0.68 完整蓄力起跳出手 → 0.68→1.00 落地随挥收势，目送高弧线空心入网 */
+    const catchAt=0.24,chargeStart=0.38,releaseAt=0.68,landAt=0.90;
+    if(u<catchAt){
+      const reach=smoothRange(0.06,catchAt,u);
+      guy.g.rotation.x=0.04+reach*0.06;
+      guy.arms[0].rotation.set(-0.42-reach*0.74,0,-0.14+reach*0.04);
+      guy.arms[1].rotation.set(-0.42-reach*0.74,0,0.14-reach*0.04);
+      guy.elbows[0].rotation.set(-0.55-reach*0.42,0,0);
+      guy.elbows[1].rotation.set(-0.55-reach*0.42,0,0);
+      guy.legs.forEach(l=>l.rotation.x=-0.08-reach*0.08);
+      guy.knees.forEach(k=>k.rotation.x=0.18+reach*0.16);
+    }else if(u<chargeStart){
+      const settle=ease01((u-catchAt)/Math.max(0.01,chargeStart-catchAt));
+      const c=shotCurves(0.16*settle);
+      guy.g.position.y=poseGuy(guy,c,0);
+    }else{
+      const shotU=clamp((u-chargeStart)/Math.max(0.01,landAt-chargeStart),0,1);
+      const relFrac=(releaseAt-chargeStart)/Math.max(0.01,landAt-chargeStart);
+      const phase=shotU<relFrac
+        ?0.16+0.84*ease01(clamp(shotU/relFrac,0,1))
+        :1-ease01(clamp((shotU-relFrac)/Math.max(0.01,1-relFrac),0,1))*0.92;
+      const curve=shotCurves(phase);
+      guy.g.position.y=poseGuy(guy,curve,0)+Math.max(0,curve.jmp*0.55-curve.over*0.55);
+    }
+    if(ball)ball.material=matBall;
   }else if(action==="stretch"){
     const sway=Math.sin(u*Math.PI*2);
     guy.g.rotation.x=0.05+0.14*Math.max(0,sway);
@@ -571,20 +568,21 @@ function pregameAnimate(actor,action,u,seg){
     guy.elbows.forEach(e=>e.rotation.x=-0.18);
     guy.legs.forEach(l=>l.rotation.x=-0.15);guy.knees.forEach(k=>k.rotation.x=0.44);
   }else if(action==="dunk"){
-    /* 干脆利落的单手飞跃劈扣：
-       1) 助跑段(u < takeoffStart): 真实跑动步态 + 掌心朝上/前护球收球
-       2) 起跳拉臂→劈扣(takeoffStart → ballRelease): 右臂高举微后拉蓄力 → 飞抵篮圈正上方掌心正对篮心爆发下砸压腕
-       3) 滑翔下落(ballRelease → landEnd): 扣完手腕自然随挥后平滑回收、掌心转回体侧，双腿下伸迎地
-       4) 落地缓冲(landEnd → 1.0): 弹性双膝下压缓冲再起身站稳 */
+    /* 统一使用 T台摆好的 Air Jordan 经典飞扣姿势 (dunk_air_jordan)：
+       1) 助跑段(u < takeoffStart): 真实正面跑动步态 + 右手护球上提
+       2) 腾空舒展→暴扣(takeoffStart → ballRelease): 平滑切入 T台 dunk_air_jordan 完整全身姿态(上肢/手腕/手指/双腿/脊柱/头部)，球严丝合缝贴合 T台 ballLocal
+       3) 扣完下落(ballRelease → landEnd): 球穿网加速下落，人物从 AJ 姿势平滑舒展过渡到双腿迎地
+       4) 落地缓冲(landEnd → 1.0): 弹性双膝下压缓冲站稳 */
     const timing=PREGAME_DUNK_TIMING,air=pregameDunkAir(u);
     const skin=pregameSkinFor(guy);
     const standReach=(skin&&Number.isFinite(skin.overheadReach)&&skin.overheadReach>1.0)?skin.overheadReach:2.02;
-    /* 扣篮顶点手腕高于篮圈约 15~22cm，确保无论写实球星还是短臂吉祥物都能把手与球精准送到篮圈正上方往下狠扣 */
-    const gripRise=clamp(HOOP.y+0.12-(standReach-0.14),1.05,1.66);
+    const gripRise=clamp(HOOP.y+0.10-(standReach-0.14),1.02,1.62);
     const prevP=actor._dunkPrevPos;
     const stepD=prevP?Math.hypot(base.x-prevP.x,base.z-prevP.z):0;
     const rawDt=Math.max(0.008,Number(seg._lastDt)||0.016);
     const horizSpeed=clamp(stepD/rawDt,0,7.2);
+    const useAirJordan=pregameDunkStyle!==PREGAME_DUNK_STYLE_LEGACY&&typeof applyTstageDunkPose==="function";
+    let ajWeight=0;
     if(u<timing.takeoffStart){
       guy.running=true;
       guy.pregameLift=0;
@@ -592,7 +590,6 @@ function pregameAnimate(actor,action,u,seg){
       if(typeof poseRunCycle==="function"){
         poseRunCycle(guy,guy._pregameGait,Math.max(2.6,horizSpeed),rawDt,{sway:true,arms:false});
       }
-      /* 持球助跑摆臂：右臂贴腰护球微摆，掌心朝上托球(handRoots[0].rotation.y=0)，起跳前顺势上提收球 */
       const sw=Math.sin((guy._pregameGait&&guy._pregameGait.phase)||0);
       const liftPrep=smoothRange(timing.takeoffStart-.10,timing.takeoffStart,u);
       guy.arms[0].rotation.set(-0.75-liftPrep*0.72,0,-0.10+liftPrep*0.08);
@@ -607,43 +604,41 @@ function pregameAnimate(actor,action,u,seg){
       guy.g.position.y=air*gripRise;
       const upK=smoothRange(timing.takeoffStart,timing.contact,u);
       const slamPunch=smoothRange(timing.contact-0.015,timing.ballRelease+0.005,u);
-      const retractK=smoothRange(timing.ballRelease+0.055,timing.landEnd-0.02,u);
-      /* 扣篮右臂：起跳高举微后拉蓄力(-3.32) → 飞到篮圈正上方爆发下劈(-2.16) → 松手后随下落平滑回收 */
-      const airArmX=-1.47*(1-upK)+(-3.32+slamPunch*1.16)*upK;
-      guy.arms[0].rotation.x=airArmX*(1-retractK)+(-0.36)*retractK;
-      guy.arms[0].rotation.y=0;
-      guy.arms[0].rotation.z=(0.08*upK+0.06*slamPunch)*(1-retractK)-0.12*retractK;
-      const airEl0=-0.85*(1-upK)+(-0.42+slamPunch*0.32)*upK;
-      guy.elbows[0].rotation.set(airEl0*(1-retractK)+(-0.30)*retractK,0,0);
+      const retractK=smoothRange(timing.ballRelease+0.045,timing.landEnd-0.02,u);
+      // 下落准备基准姿势（AJ 姿势淡出后平滑落回自然伸腿迎地）
+      guy.arms[0].rotation.set(-0.36*retractK+(-1.45)*(1-retractK),0,-0.12*retractK);
+      guy.elbows[0].rotation.set(-0.30*retractK+(-0.65)*(1-retractK),0,0);
       if(guy.handRoots&&guy.handRoots[0]){
-        /* 关键：起跳蓄力与劈扣全程保持 rotation.y=0 让掌心正对球与篮圈！
-           蓄力时微伸腕(-0.18)稳稳兜住球，劈扣瞬间干脆压腕(+0.72)让掌心垂直向下把球按进篮心，
-           下落回收时手腕舒展并转回体侧(-PI/2) */
-        const wristFlex=(-0.18*(1-slamPunch)+0.72*slamPunch)*(1-retractK);
-        const wristYaw=-Math.PI*0.5*retractK;
-        guy.handRoots[0].rotation.set(wristFlex,wristYaw,0);
+        guy.handRoots[0].rotation.set(0.35*slamPunch*(1-retractK),-Math.PI*0.5*retractK,0);
       }
-      /* 平衡左臂：腾空张开维持平衡，扣完随下落自然收回身侧 */
-      const balOut=upK*(1-retractK);
-      guy.arms[1].rotation.set(-0.35-balOut*0.55,0,0.15+balOut*0.92);
-      guy.elbows[1].rotation.set(-0.48-balOut*0.25,0,0);
-      /* 躯干腾空舒展、劈扣瞬间微前压发力，下落后回正 */
-      guy.g.rotation.x=(0.08+0.10*slamPunch)*(1-retractK);
-      /* 双腿：起跳顶膝滞空，扣完下落时慢慢展开下伸准备双脚触地 */
-      const legAir=air*(1-retractK*0.65);
-      guy.legs[0].rotation.set(-0.08-0.74*legAir+0.06*retractK,0,0);
-      guy.legs[1].rotation.set(0.06+0.34*legAir-0.04*retractK,0,0);
-      guy.knees[0].rotation.set(0.14+0.96*legAir+0.12*retractK,0,0);
-      guy.knees[1].rotation.set(0.14+0.52*legAir+0.14*retractK,0,0);
-      guy.ankles[0].rotation.set(0.16*legAir-0.08*retractK,0,0);
-      guy.ankles[1].rotation.set(0.14*legAir-0.08*retractK,0,0);
+      guy.arms[1].rotation.set(-0.30,0,0.15+0.55*(1-retractK));
+      guy.elbows[1].rotation.set(-0.42,0,0);
+      guy.g.rotation.x=0.06*(1-retractK);
+      guy.legs[0].rotation.set(-0.08*(1-retractK),0,0);
+      guy.legs[1].rotation.set(0.06*(1-retractK),0,0);
+      guy.knees[0].rotation.set(0.16+0.24*air*(1-retractK),0,0);
+      guy.knees[1].rotation.set(0.16+0.20*air*(1-retractK),0,0);
+      guy.ankles[0].rotation.set(-0.06*retractK,0,0);
+      guy.ankles[1].rotation.set(-0.06*retractK,0,0);
+      if(useAirJordan){
+        // 起跳后迅速舒展进入 T台 dunk_air_jordan 招牌姿势，滞空顶点保持 100% 还原，松手下落时平滑淡出
+        const ajIn=smoothRange(timing.takeoffStart,timing.takeoffStart+0.11,u);
+        const ajOut=1-smoothRange(timing.ballRelease+0.03,timing.landEnd-0.03,u);
+        ajWeight=ajIn*ajOut;
+        if(ajWeight>0.005){
+          applyTstageDunkPose(guy,ajWeight);
+          // 砸筐瞬间轻压手腕，让出球更有力
+          if(slamPunch>0.01&&guy.handRoots&&guy.handRoots[0]){
+            guy.handRoots[0].rotation.x+=slamPunch*0.36*ajWeight;
+          }
+        }
+      }
     }else{
-      /* 落地缓冲：双膝先弹性下压吃掉下落冲量，再顺势弹回站稳，双臂自然轻摆后收 */
       guy.running=false;
       guy._noSlideRun=true;
       const lU=clamp((u-timing.landEnd)/Math.max(0.001,1-timing.landEnd),0,1);
       const cushion=Math.sin(Math.min(1,lU*1.35)*Math.PI)*Math.exp(-lU*1.6);
-      const armSwing=Math.sin(lU*Math.PI)*0.32*(1-lU*0.4);
+      const armSwing=Math.sin(lU*Math.PI)*0.28*(1-lU*0.4);
       guy.g.position.y=-cushion*0.09;
       guy.g.rotation.x=0.04+cushion*0.18;
       guy.legs[0].rotation.set(-0.08-cushion*0.42,0,0);
@@ -659,30 +654,14 @@ function pregameAnimate(actor,action,u,seg){
     }
     actor._dunkPrevPos=base.clone();
     if(ball)ball.material=matBall;
-    seg._pregameDunkPoseWeight=0;seg._pregameDunkPoseBall=null;
+    seg._pregameDunkPoseWeight=ajWeight;
+    seg._pregameDunkPoseBall=(ajWeight>0.005&&typeof tstageDunkBallLocal==="function")?tstageDunkBallLocal("dunk_air_jordan"):null;
     const phase=pregameDunkPhase(u);
     seg._pregameDunkPhase=phase;
     if(guy.g){
-      guy.g.userData.pregameDunkStyle="one-hand";
-      guy.g.userData.pregameDunkPoseWeight=0;
+      guy.g.userData.pregameDunkStyle=useAirJordan?PREGAME_DUNK_STYLE_AIR_JORDAN:"one-hand";
+      guy.g.userData.pregameDunkPoseWeight=ajWeight;
       guy.g.userData.pregameDunkPhase=phase;
-    }
-    /* 写实蒙皮球星：空中扣篮核心段(起跳拉臂→顶点暴扣→松手下落前半段)切入 AJ_hrx_dunk 动捕，
-       下落下半段(u=0.58→0.76)平滑交还游戏原生双腿伸展迎地与弹性落地缓冲，杜绝抱膝摔地 */
-    if(pregameHasSkinnedRig(guy)){
-      const clip=PREGAME_DUNK_CLIP.ready?PREGAME_DUNK_CLIP.data:loadPregameDunkClip();
-      if(clip&&u>=timing.takeoffStart&&u<0.78){
-        const inK=clamp((u-timing.takeoffStart)/.08,0,1);
-        const outK=clamp((0.76-u)/.18,0,1);
-        const rawW=Math.min(inK,outK);
-        const w=rawW*rawW*rawW*(rawW*(rawW*6-15)+10);
-        if(w>.005){
-          if(!guy._dunkQ)guy._dunkQ=new Float32Array(88);
-          if(samplePregameDunkClip(clip,pregameDunkClipFrame(clip,u),guy._dunkQ)){
-            guy.pregameDance={q:guy._dunkQ,hy:0,w,keepLift:true};
-          }
-        }
-      }
     }
   }else if(action==="hang"){
     const hangRise=smoothRange(.1,.32,u),hangRelease=smoothRange(.48,.7,u);
@@ -773,13 +752,56 @@ function pregameSyncBallAfterPose(actor,action,u,seg){
     }
     return;
   }
-  if(action==="hitchcock"){ball.material=matBall;pregameHoldBall(guy,ball);return;}
+  if(action==="hitchcock"){
+    const catchAt=0.24,releaseAt=0.68,arriveAt=0.92;
+    ball.material=matBall;
+    if(u<catchAt){
+      // 传球从前侧场边平滑飞向球员胸前
+      const passK=ease01(clamp(u/catchAt,0,1));
+      const base=actor.base||P.pos;
+      const from=V3(base.x+2.4,1.38,base.z-2.6);
+      const to=V3(base.x,1.18,base.z-0.28);
+      if(ball.parent!==scene)scene.add(ball);
+      ball.position.lerpVectors(from,to,passK);
+      ball.position.y+=Math.sin(passK*Math.PI)*0.45;
+      ball.scale.set(1,1,1);
+      ball.visible=true;
+      ball.rotation.set(passK*Math.PI*3,passK*Math.PI*1.5,0);
+      seg._pregameBallRelease=null;seg._pregameSpin=null;seg._pregameNetPulsed=false;
+      return;
+    }
+    if(u<releaseAt){
+      pregameHoldBall(guy,ball);
+      return;
+    }
+    if(!seg._pregameBallRelease)seg._pregameBallRelease=pregameReleaseBall(guy,ball);
+    const release=seg._pregameBallRelease;
+    if(!release){ball.visible=false;return;}
+    const flight=ease01(clamp((u-releaseAt)/Math.max(0.01,arriveAt-releaseAt),0,1));
+    const target=HOOP.clone();
+    ball.visible=flight<0.99;
+    if(ball.visible){
+      ball.position.lerpVectors(release,target,flight);
+      ball.position.y+=Math.sin(flight*Math.PI)*1.38;
+      if(!seg._pregameSpin)seg._pregameSpin={mesh:ball,v0:target.clone().sub(release),spinStartQuaternion:ball.quaternion.clone()};
+      poseBallSpinAtTime(seg._pregameSpin,Math.max(0,u-releaseAt)*(Number(seg.dur)||5.2));
+    }
+    if(flight>=0.92&&!seg._pregameNetPulsed){
+      seg._pregameNetPulsed=true;
+      if(typeof setNetPulse==="function")setNetPulse(1.05);
+      if(typeof sSwish==="function")try{sSwish();}catch(e){}
+    }
+    return;
+  }
   if(action!=="dunk"){ball.visible=false;return;}
   const timing=PREGAME_DUNK_TIMING;
   ball.material=matBall;
   if(u<timing.ballRelease){
-    /* 掌心(handRoots[0])已正确朝向篮球与篮圈，直接挂回 ballGrip 即可让方块人与写实蒙皮都严丝合缝贴掌持球 */
-    pregameHoldBall(guy,ball);
+    if(seg._pregameDunkPoseBall&&seg._pregameDunkPoseWeight>0.005){
+      pregameHoldBallAtPose(guy,ball,seg._pregameDunkPoseBall,seg._pregameDunkPoseWeight);
+    }else{
+      pregameHoldBall(guy,ball);
+    }
     seg._pregameDunkBallPhase="held";
     return;
   }
@@ -886,32 +908,29 @@ function pregameUpdateCamera(seg,rawU,u,dt){
     dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(0.84+orbU*0.32+craneK*0.68);
     targetFov=48+craneK*5;
   }else if(isDunk||seg.cam==="dunkBulletCam"){
-    /* 飞跃暴扣:助跑低角度侧跟 -> 起跳瞬间切入篮下 150° 子弹时间仰拍环绕 -> 挂框震网特写 */
+    /* 招牌 AJ 暴扣跟拍：稳健低机位斜侧跟拍(约 65° 柔和环绕)，把 T台 Air Jordan 飞扣剪影完整框在画面中，不晕镜 */
     const airK=smoothRange(0.24,0.76,rawU);
-    const a=-1.08+orbU*2.18;
-    const r=2.72-bulletK*0.52;
-    const liftY=Math.min(0.82,(guy.g.position.y||0)*0.48);
-    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.12-bulletK*0.24+liftY*(1-bulletK*0.35)+airK*0.18);
-    targetFov=51+bulletK*5.5;
+    const a=-0.55+orbU*1.12;
+    const r=3.10-bulletK*0.35;
+    const liftY=Math.min(0.85,(guy.g.position.y||0)*0.48);
+    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.18+liftY*0.75+airK*0.12);
+    targetFov=50+bulletK*3.0;
   }else if(seg.cam==="bulletOrbit"||seg.cam==="orbit"){
-    /* 180° 子弹时间环绕跟拍:高速甩入 -> 慢镜时刻贴身低机位大角度环绕主角 -> 甩出 */
-    const a=-1.34+orbU*2.68;
-    const r=2.95-bulletK*0.76+Math.sin(rawU*Math.PI)*0.12;
-    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.22-bulletK*0.42+rawU*0.18);
-    targetFov=50-bulletK*6.5;
+    const a=-0.55+orbU*1.10;
+    const r=3.15-bulletK*0.35;
+    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.24+rawU*0.14);
+    targetFov=50-bulletK*3.5;
   }else if(seg.cam==="whipPush"||seg.cam==="push"){
-    /* 急速推轨 + 环绕甩镜:远景急速推进特写 + 子弹时间绕身旋转 */
-    const pushK=ease01(clamp(rawU/0.38,0,1));
-    const a=-0.95+orbU*2.15;
-    const r=3.45-pushK*1.12-bulletK*0.22+(1-bulletK)*0.15;
-    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.34-pushK*0.46+Math.sin(orbU*Math.PI)*0.16);
-    targetFov=51-bulletK*7.0;
+    const pushK=ease01(clamp(rawU/0.45,0,1));
+    const a=-0.42+orbU*0.84;
+    const r=3.55-pushK*0.75;
+    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(1.32-pushK*0.24);
+    targetFov=50-pushK*3.0;
   }else if(seg.cam==="lowHeroArc"||seg.cam==="low"){
-    /* 英雄超低机位仰拍环绕:凸显街舞 Freeze 定格/撒镁粉/后撤步出手张力 */
-    const a=-1.18+orbU*2.36;
-    const r=2.62-bulletK*0.45;
-    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(0.72+bulletK*0.08+rawU*0.34);
-    targetFov=49-bulletK*5.5;
+    const a=-0.48+orbU*0.96;
+    const r=2.95-bulletK*0.28;
+    dest.copy(focus).addScaledVector(front,Math.cos(a)*r).addScaledVector(side,Math.sin(a)*r).setY(0.92+rawU*0.22);
+    targetFov=49-bulletK*3.0;
   }else if(seg.cam==="overhead"){
     dest.copy(focus).addScaledVector(front,2.95).addScaledVector(side,1.05).setY(2.55-u*0.45);
     look.y=0.98;

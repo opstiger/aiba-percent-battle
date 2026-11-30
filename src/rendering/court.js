@@ -26,19 +26,31 @@ function applyArenaFloorFinish(mat){
 
 function courtWoodRng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 /* 室内枫木地板：参照 NBA 2K 湖人斯台普斯淡雅白枫木色调（偏浅米灰/亚麻白木，去黄腻），并加入球鞋擦痕与细微划痕。 */
-function paintHardwood(g,W,D,PXM){
-  const rr=courtWoodRng(0x9e3779b1),w=W*PXM,h=D*PXM;
-  /* 1. 统一底色:NBA 2K 经典淡白枫木 (Pale Blonde/Ash Maple)。 */
-  g.fillStyle="#cfc3b0";g.fillRect(0,0,w,h);
+function paintHardwood(g,W,D,PXM,theme){
+  const rr=courtWoodRng(theme==="theater90s"?0x51a7c3d9:0x9e3779b1),w=W*PXM,h=D*PXM;
+  const isTheater=theme==="theater90s";
+  /* 1. 统一底色：常规室内为淡白枫木，90s 复古剧院馆为经典暖蜂蜜北美洲硬枫木 (Northern Hard Maple)。 */
+  g.fillStyle=isTheater?"#c89c5e":"#cfc3b0";g.fillRect(0,0,w,h);
 
-  /* 1.5 极低对比度的错缝枫木条色温层次（浅米白/灰橡木冷暖交替与端头错缝）。 */
-  const plankW=0.28*PXM;
+  /* 1.5 真实 NBA 球场长短错缝窄枫木条（2¼英寸标准窄板拼接，无夸张黑网格，只靠极克制的自然木色深浅错落） */
+  const plankW=(isTheater?0.12:0.28)*PXM;
   for(let px=0;px<w;px+=plankW){
     let py=-rr()*2.5*PXM;
     while(py<h){
-      const plen=(2.4+rr()*2.8)*PXM;
+      const plen=(isTheater?(1.6+rr()*2.8):(2.4+rr()*2.8))*PXM;
       const tone=rr();
-      if(tone<0.42){
+      if(isTheater){
+        if(tone<0.38){
+          g.fillStyle="rgba(232,192,130,"+(0.045+rr()*0.055).toFixed(3)+")";
+          g.fillRect(px,Math.max(0,py),plankW,Math.min(h-py,plen));
+        }else if(tone>0.62){
+          g.fillStyle="rgba(138,94,44,"+(0.040+rr()*0.052).toFixed(3)+")";
+          g.fillRect(px,Math.max(0,py),plankW,Math.min(h-py,plen));
+        }
+        // 极细微端头拼缝（近看可见、远看绝无劣质网格感）
+        g.fillStyle="rgba(96,62,28,0.038)";
+        g.fillRect(px,Math.max(0,py),plankW,0.8);
+      }else if(tone<0.42){
         g.fillStyle="rgba(232,224,210,"+(0.020+rr()*0.022).toFixed(3)+")";
         g.fillRect(px,Math.max(0,py),plankW-0.8,Math.min(h-py,plen));
       }else if(tone>0.60){
@@ -46,6 +58,10 @@ function paintHardwood(g,W,D,PXM){
         g.fillRect(px,Math.max(0,py),plankW-0.8,Math.min(h-py,plen));
       }
       py+=plen;
+    }
+    if(isTheater){
+      g.fillStyle="rgba(92,58,24,0.028)";
+      g.fillRect(px,0,0.7,h);
     }
   }
 
@@ -144,7 +160,7 @@ function buildCourtZones(){
 
 function makeCourtTexture(theme){
   const PXM=48,W=32,D=COURT.floorMaxZ-COURT.floorMinZ;
-  const outdoor=theme==="outdoorSunny";
+  const outdoor=theme==="outdoorSunny",theater=theme==="theater90s";
   return pixTex(W*PXM,D*PXM,(g)=>{
     const u=x=>(x+W/2)*PXM,v=z=>(z-COURT.floorMinZ)*PXM;
     if(outdoor){
@@ -153,9 +169,9 @@ function makeCourtTexture(theme){
         const c=70+((Math.random()*45)|0);g.fillStyle="rgba("+c+","+(c+5)+","+(c+8)+","+rnd(.08,.2)+")";
         const s=Math.random()<.86?1:2;g.fillRect((Math.random()*W*PXM)|0,(Math.random()*D*PXM)|0,s,s);
       }
-    }else paintHardwood(g,W,D,PXM);
+    }else paintHardwood(g,W,D,PXM,theme);
 
-    // 场外围边(Apron)：NBA 2K 经典湖人斯台普斯/加密网球馆黄金围边 + 皇室紫铭文 + 外圈径向阴影过渡
+    // 场外围边(Apron)：常规室内为湖人黄金围边；90s 复古剧院馆为深炭黑围边 + 复古酒红饰框
     const ax0=u(-COURT.halfWidth),ax1=u(COURT.halfWidth),az0=v(COURT.nearBaseline),az1=v(COURT.farBaseline);
     const bx0=u(-9.4),bx1=u(9.4),bz0=v(COURT.nearBaseline-1.85),bz1=v(COURT.farBaseline+1.85);
     if(outdoor){
@@ -165,6 +181,21 @@ function makeCourtTexture(theme){
       g.fillRect(0,oaz1,W*PXM,D*PXM-oaz1);
       g.fillRect(0,oaz0,oax0,oaz1-oaz0);
       g.fillRect(oax1,oaz0,W*PXM-oax1,oaz1-oaz0);
+    }else if(theater){
+      // 90s 联合中心/复古剧院：深炭黑围边与球馆暗部无缝衔接
+      g.fillStyle="#121720";
+      g.fillRect(0,0,W*PXM,az0);
+      g.fillRect(0,az1,W*PXM,D*PXM-az1);
+      g.fillRect(0,az0,ax0,az1-az0);
+      g.fillRect(ax1,az0,W*PXM-ax1,az1-az0);
+      g.strokeStyle="rgba(160,40,52,0.88)";g.lineWidth=6;
+      g.strokeRect(ax0-4,az0-4,(ax1-ax0)+8,(az1-az0)+8);
+      g.save();
+      g.fillStyle="rgba(225,228,236,0.72)";
+      g.font="bold 42px Orbitron, monospace";g.textAlign="center";g.textBaseline="middle";
+      g.fillText("90s  CLASSIC  ·  aiBA  FINALS",u(0),(az0+bz0)*0.5);
+      g.fillText("THEATER  ARENA  ·  SHOWTIME",u(0),(az1+bz1)*0.5);
+      g.restore();
     }else{
       // 黄金围边 (Championship Amber-Gold Apron) 覆盖边线/底线外圈缓冲区，保持通透亮丽的 2K 舞台金
       g.fillStyle="#e09a1e";
@@ -217,10 +248,10 @@ function makeCourtTexture(theme){
 
     const nearFreeThrowZ=COURT.nearBaseline+5.79;
     const farFreeThrowZ=COURT.farBaseline-5.79;
-    // 近端三秒区：经典湖人紫金油漆区（外圈湖人金宽框 + 内圈皇室紫涂装）+ 禁区抢位分格线
-    g.fillStyle=outdoor?"rgba(23,92,88,.26)":"rgba(52,22,90,.46)";
+    // 近端三秒区：常规室内为湖人紫金，90s 复古剧院馆为沉稳复古公牛酒红
+    g.fillStyle=outdoor?"rgba(23,92,88,.26)":(theater?"rgba(138,32,44,.76)":"rgba(52,22,90,.46)");
     g.fillRect(u(-2.45),v(COURT.nearBaseline),4.9*PXM,5.79*PXM);
-    if(!outdoor){
+    if(!outdoor&&!theater){
       g.strokeStyle="rgba(253,185,39,0.82)";g.lineWidth=9;
       g.strokeRect(u(-2.33),v(COURT.nearBaseline+.12),4.66*PXM,5.55*PXM);
     }
@@ -532,7 +563,7 @@ function _collectEnvMatsUsing(oldTex){
     if(!o||!o.isMesh||!o.material)return;
     const mats=Array.isArray(o.material)?o.material:[o.material];
     for(const m of mats){
-      if(m&&(m.envMap===oldTex||_arenaEnvMats.has(m)))_arenaEnvMats.add(m);
+      if(m&&!m.userData.castleReflection&&(m.envMap===oldTex||_arenaEnvMats.has(m)))_arenaEnvMats.add(m);
     }
   });
 }
@@ -620,6 +651,11 @@ window.AIBA_SYNC_COURT_HDRI=function(venueKey,envTex){
       const mats=Array.isArray(o.material)?o.material:[o.material];
       for(const m of mats){
         if(!m||!(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial))continue;
+        if(m.userData.castleReflection){
+          if(m.envMap!==targetTex){m.envMap=targetTex;m.needsUpdate=true;}
+          m.envMapIntensity=m.userData.castleReflection;
+          continue;
+        }
         if(m.envMap&&m.envMap!==targetTex){
           m.envMap=targetTex;
           m.envMapIntensity=Math.max(m.envMapIntensity||1.0,venueKey==="lunarCrater"?1.45:1.05);

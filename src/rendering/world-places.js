@@ -4,6 +4,7 @@
   const enabled=new URLSearchParams(location.search).get("places")!=="classic";
   const palettes={
     outdoorSunny:{ground:"#2b5864",field:"#252938",key:"#d43b73",line:"#f7efdc",shirts:[0xf472b6,0x38bdf8,0xfacc15,0xfb7185,0x2dd4bf,0xffffff,0xa855f7,0x1e293b]},
+    walkingCastle:{ground:"#916746",field:"#4d7370",key:"#3d625e",line:"#f5e5bf"},
     rainyCourt:{ground:"#545d60",field:"#35565b",key:"#263f48",line:"#bcb99e",shirts:[0xc9ac65,0x384c52,0x9a6857,0x5e6b64,0xb6b9a4,0x313d50,0x826882,0x687b80]},
     flowerCourt:{ground:"#718b49",field:"#757950",key:"#7c7d50",line:"#eee3bf",shirts:[0xe5c79a,0x3b6472,0xa04f36,0x7a7c47,0xc59356,0xeee2c1,0x514b70,0xc26f58]},
     /* 旧但干净的学校水泥外场:灰蓝 + 海盐绿,低饱和(文档 §4 球场设计)。
@@ -35,7 +36,7 @@
     }
     rock.computeVertexNormals();const rockFaces=rock.toNonIndexed();rockFaces.computeVertexNormals();rock.dispose();
     function add(shape,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
-      const geo=shape==="rock"?rockFaces:shape==="sphere"?sphere:shape==="blob"?blob:shape==="cone"?cone:cube,p=geo.attributes.position,a=geo.attributes.normal;
+      const geo=shape.isBufferGeometry?shape:shape==="rock"?rockFaces:shape==="sphere"?sphere:shape==="blob"?blob:shape==="cone"?cone:cube,p=geo.attributes.position,a=geo.attributes.normal;
       matrix.compose(v.set(x,y,z),q.setFromEuler(e.set(rx,ry,rz)),n.set(w,h,d));normal.getNormalMatrix(matrix);c.set(color).convertSRGBToLinear();
       for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(matrix);n.fromBufferAttribute(a,i).applyMatrix3(normal).normalize();pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z);col.push(c.r,c.g,c.b);}
     }
@@ -157,6 +158,38 @@
     const near=COURT.nearBaseline,far=COURT.farBaseline;
     g.fillStyle=p.key;g.fillRect(-2.45,near,4.9,5.8);g.fillRect(-2.45,far-5.8,4.9,5.8);
     // Different apron materials: stone courses, city paving, or woven earthen border.
+    if(name==="walkingCastle"){
+      const z0=COURT.floorMinZ,cz=COURT.midZ;
+      for(let i=0;i<61;i++){
+        const x=-16+i*.53;
+        for(let row=0;row<8;row++){
+          const z=z0+row*4.5+(i%3)*.36;
+          const warm=r()>.53;
+          g.fillStyle=warm?`rgba(245,187,115,${.03+r()*.2})`:`rgba(38,32,32,${.025+r()*.17})`;
+          g.fillRect(x,z,.519,4.46);
+          g.strokeStyle="rgba(37,38,34,.38)";g.lineWidth=.018;
+          g.beginPath();g.moveTo(x,z);g.lineTo(x,z+4.51);g.moveTo(x,z);g.lineTo(x+.53,z);g.stroke();
+          for(let k=0;k<3;k++){
+            g.fillStyle="rgba(234,203,153,.13)";g.fillRect(x+r()*.45,z+r()*3.65,.016,.35+r()*.74);
+          }
+        }
+      }
+      for(const x of [-14.98,-8.37,8.37,14.98]){
+        g.fillStyle="#d0a164";g.fillRect(x-.022,z0+.23,.044,D-.46);
+        for(let z=z0+.32;z<z0+D-.27;z+=1.75){
+          g.fillStyle="#3f443d";g.beginPath();g.arc(x,z,.047,0,Math.PI*2);g.fill();
+        }
+      }
+      g.save();g.translate(0,cz);g.rotate(Math.PI/4);
+      g.fillStyle="#41605c";g.beginPath();g.arc(0,0,1.77,0,Math.PI*2);g.fill();
+      g.strokeStyle="#cba16a";g.lineWidth=.043;g.beginPath();g.arc(0,0,1.53,0,Math.PI*2);g.stroke();
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,len=i%2?.67:1.36;
+        g.save();g.rotate(a);g.fillStyle=i%2?"#ae875c":"#e6ca91";
+        g.beginPath();g.moveTo(0,-len);g.lineTo(.26,-.21);g.lineTo(0,.15);g.lineTo(-.26,-.21);g.closePath();g.fill();g.restore();
+      }
+      g.restore();
+    }
     if(name==="outdoorSunny"){
       // Vice City Art Deco turquoise apron border & geometric terrazzo tiles outside sidelines
       const Z0=COURT.floorMinZ,ZL=COURT.floorMaxZ-COURT.floorMinZ;
@@ -2592,11 +2625,14 @@
        从树冠上方掠过;椭圆拉长到 20,让长轴两端的俯角回到正常。 */
     if(name==="shonanCoast")s.menuOrbit=[11.4,20,10.4,2.6];
     const b=batch(),builder=({outdoorSunny:city,rainyCourt:rainTown,shonanCoast:shonan,medCliff:med,beachSunset:coast})[name];
-    if(name==="rainforest")AIBARainforest.build(s,batch);
+    if(name==="walkingCastle")AIBAWalkingCastle.build(s,batch,hoopSupports(),surface(name));
+    else if(name==="rainforest")AIBARainforest.build(s,batch);
     else if(builder)builder(s,b);
     else AIBAWorldWonders.build(s,b,{batch,tree,facing,lunarMarkings});
-    AIBAWorldLife.build(s,b,{batch,rng});
-    if(name==="flowerCourt"){
+    if(name!=="walkingCastle")AIBAWorldLife.build(s,b,{batch,rng});
+    if(name==="walkingCastle"){
+      setPlaceHoops(true,true);setHoopRimTheme(name);
+    }else if(name==="flowerCourt"){
       s.meadow.court=AIBAMeadowCourt.build(s,hoopSupports(),batch);
       setPlaceHoops(true,true);
     }else if(name==="lunarCrater"){
@@ -2610,14 +2646,14 @@
     }
     const architecture=b.finish(root,`placeArchitecture:${name}`);
     if(name==="rainforest"&&architecture)architecture.castShadow=true;
-    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="medCliff"){clouds(s);}
+    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="medCliff"&&name!=="walkingCastle"){clouds(s);}
     if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="rainforest"){makeBirdPool(s);}
     if(name==="outdoorSunny"){scene.fog.near=52;scene.fog.far=145;}
     if(name==="shonanCoast"){scene.fog.near=58;scene.fog.far=190;}
     if(name==="medCliff"){scene.fog.near=135;scene.fog.far=440;}
     if(name==="lunarCrater"){scene.fog.near=160;scene.fog.far=380;}
     if(name==="tokyoRooftop"){scene.fog.near=210;scene.fog.far=820;}
-    if(name!=="lunarCrater"&&name!=="flowerCourt"&&name!=="rainforest"){
+    if(name!=="lunarCrater"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="walkingCastle"){
       const tex=surface(name),m=courtFloor.material;courtFloor.userData.placeTexture=tex;m.map=tex;m.color.setHex(0xffffff);
       if(name==="medCliff"){
         const pbr=makeConcretePBRMaps();
@@ -2636,12 +2672,13 @@
     }
     if(name==="outdoorSunny"||name==="beachSunset")buildViceAtmosphere(s);
     const hidden=["courtZone","courtLine","courtMark","nearCourtCrowdRoot"];
-    if(name==="lunarCrater"||name==="flowerCourt"||name==="rainforest")hidden.push("courtFloor");
+    if(name==="lunarCrater"||name==="flowerCourt"||name==="rainforest"||name==="walkingCastle")hidden.push("courtFloor");
     scene.traverse(o=>{if(hidden.includes(o.name)){o.userData.placeHidden=o.visible;o.visible=false;}});
     document.documentElement.dataset.worldPlace=name;return s;
   }
   function update(dt,progress){
     const s=environmentRoot.userData.placeState;if(!s)return;s.time+=dt;
+    if(s.castle){AIBAWalkingCastle.update(s);birds(s,dt);return;}
     AIBAWorldWonders.update(s,dt,progress);
     if(s.rainforest)AIBARainforest.update(s,dt,progress);
     s.plants.forEach(p=>{const t=s.time,phase=p.phase;p.pivot.rotation.z=(Math.sin(t*.8+phase)+.32*Math.sin(t*1.73+phase*2))*p.amp;p.pivot.rotation.x=Math.sin(t*.61+phase)*p.amp*.55;});

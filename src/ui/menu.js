@@ -42,6 +42,10 @@
                 <button class="quickPlay" onclick="ensureAudio(true,true);openLastShot()"><small>DAILY</small><b>绝杀时刻</b><span>每天一次</span></button>
               </div>
             </div>
+            <div class="panoModeBar" aria-label="全景投篮模式">
+              <button class="panoBarPlay" onclick="ensureAudio(true,true);goDiff('panoramic')"><small>PANORAMIC · 云台环绕</small><b>全景投篮</b><span>手机随云台转动 · 球场固定 · 绕三分线自由走位出手</span></button>
+              <button class="panoBarInfo" onclick="ensureAudio(true,true);showModeInfo('panoramic')" aria-label="全景投篮说明">i</button>
+            </div>
           </div>${global.AIBALeaderboardHomeMarkup?global.AIBALeaderboardHomeMarkup():""}
         </div></div>
         <div class="coverCredit">aiBA PERCENT BATTLE · ${typeof GAME_VERSION!=="undefined"?GAME_VERSION:"v2.42.0"}</div>
@@ -72,6 +76,14 @@
         <div class="card">第一人称站在三分线外,先看 5 秒现场:队友持球推进、对手包夹,最后把球分给你。</div>
         <div class="card">比赛钟走完前必须出手。<b>进了算完成,失手当天结束</b>。每天只有 <b>1 次</b>正式机会,另有不计成绩的练习模式。</div>
         <button class="btn red" onclick="ensureAudio(true,true);openLastShot()">进入今日挑战</button>
+        <button class="btn sm" onclick="showMenu()">返回封面</button>`);
+      return;
+    }
+    if(mode==="panoramic"){
+      global.showPanel(`<h1 class="title" style="font-size:22px">全景投篮 · 云台环绕</h1>
+        <div class="card">将手机夹在<b>水平自动跟踪云台</b>上，绕着起始点走动时云台会带动手机旋转；游戏内<b>球场与篮筐保持不动</b>，你的球员与视角会沿三分线同步环绕换位。</div>
+        <div class="card">支持 iOS Chrome / Safari 陀螺仪（需 HTTPS 并授予方向权限）；出手蓄力与滞空期间自动锁定站位。无云台时可在「游戏设置」中开启<b>全景模拟滑块</b>体验。</div>
+        <button class="btn green" onclick="ensureAudio(true,true);goDiff('panoramic')">进入全景投篮</button>
         <button class="btn sm" onclick="showMenu()">返回封面</button>`);
       return;
     }

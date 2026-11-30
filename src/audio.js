@@ -265,6 +265,7 @@ const EN_SPEECH=Object.freeze({
 /* ---------------- 音频引擎 v3 (菜单BGM + 球馆现场 + DJ/转播 + 投篮手感) ---------------- */
 let AC=null,master=null,crowdBus=null,crowdGain=null,musicBus=null,arenaBus=null,broadcastBus=null,playerBus=null,sfxBus=null,outputComp=null,recordDest=null;
 let musicTimer=null,arenaTimer=null,ambTimer=null,duckTimer=null,mediaDuckTimer=null,mediaDuckUntil=0;
+let selectVenueVoice=null;
 const CROWD_BASE=0.16;
 const EXT_DEFAULT_VOLUME=Object.freeze({
   bgm:.58,crowd:.25,crowdCheer:.23,rain:.19,ocean:.17,rainforest:.36,
@@ -279,7 +280,10 @@ const EXT_MEDIA_GAIN=Object.freeze({
 let crowdHeat=0;
 const VOICE_CHAIN_PROFILES=Object.freeze({
   pa:{hp:210,lp:5200,presF:1650,presGain:3.2,direct:.94,delay:.13,feedback:.16,delayGain:.11,revSec:.82,decay:2.2,reverbGain:.18,comp:-18},
-  player:{hp:145,lp:7200,presF:2400,presGain:1.4,direct:.82,delay:.055,feedback:.08,delayGain:.045,revSec:.5,decay:1.5,reverbGain:.065,comp:-20}
+  player:{hp:100,lp:8200,presF:2400,presGain:1.2,direct:.88,delay:.038,feedback:.02,delayGain:.025,revSec:.36,decay:2.6,reverbGain:.055,comp:-20},
+  open:{hp:130,lp:7900,presF:1750,presGain:1.2,direct:.84,comp:-19},
+  forest:{hp:160,lp:5400,presF:1550,presGain:1.2,direct:.82,delay:.088,feedback:.04,delayGain:.045,comp:-19},
+  radio:{hp:330,lp:2690,presF:1250,presGain:4,direct:.74,comp:-24}
 });
 let MUTED=false;
 let AUDIO_READY=false,AUDIO_PRIMED=false;
@@ -295,7 +299,7 @@ function noteAudioIssue(scope,error){
 }
 function mediaBusForKey(k){
   if(k==="bgm")return musicBus||master;
-  if(k==="crowd"||k==="crowdCheer")return arenaBus||master;
+  if(k==="crowd"||k==="crowdCheer"||k==="gull")return arenaBus||master;
   return sfxBus||arenaBus||master;
 }
 function routeExternalMediaElement(k,a){
@@ -345,6 +349,7 @@ function syncAudioDebug(){
    2. 但也绝不能反过来改成"等 <audio> 自己加载完"——移动端在用户交互前根本不会
       预加载媒体,那样启动会一直等到超时(v2.12 的启动变慢就是这么来的)。 */
 const EXT_BOOT_KEYS=["bgm","crowd","crowdCheer","rain","ocean","gull"];
+const LEGACY_COURT_LOOPS=new Set(["rainforest","meadowWind","meadowBirds"]);
 function extHydrate(k,objectUrl){
   const a=extA[k];if(!a||!objectUrl)return false;
   try{a.src=objectUrl;a.load();return true;}catch(e){return false;}
@@ -401,7 +406,8 @@ function playMeadowFloorBounce(impulse,event){
   const liquid=(event&&window.AIBAMeadowCourt?.poolLiquidAt)?window.AIBAMeadowCourt.poolLiquidAt(event.x||0,event.z||0,wet):0;
   // 1. 户外草地/泥地闷弹（相比室内木地板更沉、低通收敛、无球馆反射）
   const buf=decodedGameplaySfx.bounce||decodedGameplaySfx.bounce2;
-  if(buf){
+  const sampled=courtCue("ball",fNorm*(1-wet*.18),event);
+  if(!sampled&&buf){
     try{
       const src=AC.createBufferSource(),lp=AC.createBiquadFilter(),g=AC.createGain();
       src.buffer=buf;
@@ -410,7 +416,7 @@ function playMeadowFloorBounce(impulse,event){
       g.gain.setValueAtTime(0.58*fNorm,t);
       src.connect(lp);lp.connect(g);g.connect(bus);src.start(t);
     }catch(e){}
-  }else{
+  }else if(!sampled){
     const o=AC.createOscillator(),g=AC.createGain();
     o.type="sine";o.frequency.setValueAtTime(76,t);o.frequency.exponentialRampToValueAtTime(38,t+0.095);
     g.gain.setValueAtTime(0.28*fNorm,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.11);
@@ -459,7 +465,7 @@ function impactSfx(kind,impulse,event){
     if(kind==="rim")sClank();
     else if(kind==="rimMake")sRimMake();
     else if(kind==="board"||kind==="connector")sBoard();
-    else if(kind==="floor")sBounce();
+    else if(kind==="floor")sBounce(undefined,event);
   }finally{sfxImpactGain=prev;}
   return gain;
 }
@@ -502,7 +508,7 @@ try{
 function extInit(){
   if(Object.keys(extA).length)return;
   for(const k in EXT_AUDIO){
-    if(k==="voiceBase")continue;
+    if(k==="voiceBase"||(window.AIBACourtAudio&&LEGACY_COURT_LOOPS.has(k)))continue;
     const u=EXT_AUDIO[k];if(!u)continue;
     try{
       /* 先配好 preload/loop 再赋 src:构造函数传 URL 会立刻开始下载。
@@ -599,7 +605,7 @@ function extStop(k,fadeMs){
 }
 extInit();
 function sceneAudioArenaLike(){
-  return G.state==="cinematic"||G.state==="pregame"||G.state==="round"||G.state==="aishow"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="rushintro"||G.state==="rushbetween"||G.state==="wincine"||G.state==="victorycine"||G.state==="replay";
+  return G.state==="cinematic"||G.state==="pregame"||G.state==="round"||G.state==="aishow"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="rushintro"||G.state==="rushbetween"||G.state==="wincine"||G.state==="victorycine"||G.state==="replay"||G.state==="panoramic";
 }
 /* 暂停压低。主循环在 PAUSE.on 时直接 return,每帧的 updateSceneAudio 不再跑,
    所以这个开关由 game-loop 在进入/退出暂停的那一帧显式拨动。
@@ -627,7 +633,6 @@ function setPauseAudioDuck(on){
 function externalMediaDuckActive(){
   return Date.now()<mediaDuckUntil;
 }
-const QUIET_CROWD_SCENES=new Set(["lunarCrater","beachSunset","arcticSnow","flowerCourt","rainforest","medCliff","rainyCourt","spanishQuarter","tokyoRooftop"]);
 const STREET_CROWD_SCENES=new Set(["outdoorSunny","spanishQuarter","tokyoRooftop","rainyCourt"]);
 function sceneCrowdProfile(){
   const s=(typeof currentScenePreset==="string"&&currentScenePreset)||document.documentElement.dataset.scenePreset||"indoor";
@@ -635,22 +640,35 @@ function sceneCrowdProfile(){
   if(STREET_CROWD_SCENES.has(s))return {kind:"street",arena:0,roar:0,clap:0.28,clapCount:10,boo:0,aww:0,whistle:0,final:0};
   return {kind:"nature",arena:0,roar:0,clap:0,clapCount:0,boo:0,aww:0,whistle:0,final:0};
 }
-function isCrowdQuietScene(){
-  const s=(typeof currentScenePreset==="string"&&currentScenePreset)||document.documentElement.dataset.scenePreset||"indoor";
-  return QUIET_CROWD_SCENES.has(s);
-}
 function meadowWeatherAudioState(){
   const m=environmentRoot?.userData?.placeState?.meadow;
   if(!m)return {rain:0,clear:0.5,gold:0,wind:0.25};
   const sky=m.uniforms.meadowSky.value;
   return {rain:sky.z||0,clear:sky.x||0,gold:sky.y||0,wind:m.wind?.value||0.25};
 }
+function courtCue(kind,amount=1,event){
+  if(MUTED||!AC||AC.state!=="running")return false;
+  const bus=kind==="crowd"?arenaBus:(kind==="effort"?playerBus:sfxBus);
+  return window.AIBACourtAudio?.cue(AC,bus,currentScenePreset,kind,amount,event,
+    typeof camera!=="undefined"?camera:null)||false;
+}
+function sceneVoiceSpace(){return window.AIBACourtAudio?.voice(currentScenePreset)||"arena";}
+function forestAudioNight(){
+  const p=environmentRoot?.userData?.placeState?.rainforest?.progress||0;
+  const t=Math.max(0,Math.min(1,(p-.28)/.21));
+  return t*t*(3-2*t);
+}
+function syncCourtLoops(allowed,live,immediate){
+  const audio=window.AIBACourtAudio;
+  if(!audio||!AC)return;
+  audio.syncLoops(AC,arenaBus,allowed?audio.levels(currentScenePreset,live,meadowWeatherAudioState(),forestAudioNight()):{},immediate);
+}
 let windBus=null,windNode=null;
 function syncCoastalWind(on){
   if(!AC||!master)return;
   if(on&&!windBus){
     try{
-      windBus=AC.createGain();windBus.gain.value=0.0001;windBus.connect(master);
+      windBus=AC.createGain();windBus.gain.value=0.0001;windBus.connect(arenaBus||master);
       const src=AC.createBufferSource();src.buffer=noiseBuf(3);src.loop=true;
       const bp=AC.createBiquadFilter();bp.type="bandpass";bp.frequency.value=310;bp.Q.value=0.85;
       src.connect(bp);bp.connect(windBus);src.start();windNode=src;
@@ -659,7 +677,7 @@ function syncCoastalWind(on){
   if(windBus){
     const t=AC.currentTime;
     windBus.gain.cancelScheduledValues(t);
-    windBus.gain.setTargetAtTime((on&&!MUTED)?0.055:0.0001,t,0.35);
+    windBus.gain.setTargetAtTime((on&&!MUTED)?0.038:0,t,0.35);
   }
 }
 function applyExternalMediaMix(){
@@ -669,7 +687,7 @@ function applyExternalMediaMix(){
   const set=(k,v)=>{if(extA[k]&&!extFade[k])extA[k].volume=Math.max(0,Math.min(1,v));};
   set("bgm",EXT_DEFAULT_VOLUME.bgm*(duck?0.58:1)*pd);
   set("crowd",cp.arena?(G.finalRun?0.34:EXT_DEFAULT_VOLUME.crowd)*(1+heat*.42)*(duck?0.72:1)*pd:0);
-  set("crowdCheer",cp.arena?(G.finalRun?0.31:EXT_DEFAULT_VOLUME.crowdCheer)*(1+heat*.62)*(duck?0.7:1)*pd:0);
+  set("crowdCheer",cp.arena?(G.finalRun?.19:.075)*(1+heat*1.5)*(duck?.69:1)*pd:0);
   const mw=meadowWeatherAudioState();
   const isMeadow=currentScenePreset==="flowerCourt";
   const rainVol=isMeadow?(arenaLike?0.48:0.24)*Math.min(1,mw.rain*1.15):(arenaLike?0.22:0.11);
@@ -688,9 +706,9 @@ function applyExternalMediaMix(){
 function setCrowdHeat(level){
   crowdHeat=Math.max(0,Math.min(1,Number(level)||0));
   if(crowdBus&&AC){
-    const cp=sceneCrowdProfile();
+    const cp=sceneCrowdProfile(),live=sceneAudioArenaLike()||!!arenaTimer;
     const t=AC.currentTime,base=cp.arena?(extA.crowd?0.035:CROWD_BASE):0;
-    const target=cp.arena?(base+crowdHeat*(extA.crowd?0.035:0.075))*(pauseDuck?PAUSE_DUCK:1):0;
+    const target=cp.arena&&live?(base+crowdHeat*(extA.crowd?0.035:0.075))*(pauseDuck?PAUSE_DUCK:1):0;
     crowdBus.gain.cancelScheduledValues(t);
     crowdBus.gain.setTargetAtTime(target,t,pauseDuck?0.12:0.55);
   }
@@ -701,28 +719,37 @@ function meadowRainLevel(){
 }
 function syncSceneAmbience(){
   const arenaLike=sceneAudioArenaLike(),allowed=G.state==="diff"||arenaLike;
-  applyExternalMediaMix();
-  if(!AC||MUTED||AC.state==="suspended"||!allowed){
-    extStop("rain");extStop("ocean");extStop("rainforest");
-    extStop("meadowWind");extStop("meadowBirds");extStop("meadowCrickets");
-    syncCoastalWind(false);syncAudioDebug();return;
+  const space=sceneVoiceSpace(),ready=AC?.state==="running"&&!MUTED;
+  selectVenueVoice?.(space);
+  if(AC&&!MUTED&&(allowed||arenaTimer))window.AIBACourtAudio?.prepare(AC,currentScenePreset);
+  if(space!=="arena"&&arenaTimer)arenaMusic(false);
+  if(ready&&(arenaLike||arenaTimer)&&sceneCrowdProfile().arena){
+    extPlay("crowd");extPlay("crowdCheer");
+  }else{
+    for(const key of ["crowd","crowdCheer"])if(!extFade[key])extStop(key,ready?260:0);
+  }
+  setCrowdHeat(crowdHeat);
+  syncCourtLoops(ready&&allowed,arenaLike,!ready);
+  if(!ready||!allowed){
+    for(const key of ["rain","ocean","rainforest","meadowWind","meadowBirds","meadowCrickets"])if(!extFade[key])extStop(key,ready?320:0);
+    extStop("gull");syncCoastalWind(false);syncAudioDebug();return;
   }
   const mw=meadowWeatherAudioState();
   const isMeadow=currentScenePreset==="flowerCourt";
-  const rainy=currentWeather==="rain"||(isMeadow&&mw.rain>.05);
-  const beach=currentScenePreset==="beachSunset",rooftop=currentScenePreset==="tokyoRooftop";
-  applyExternalMediaMix();
-  if(rainy)extPlay("rain");else extStop("rain");
-  if(currentScenePreset==="rainforest")extPlay("rainforest");else extStop("rainforest");
-  if(isMeadow){
-    extPlay("meadowWind");
-    if(mw.rain<0.38)extPlay("meadowBirds");else extStop("meadowBirds");
-    if(mw.rain<0.22)extPlay("meadowCrickets");else extStop("meadowCrickets");
-  }else{
-    extStop("meadowWind");extStop("meadowBirds");extStop("meadowCrickets");
+  const beach=currentScenePreset==="beachSunset";
+  const coast=beach||currentScenePreset==="medCliff";
+  if(!coast)extStop("gull");
+  const tracks={
+    rain:currentWeather==="rain"||(isMeadow&&mw.rain>.05),
+    rainforest:currentScenePreset==="rainforest",
+    meadowWind:isMeadow,meadowBirds:isMeadow&&mw.rain<.38,
+    meadowCrickets:isMeadow&&mw.rain<.22,ocean:beach
+  };
+  for(const key in tracks){
+    if(tracks[key])extPlay(key);
+    else if(!extFade[key])extStop(key,320);
   }
-  if(beach){extPlay("ocean");syncCoastalWind(arenaLike);}else{extStop("ocean");syncCoastalWind(rooftop&&arenaLike);}
-  setCrowdHeat(crowdHeat);
+  syncCoastalWind((coast||currentScenePreset==="tokyoRooftop")&&arenaLike);
   syncAudioDebug();
 }
 let meadowPastureCallTick=6.5;
@@ -1005,7 +1032,7 @@ function makeArenaImpulse(sec,decay){
   makeArenaImpulse.cache[key]=b;
   return b;
 }
-function connectArenaVoiceChain(input,profileName){
+function connectArenaVoiceChain(input,profileName,output){
   if(!AC||!input||!master)return;
   const p=VOICE_CHAIN_PROFILES[profileName]||VOICE_CHAIN_PROFILES.pa;
   const hp=AC.createBiquadFilter();hp.type="highpass";hp.frequency.value=p.hp;
@@ -1014,21 +1041,40 @@ function connectArenaVoiceChain(input,profileName){
   const comp=AC.createDynamicsCompressor();
   comp.threshold.value=p.comp;comp.knee.value=16;comp.ratio.value=3.2;comp.attack.value=.003;comp.release.value=.18;
   const direct=AC.createGain();direct.gain.value=p.direct;
-  input.connect(hp);hp.connect(lp);lp.connect(pres);pres.connect(comp);comp.connect(direct);direct.connect(master);
+  input.connect(hp);hp.connect(lp);lp.connect(pres);pres.connect(comp);comp.connect(direct);direct.connect(output);
+  if(!p.delay)return;
   const delay=AC.createDelay(.8);delay.delayTime.value=p.delay;
   const fb=AC.createGain();fb.gain.value=p.feedback;
   const dg=AC.createGain();dg.gain.value=p.delayGain;
-  comp.connect(delay);delay.connect(fb);fb.connect(delay);delay.connect(dg);dg.connect(master);
+  comp.connect(delay);delay.connect(fb);fb.connect(delay);delay.connect(dg);dg.connect(output);
+  if(!p.revSec)return;
   const impulse=makeArenaImpulse(p.revSec,p.decay);
   if(impulse){
     const con=AC.createConvolver();con.buffer=impulse;
     const rg=AC.createGain();rg.gain.value=p.reverbGain;
-    comp.connect(con);con.connect(rg);rg.connect(master);
+    comp.connect(con);con.connect(rg);rg.connect(output);
   }
+}
+function createVenueVoiceChains(){
+  const outputs=new Map();
+  let active=null;
+  return space=>{
+    if(active===space)return;
+    if(!outputs.has(space)){
+      const output=AC.createGain();output.gain.value=0;output.connect(master);
+      connectArenaVoiceChain(broadcastBus,space==="arena"?"pa":space,output);
+      connectArenaVoiceChain(playerBus,space==="arena"?"player":space==="forest"?"open":space,output);
+      outputs.set(space,output);
+    }
+    for(const [key,output] of outputs)rampGain(output,key===space?1:0,.12);
+    active=space;
+  };
 }
 function voiceMicTransient(role){
   if(!AC||MUTED)return;
-  const bus=voiceBusForRole(role);
+  const bus=voiceBusForRole(role),space=sceneVoiceSpace();
+  if(space==="radio"){noiseBus(bus,.034,.021,620,2450);return;}
+  if(space!=="arena")return;
   if(role==="player"||role==="rival"||role==="taunt"||role==="angry"||role==="sad"){
     noiseBus(bus,.015,.012,1800,6200);
     return;
@@ -1120,15 +1166,16 @@ function audioInit(){
     master.connect(comp);comp.connect(AC.destination);ensureAudioCaptureDestination();
     musicBus=AC.createGain();musicBus.gain.value=0.72;musicBus.connect(master);
     arenaBus=AC.createGain();arenaBus.gain.value=0.9;arenaBus.connect(master);
-    broadcastBus=AC.createGain();broadcastBus.gain.value=0.95;connectArenaVoiceChain(broadcastBus,"pa");
-    playerBus=AC.createGain();playerBus.gain.value=0.72;connectArenaVoiceChain(playerBus,"player");
+    broadcastBus=AC.createGain();broadcastBus.gain.value=0.95;
+    playerBus=AC.createGain();playerBus.gain.value=0.72;
+    selectVenueVoice=createVenueVoiceChains();selectVenueVoice(sceneVoiceSpace());
     sfxBus=AC.createGain();sfxBus.gain.value=0.95;sfxBus.connect(master);
     AUDIO_READY=AC.state==="running";syncAudioDebug();
     primeAudio(true);
     try{if(AC.state==="suspended")AC.resume();}catch(e){}
     // ---- 观众环境床:三层共振峰人声噪声(远/中/近) + 低频轰鸣 ----
     crowdBus=AC.createGain();crowdGain=crowdBus; // 兼容旧名
-    crowdBus.gain.value=CROWD_BASE;crowdBus.connect(arenaBus);
+    crowdBus.gain.value=0;crowdBus.connect(arenaBus);
     const nbuf=mkNoiseBuf(3);
     [[420,0.7,0.5,0.09],[950,1.1,0.8,0.07],[2100,1.4,1.3,0.035]].forEach(([f,q,lfoHz,lfoAmt],i)=>{
       const src=AC.createBufferSource();src.buffer=nbuf;src.loop=true;
@@ -1149,15 +1196,12 @@ function audioInit(){
     rum.connect(lpf);lpf.connect(rg);rg.connect(crowdBus);rum.start();
     extInit();
     document.documentElement.dataset.audioVoices="on-demand";
-    if(extA.crowd||extA.crowdCheer)crowdBus.gain.value=0.035;
     syncSceneAmbience();
     // ---- 随机现场事件:人浪/零星掌声/口哨/远处喊叫（少观众场地禁欢呼，夕阳海滩改播海鸥）----
     ambTimer=setInterval(()=>{
-      if(!AC||MUTED)return;
-      if(isCrowdQuietScene()){
-        if(currentScenePreset==="beachSunset"&&sceneAudioArenaLike()&&Math.random()<0.45&&extA.gull)extPlay("gull");
-        return;
-      }
+      if(!AC||MUTED||pauseDuck||!sceneAudioArenaLike())return;
+      if((currentScenePreset==="medCliff"||currentScenePreset==="beachSunset")&&Math.random()<.24)extPlay("gull");
+      if(!sceneCrowdProfile().arena)return;
       const r=Math.random();
       if(r<0.30)crowdSwell(rnd2(0.06,0.14));
       else if(r<0.50)applause(0.25,rnd2(1.0,1.8));
@@ -1185,12 +1229,14 @@ function primeAudio(force){
   }catch(e){}
 }
 function audioState(){
+  const court=window.AIBACourtAudio?.debug(AC);
   return {hasContext:!!AC,state:AC?AC.state:"none",ready:AUDIO_READY,primed:AUDIO_PRIMED,muted:MUTED,
     menuMusic:!!musicTimer||!!(extA.bgm&&!extA.bgm.paused),arenaMusic:!!arenaTimer,crowd:!!crowdBus,
     bgmExternal:!!extA.bgm,bgmPlaying:!!(extA.bgm&&!extA.bgm.paused),crowdExternal:!!(extA.crowd||extA.crowdCheer),
     crowdPlaying:!!(extA.crowd&&!extA.crowd.paused),crowdCheerPlaying:!!(extA.crowdCheer&&!extA.crowdCheer.paused),
-    rainPlaying:!!(extA.rain&&!extA.rain.paused),oceanPlaying:!!(extA.ocean&&!extA.ocean.paused),
-    rainforestPlaying:!!(extA.rainforest&&!extA.rainforest.paused),gullReady:!!extA.gull,
+    rainPlaying:!!(extA.rain&&!extA.rain.paused),oceanPlaying:!!(court?.loops.includes("coast-surf")||extA.ocean&&!extA.ocean.paused),
+    rainforestPlaying:!!(court?.loops.some(k=>k.startsWith("forest-"))||extA.rainforest&&!extA.rainforest.paused),gullReady:!!extA.gull,
+    court,voiceSpace:sceneVoiceSpace(),
     /* 混音实况。总线增益和元素音量只活在闭包里,没有这几项就没法从外面
        验证"暂停是压低不是停掉"、"淡出真的在淡"。 */
     pauseDuck,fading:Object.keys(extFade),voiceEls:Object.keys(voiceEls).length,musicBase,arenaBase,
@@ -1231,7 +1277,7 @@ function mkNoiseBuf(sec){
   return b;
 }
 function crowdSwell(amt,dur){
-  if(!crowdBus||isCrowdQuietScene())return;
+  if(!crowdBus||MUTED||!sceneCrowdProfile().arena)return;
   const t=AC.currentTime,b=(extA.crowd?0.04:CROWD_BASE)+Math.max(0,Math.min(1,crowdHeat||0))*(extA.crowd?0.03:0.06);
   crowdBus.gain.cancelScheduledValues(t);
   crowdBus.gain.setValueAtTime(crowdBus.gain.value,t);
@@ -1241,6 +1287,7 @@ function crowdSwell(amt,dur){
 try{window.AIBAAudio=Object.assign(window.AIBAAudio||{},{setCrowdHeat,crowdSwell,setPauseAudioDuck});}catch(e){}
 /* ---- 掌声:几十个去相关的真实拍手颗粒（按场地人口密度差异化） ---- */
 function applause(vol,dur,n){
+  if(sidelineReaction(vol>=.56))return;
   const cp=sceneCrowdProfile();
   if(!AC||MUTED||cp.clap<=0)return;
   if(cp.arena&&extA.applause&&vol>0.4&&extPlay("applause"))return;
@@ -1341,6 +1388,7 @@ function whistle(){
   o.connect(g);g.connect(master);o.start(t);o.stop(t+0.6);vib.stop(t+0.6);
 }
 function airhorn(){
+  if(sceneVoiceSpace()!=="arena"){broadcastSting("danger");return;}
   if(extPlay("horn"))return;
   if(!AC||MUTED)return;
   [0,0.17,0.34].forEach((d,k)=>{
@@ -1355,7 +1403,7 @@ function airhorn(){
   });
 }
 function organCharge(){ // 球馆风琴 "Charge!"
-  if(!AC||MUTED)return;
+  if(!AC||MUTED||sceneVoiceSpace()!=="arena")return;
   const seq=[[392,0.16],[523,0.16],[659,0.16],[784,0.16],[659,0.16],[784,0.5]];
   let t=AC.currentTime;
   seq.forEach(([f,d])=>{
@@ -1545,7 +1593,12 @@ function duckBroadcast(dur,depth){
 }
 function broadcastSting(kind){
   if(!AC||MUTED)return;
-  const bus=broadcastBus||master;
+  const bus=broadcastBus||master,space=sceneVoiceSpace();
+  if(space!=="arena"){
+    const f=space==="radio"?740:470;
+    blipBus(bus,kind==="danger"?f*.78:f,.095,"triangle",.05,kind==="danger"?f*.57:f*1.38);
+    return;
+  }
   if(kind==="score"){
     blipBus(bus,784,0.08,"square",0.045,1046);
     setTimeout(()=>blipBus(bus,1175,0.11,"square",0.05,880),80);
@@ -1580,9 +1633,7 @@ function enterArenaAudio(intensity){
   if(!AC)return;
   prewarmGameplaySfx();
   music(false);
-  arenaMusic(true,intensity||0.8);
-  if(extA.crowd)extPlay("crowd");
-  if(extA.crowdCheer)extPlay("crowdCheer");
+  if(sceneVoiceSpace()==="arena")arenaMusic(true,(intensity||.8)*(sceneCrowdProfile().arena?.66:1));
   crowdSwell(0.08,1.8);
   syncSceneAmbience();
 }
@@ -1596,11 +1647,23 @@ function leaveArenaAudio(){
   extStop("meadowWind",320);
   extStop("meadowBirds",320);
   extStop("meadowCrickets",320);
+  extStop("gull");syncCoastalWind(false);syncCourtLoops(false,false,false);
+  window.AIBACourtAudio?.stopCues(AC);
   syncAudioDebug();
 }
 let shoeSqueakAt=0;
+function courtFootstep(strength){
+  if(!AC||MUTED||AC.state!=="running")return;
+  if(courtCue("foot",strength,P.pos))return;
+  if(sceneVoiceSpace()==="arena")blipBus(playerBus||master,150,.04,"sine",.041*strength,90);
+  else noiseBus(sfxBus,.064,.061*strength,170,sceneVoiceSpace()==="radio"?650:2100);
+}
 function shoeSqueak(strong){
   if(!AC||MUTED)return;
+  if(sceneVoiceSpace()!=="arena"){
+    if(strong)courtFootstep(.54);
+    return;
+  }
   if(extA.shoeSqueak){
     const now=Date.now(),cooldown=strong?900:1700;
     if(now-shoeSqueakAt<cooldown)return;
@@ -1616,22 +1679,32 @@ function shoeSqueak(strong){
   g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
   o.connect(g);g.connect(playerBus||sfxBus||master);o.start(t);o.stop(t+0.18);
 }
-function playerEffort(){
-  if(!AC||MUTED)return;
-  const t=AC.currentTime;
-  voiceBurst(t,rnd2(95,135),0.12,0.028,0.78,rnd2(-0.18,0.18));
+let playerEffortAt=-Infinity;
+function playerEffort(phase){
+  if(!AC||MUTED||AC.state!=="running"||AC.currentTime-playerEffortAt<1.8)return;
+  playerEffortAt=AC.currentTime;
+  const strength=phase==="load"?.47:phase==="deep"?.85:.61;
+  if(!courtCue("effort",strength))noiseBus(playerBus,.15,.025*strength,220,1900);
+}
+function ballHandSound(kind){
+  if(!AC||MUTED||AC.state!=="running")return;
+  if(!courtCue(kind,1,P.pos))noiseBus(sfxBus,kind==="release"?.039:.069,.052,210,1350);
 }
 /* ---- 篮球音效 v2 ---- */
-function sBounce(kind){
-  if(kind==="sequence"&&extPlay("bounceSequence"))return;
-  if(extPlayVariant("bounce",["bounce","bounce2"]))return;
+function sBounce(kind,event){
+  const open=sceneVoiceSpace()!=="arena";
+  if(open){if(courtCue("ball",sfxImpactGain,event))return;}
+  else{
+    if(kind==="sequence"&&extPlay("bounceSequence"))return;
+    if(extPlayVariant("bounce",["bounce","bounce2"]))return;
+  }
   if(!AC||MUTED)return;
   const t=AC.currentTime;
   const o=AC.createOscillator();o.type="sine";          // 皮球低频"咚"
   o.frequency.setValueAtTime(rnd2(82,95),t);
   o.frequency.exponentialRampToValueAtTime(46,t+0.11);
   const g=AC.createGain();
-  g.gain.setValueAtTime(0.34*sfxImpactGain,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.13);
+  g.gain.setValueAtTime((open?.16:.34)*sfxImpactGain,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.13);
   o.connect(g);g.connect(master);o.start(t);o.stop(t+0.15);
   const n=AC.createBufferSource(),len=AC.sampleRate*0.03,b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
@@ -1691,6 +1764,9 @@ function sBoard(){ // 篮板:木质闷响
   n.connect(lpf);lpf.connect(g2);g2.connect(master);n.start(t);
 }
 function sBuzz(){
+  if(sceneVoiceSpace()!=="arena"){
+    broadcastSting("danger");if(navigator.vibrate)navigator.vibrate([40,40,40]);return;
+  }
   if(extPlay("buzzer")){if(navigator.vibrate)navigator.vibrate([40,40,40]);return;}
   if(!AC||MUTED){if(navigator.vibrate)navigator.vibrate([40,40,40]);return;}
   const t=AC.currentTime,dur=1.15;
@@ -1708,10 +1784,22 @@ function sBuzz(){
   if(navigator.vibrate)navigator.vibrate([40,40,40]);
 }
 const sBeep=()=>blip(880,0.1,"square",0.1);
-const sGo=()=>{if(!extPlay("startWhistle"))blip(1320,0.3,"square",0.14);};
+const sGo=()=>{if(sceneVoiceSpace()!=="arena")broadcastSting("score");else if(!extPlay("startWhistle"))blip(1320,0.3,"square",0.14);};
+let sidelineAt=-Infinity,sidelinePreset=null;
+function sidelineReaction(big){
+  const preset=currentScenePreset;
+  if(preset!=="flowerCourt"&&preset!=="medCliff")return false;
+  if(!AC||MUTED||pauseDuck||!sceneAudioArenaLike())return true;
+  if(sidelinePreset!==preset||AC.currentTime-sidelineAt>(big?2.3:4.3)){
+    const side=preset==="medCliff"?10:-8;
+    const amount=(big?1:.56)*(G.practice?.74:1);
+    if(courtCue("crowd",amount,{x:side,z:-6})){sidelineAt=AC.currentTime;sidelinePreset=preset;}
+  }
+  return true;
+}
 function cheerSound(big){
   const cp=sceneCrowdProfile();
-  if(!AC||MUTED)return;
+  if(!AC||MUTED||sidelineReaction(big))return;
   if(cp.arena)crowdSwell(big?0.42:0.2,big?2.8:1.5);
   if(cp.clap>0)applause(big?0.6:0.3,big?2.2:1.2);
   if(cp.roar)crowdRoar(big);
@@ -1787,7 +1875,7 @@ function speechTextEn(txt){
   if(m)return "Rack Rush complete. Total score, "+m[1]+"!";
   m=s.match(/^本次挑战结束,总分(\d+)分.$/);
   if(m)return "Challenge over. Total score, "+m[1]+".";
-  if(/[一-龥]/.test(s))return "The crowd is getting loud.";
+  if(/[一-龥]/.test(s))return sceneVoiceSpace()==="arena"?"The crowd is getting loud.":"Keep your focus on the next shot.";
   return s;
 }
 function speechLiveGame(){return G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot";}
@@ -1851,6 +1939,9 @@ function toggleMute(){
     const s=audioState();
     if(!MUTED && s.ready){
       MUTED=true;if(window.AIBASetIcon)AIBASetIcon("muteBtn","volume-x","开启声音");
+      syncCourtLoops(false,false,true);
+      window.AIBACourtAudio?.stopCues(AC);
+      for(const a of Object.values(voiceEls))a.pause();
       if(AC)AC.suspend();
       if(window.speechSynthesis)speechSynthesis.cancel();
       clearTimeout(SPK.timer);SPK.queue.length=0;SPK.speaking=false;
@@ -1860,9 +1951,7 @@ function toggleMute(){
     }
     MUTED=false;if(window.AIBASetIcon)AIBASetIcon("muteBtn","volume-2","静音");
     ensureAudio(menuLike,true);
-    if(arenaLike&&!arenaTimer)enterArenaAudio(0.85);
-    if(extA.crowd&&arenaLike)extPlay("crowd");
-    if(extA.crowdCheer&&arenaLike)extPlay("crowdCheer");
+    if(arenaLike&&!arenaTimer&&sceneVoiceSpace()==="arena")enterArenaAudio(0.85);
     syncSceneAmbience();
     syncAudioDebug();
   }catch(e){}

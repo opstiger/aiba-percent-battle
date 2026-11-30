@@ -70,7 +70,7 @@
     const swingRoll=r(),guideRoll=r();
     shotTail.armRoll=(r()-0.5)*0.08;
     shotTail.hasSweep=r()<0.55;                   // 约一半跳投带半步前跳，另一半原地弹性双缓冲
-    const swingDegrees=(shotTail.hasSweep?26:21)+swingRoll*4;
+    const swingDegrees=21+swingRoll*4;
     shotTail.armSwing=swingDegrees*Math.PI/180;
     shotTail.guideSwing=Math.max(20,swingDegrees-1-guideRoll)*Math.PI/180;
     shotTail.sweepDist=shotTail.hasSweep?(0.28+r()*0.16):0;
@@ -466,6 +466,7 @@
     if(phys.autoRelease&&G.charging){doRelease(true);}
     if(phys.justLanded){
       landT=0.3;
+      courtFootstep(Math.max(.48,Math.min(1.2,(phys.landingImpact||1)*.85)));
       markShotTailLanded();
     }
     if(landT>0)landT-=dt;
