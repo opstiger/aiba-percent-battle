@@ -6,20 +6,20 @@
     flowerCourt:["meadow-wind","meadow-birds"],
     walkingCastle:["castle-wind","castle-walk","castle-steam","castle-pasture"],
     rainforest:["forest-day","forest-night"],
-    medCliff:["coast-surf"],lunarCrater:["moon-suit"]
+    medCliff:["coast-surf"],lunarCrater:["moon-suit","lunar-space-static"]
   };
   const loopFiles=[...new Set(Object.values(beds).flat())];
   // Each one-shot bank has three independently edited takes in equal-length slots.
   const shots={
     "foot-asphalt":.5,"foot-wood":.5,"foot-grass":.5,"foot-forest":.5,"foot-moon":.5,
-    "ball-hard":.5,"ball-soft":.5,"ball-hand":.5,"player-effort":.8,
+    "ball-hard":.5,"ball-soft":.5,"ball-moon-dust":.5,"ball-hand":.5,"player-effort":.8,
     "sideline-clap":2,"sideline-cheer":2,"sideline-rural-cheer":2,"arena-fan-shout":2
   };
   const courts={
     indoor:{foot:["foot-wood",.45,6200,1],voice:"arena",crowd:["arena-fan-shout",.50,5600,1]},
     flowerCourt:{foot:["foot-grass",.46,3600,1],ball:["ball-soft",.63,1150,.94],voice:"open",crowd:["sideline-rural-cheer",.34,2400,1]},
     walkingCastle:{foot:["foot-wood",.46,5700,.97],ball:["ball-hard",.62,3100,.92],voice:"open"},
-    lunarCrater:{foot:["foot-moon",.48,1550,.84],ball:["ball-soft",.38,610,.76],voice:"radio"},
+    lunarCrater:{foot:["foot-moon",.52,1450,.82],ball:["ball-moon-dust",.46,580,.72],voice:"radio"},
     rainforest:{foot:["foot-forest",.46,4350,.97],ball:["ball-soft",.57,1900,1.04],voice:"forest"},
     medCliff:{foot:["foot-asphalt",.56,5400,1.03],ball:["ball-hard",.78,5650,1],voice:"open",crowd:["sideline-cheer",.42,3200,1]}
   };
@@ -109,7 +109,7 @@
       "forest-day":scale*.45*(1-night),"forest-night":scale*.59*night
     };
     if(preset==="medCliff")return {"coast-surf":scale*.54};
-    if(preset==="lunarCrater")return {"moon-suit":scale*.32};
+    if(preset==="lunarCrater")return {"moon-suit":scale*.34,"lunar-space-static":scale*.28};
     return {};
   }
   function spatial(event,listener){

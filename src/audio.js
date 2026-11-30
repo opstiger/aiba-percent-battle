@@ -1161,6 +1161,10 @@ function voiceMicTransient(role){
 }
 function playVoiceUrl(u,role,opt){
   if(!u||MUTED)return false;
+  // 非 NBA 室内球场严禁播放解说/主持台人声 (PA/DJ/Broadcast)，只允许 NBA 球馆拥有现场解说与赛事主持
+  if(role==="pa"||role==="dj"){
+    if(sceneVoiceSpace()!=="arena")return false;
+  }
   try{
     opt=opt||{};audioInit();
     if(!playClip.cache[u]){const a=new Audio();a.preload="auto";a.src=u;playClip.cache[u]=a;}
@@ -2154,6 +2158,9 @@ function playSFX(name, vol){
 function playAudioEvent(eventId, opt) {
   if (MUTED) return false;
   opt = opt || {};
+  // 非 NBA 室内球场严禁解说台音效与赛事主持人广播
+  const roleGuess = opt.role || (eventId.startsWith("dj_") ? "dj" : (eventId.startsWith("p_") || eventId.startsWith("contest_") ? "pa" : null));
+  if ((roleGuess === "dj" || roleGuess === "pa") && sceneVoiceSpace() !== "arena") return false;
   const pool = AUDIO_EVENTS[eventId];
   if (!pool || !pool.length) return false;
   const name = pool[Math.floor(Math.random() * pool.length)];

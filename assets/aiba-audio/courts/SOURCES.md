@@ -18,7 +18,11 @@
 | 硬地落球 `ball-hard` | [Connorisfine · Basketball Bouncing](https://freesound.org/s/708564/) |
 | 软地落球拟音 `ball-soft` | [toddcircle · basketball bounce.wav](https://freesound.org/s/451642/) |
 | 拿球、接球与离手 `ball-hand` | [CHallSmith · Wild Cloth Movement for Foley](https://freesound.org/s/870604/)，叠加上述软地篮球录音的短瞬态 |
-| 球员发力 `player-effort` | [ale-batec · Male Fight Grunts](https://freesound.org/s/511023/) |
+| 球员发力拟音 `player-effort` | ElevenLabs SFX v3 合成：球员起跳投篮真实短促吐气、发力闷哼（纯语气动作声，非台词，3-take 轮换池） |
+| 月壤脚步 `foot-moon` | ElevenLabs SFX v3 合成：宇航靴踏在深厚粉质月壤上的低沉沙沙踏步声 (3-take 轮换池) |
+| 月壤落球 `ball-moon-dust` | ElevenLabs SFX v3 合成：低重力下篮球撞击深层月尘的沉闷吸音碰撞声 (3-take 轮换池) |
+| 月球宇航服生命维持 `moon-suit` | ElevenLabs SFX v3 合成：宇航服头盔内规律加压呼吸与风机低鸣环境底噪 (15s 无缝循环) |
+| 宇航深空静电通讯 `lunar-space-static` | ElevenLabs SFX v3 合成：深空真空无线电静电底噪与微弱遥测脉冲循环 (12s 无缝循环) |
 | 场边零星掌声 `sideline-clap` | [TurboFool · Light, slow uncomfortable clapping](https://freesound.org/s/561020/) |
 | 鲜花球场两三人零星鼓掌喝彩 `sideline-rural-cheer` | ElevenLabs SFX v3 合成：鲜花球场草地边 2-3 个乡邻好友近距离零星拍手、松弛喝彩，无场馆混响 |
 | 鲜花球场两三人打趣轻笑 `sideline-rural-tease` | ElevenLabs SFX v3 合成：鲜花球场草地边 2 个好友投失时的低声打趣与轻笑，纯户外开阔干声 |
