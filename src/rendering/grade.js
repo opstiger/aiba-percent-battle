@@ -81,9 +81,9 @@
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
     walkingCastle:{
-      exposure:.995,contrast:1.105,saturation:.928,lift:0,
-      warmR:1,warmG:1,warmB:1,bloomThreshold:.9,bloomStrength:.12,
-      highlightsOnly:true,vignette:.10,dof:.06,dofNear:225,dofFar:330
+      exposure:.995,contrast:1.09,saturation:.94,lift:0.004,
+      warmR:1.008,warmG:1.002,warmB:.994,bloomThreshold:.88,bloomStrength:.18,
+      highlightsOnly:true,vignette:.12,dof:.34,dofNear:24,dofFar:115
     },
     medCliff:{
       exposure:0.96,contrast:1.05,saturation:0.94,lift:-.004,
@@ -381,10 +381,10 @@
           float nearPeripheral=smoothstep(0.24,0.58,edgeDist)*(1.0-smoothstep(0.45,1.28,lin));
           // 3) Far-Field Optical Bokeh (> 20.5m): progressive depth-guarded Golden-Angle disc blur + specular bokeh highlight boost.
           // From the castle replay camera the armor is still the subject at 100m and beyond.
-          float farStart=castleVenue>.5?231.0:(meadowGrade>.5?23.0:(forestGrade>.5?18.5:(lunarGrade>.5?22.0:20.0)));
+          float farStart=castleVenue>.5?96.0:(meadowGrade>.5?23.0:(forestGrade>.5?18.5:(lunarGrade>.5?22.0:20.0)));
           float farSpan=castleVenue>.5?95.0:(meadowGrade>.5?52.0:(forestGrade>.5?34.0:(lunarGrade>.5?54.0:44.0)));
           float farCoC=smoothstep(farStart,farStart+farSpan,lin)*(1.0-coc*0.75);
-          float farStrength=castleVenue>.5?.18:(meadowGrade>.5?.52:(forestGrade>.5?.56:.44));
+          float farStrength=castleVenue>.5?.42:(meadowGrade>.5?.52:(forestGrade>.5?.56:.44));
           float sysCoC=clamp(max(nearPeripheral*.48,farCoC*farStrength),0.0,.75);
           if(sysCoC>0.015){
             vec2 bRad=texelSize*mix(2.2,9.5,sysCoC);
@@ -460,13 +460,13 @@
                mix(vec3(1.0),vec3(1.025,1.007,.975),sunlit);
         }
         // Unified Filmic LUT + Gamut Harmony + Micro-Grain so characters, balls, hoops & landscape share ONE camera lens.
-        if(forestGrade>.5||meadowGrade>.5||lunarGrade>.5||arenaGrade>.5){
+        if(forestGrade>.5||meadowGrade>.5||lunarGrade>.5||arenaGrade>.5||castleGrade>.5){
           float lum=luma(col);
           float cMax=max(col.r,max(col.g,col.b)),cMin=min(col.r,min(col.g,col.b));
           float sat=(cMax-cMin)/max(.001,cMax);
           // Soft gamut compression tames overly-vivid digital primaries (bright jerseys/hats/balls) into filmic harmony.
           float overSat=smoothstep(.42,.92,sat);
-          float gamutWeight=forestGrade>.5?.52:(meadowGrade>.5?.38:(lunarGrade>.5?.35:.25));
+          float gamutWeight=forestGrade>.5?.52:(meadowGrade>.5?.38:(castleGrade>.5?.36:(lunarGrade>.5?.35:.25)));
           col=mix(col,mix(vec3(lum),col,.80),overSat*gamutWeight);
           float shade=1.0-smoothstep(.04,.44,lum);
           float mid=smoothstep(.10,.45,lum)*(1.0-smoothstep(.55,.92,lum));
@@ -510,6 +510,17 @@
             vec3 tiMid=earthShadow*mix(vec3(1.0),vec3(.998,1.000,1.006),mid*.55);
             vec3 solarHi=tiMid*mix(vec3(1.0),vec3(1.022,1.012,.992),sun*.68);
             col=mix(solarHi,solarHi/(.88+.24*max(0.0,lum)),sun*.52);
+          }else if(castleGrade>.5){
+            // Ghibli Gouache Highland LUT: continuous aerial depth veil + sunlit sky light-wrap around iron & players.
+            float castleHaze=smoothstep(10.0,68.0,lin)*.058;
+            vec3 cHazeTone=mix(vec3(.56,.64,.66),vec3(.82,.69,.52),meadowGold);
+            col=mix(col,cHazeTone,castleHaze);
+            float wrapMask=clamp(luma(blur)-lum,0.0,1.0)*smoothstep(1.2,22.0,lin);
+            col+=blur*mix(vec3(.13,.16,.19),vec3(.24,.17,.10),meadowGold)*wrapMask;
+            vec3 cShadow=col+mix(vec3(-.003,.005,.012),vec3(.007,.003,-.002),meadowGold)*shade;
+            vec3 cMid=cShadow*mix(vec3(1.0),mix(vec3(1.005,1.002,.986),vec3(1.036,1.004,.942),meadowGold),mid*.52);
+            vec3 cHi=cMid*mix(vec3(1.0),mix(vec3(1.024,1.008,.972),vec3(1.066,1.008,.912),meadowGold),sun*.72);
+            col=mix(cHi,cHi/(.92+.15*max(0.0,lum)),sun*.36);
           }else{
             // NBA 2K Next-Gen Showtime Arena Broadcast LUT + Upper-Bowl Spotlight Haze & Hardwood Light-Wrap.
             float arenaHaze=smoothstep(19.0,57.0,lin)*.045;
@@ -729,7 +740,7 @@
     u.castleGrade.value=FULL&&u.castleVenue.value&&!lookLocked?1:0;
     u.arenaGrade.value=(preset==="indoor"||preset==="theater90s")&&!lookLocked?1:0;
     u.hasSceneDepth.value=rtScene&&rtScene.depthTexture?1:0;
-    u.meadowGold.value=weather?weather.uniforms.meadowSky.value.y:0;
+    u.meadowGold.value=weather?weather.uniforms.meadowSky.value.y:(RT_SVC.environmentRoot.userData.placeState?.castle?.skyGold||0);
     u.gradeTime.value=(performance.now()%100000)*.001;
     u.tFoliage.value=foliage;
     u.texelSize.value.set(1/Math.max(2,rtW),1/Math.max(2,rtH));
@@ -743,7 +754,8 @@
     // In rainforest, volumetric Tyndall shafts fill the court; in flowerCourt, valley mist starts behind the court (18..36m) so spectators stay crisp.
     // Under telephoto compression, shift valley mist slightly deeper so the court, hoop & colossal golden snow peak stay crisp.
     const teleMeadow=!!(weather&&camera.userData.meadowTele);
-    u.airStart.value=forest?3:(teleMeadow?30:18);u.airEnd.value=forest?21:(teleMeadow?74:36);
+    const isCastleAir=preset==="walkingCastle";
+    u.airStart.value=forest?3:(isCastleAir?20:(teleMeadow?30:18));u.airEnd.value=forest?21:(isCastleAir?82:(teleMeadow?74:36));
     u.tScene.value=rtScene.texture;u.tBlur.value=(rtB||rtScene).texture;
     u.tDepth.value=rtScene.depthTexture||null;
     u.tFocus.value=lens;u.useDepth.value=lens?1:0;
@@ -768,7 +780,7 @@
     /* 只接管主场景。装备预览等自带 scene/camera 的离屏渲染原样放行。 */
     if(sc!==scene||cam!==camera)return baseRender(sc,cam);
     const place=RT_SVC.environmentRoot.userData.placeState;
-    const weather=place?.meadow,forest=place?.rainforest,atmosphere=forest||weather;
+    const weather=place?.meadow,forest=place?.rainforest,castleAir=place?.castleAir,atmosphere=forest||weather||castleAir;
     const foreground=hasDepth&&P.dof>.001?(forest?.94:lowMeadowFocus(weather)):0;
     const farLens=camera.userData.firstPerson===true;
     const wantsFocus=hasDepth&&P.dof>.001&&(farLens||foreground>.001||!!camera.userData.heroFocus);
