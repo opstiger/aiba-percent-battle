@@ -2479,8 +2479,8 @@
     sun.position.set(sx,Math.max(6,sy),sz);
     const nightMix=smooth(-sunElev,-0.06,0.38);
     const goldGlow=Math.exp(-Math.pow((sunElev-0.14)/0.22,2))*(1-nightMix*0.75);
-    // Passing shower weather oscillation (clear -> overcast shower -> sunlit reveal)
-    const showerWave=smooth(Math.sin(t*0.048+1.1),0.58,0.92)*(1-nightMix*0.5);
+    // Passing shower weather oscillation (starts clean & sunlit, gentle passing showers roll in later)
+    const showerWave=smooth(Math.sin(t*0.032-1.4),0.68,0.95)*(1-nightMix*0.5);
     const seasonCfg=SEASONS[castle.season]||SEASONS.spring;
     const rainAmt=seasonCfg.name==="winter"?0:showerWave;
     const birdEclipse=castle.giantBird?castle.giantBird.update(t,travelled):0;
@@ -2533,6 +2533,7 @@
       const ffGlow=Math.max(nightMix*0.95+goldGlow*0.45,seasonCfg.name==="summer"?0.22:0);
       castle.fireflies.update(t,dt,ffGlow);
     }
+    if(castle.snowPeaks&&castle.snowPeaks.update)castle.snowPeaks.update(nightMix,goldGlow);
     if(castle.lakes)castle.lakes.update(t,seasonCfg.snow,skyU.uSkyZenith.value);
     if(castle.yurts)castle.yurts.update(t,nightMix);
     if(castle.herds)castle.herds.update(t,travelled);
@@ -2773,39 +2774,82 @@
   // ==================== PHASE B: SNOW PEAKS, ALPINE LAKES, YURTS & HERDS ====================
   function alpineSnowPeaks(s){
     const group=new THREE.Group();group.name="castleAlpineSnowPeaks";
-    // Ridged multifractal alpine snow peaks: sharp glacial arêtes, dark slate crags, bright sunlit snowfields
+    // Distant monumental alpine snow massif (r=535..635m) with height-aware atmospheric perspective
+    // so valley bases melt into fogColor while sunlit snow summits stay crisp white & cerulean!
+    const uFogColor={value:new THREE.Color(0xa8b5b6)},uSunDir={value:sun.position},uSunCol={value:new THREE.Color(0xffdeb7)};
+    const uNightMix={value:0},uGoldGlow={value:0};
+    const peakMat=new THREE.ShaderMaterial({
+      uniforms:{uFogColor,uSunDir,uSunCol,uNightMix,uGoldGlow},
+      side:THREE.DoubleSide,
+      vertexShader:`
+        attribute float aElev;
+        attribute float aSnow;
+        varying vec3 vColor;
+        varying vec3 vNormalW;
+        varying float vElev;
+        varying float vSnow;
+        void main(){
+          vColor=color;
+          vNormalW=normalize(mat3(modelMatrix)*normal);
+          vElev=aElev;
+          vSnow=aSnow;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+        }`,
+      fragmentShader:`
+        varying vec3 vColor;
+        varying vec3 vNormalW;
+        varying float vElev;
+        varying float vSnow;
+        uniform vec3 uFogColor,uSunDir,uSunCol;
+        uniform float uNightMix,uGoldGlow;
+        void main(){
+          vec3 N=normalize(vNormalW);
+          vec3 L=normalize(uSunDir);
+          float ndl=dot(N,L);
+          float sunFace=smoothstep(-0.15,0.68,ndl);
+          // Warm sunlit snow vs cool alpine glacier-blue shadow face (never flat grey!)
+          vec3 shadowTint=mix(vec3(0.46,0.58,0.74),vec3(0.16,0.23,0.38),uNightMix);
+          vec3 sunTint=mix(uSunCol*1.12,vec3(1.18,0.82,0.54),uGoldGlow*0.65);
+          sunTint=mix(sunTint,vec3(0.42,0.54,0.72),uNightMix*0.85);
+          vec3 lit=vColor*mix(shadowTint,sunTint,sunFace);
+          // Height-aware aerial perspective: base melts 92% into valley fog, snow peaks stay crisp (only ~32% haze)
+          float hazeAmt=mix(0.92,0.30,smoothstep(0.08,0.72,vElev));
+          hazeAmt=mix(hazeAmt,hazeAmt*0.82,vSnow*0.5);
+          vec3 outCol=mix(lit,uFogColor,hazeAmt);
+          gl_FragColor=vec4(outCol,1.0);
+        }`,
+      vertexColors:true
+    });
     const rings=[
-      {r:365,segs:s.mobile?96:180,rows:14,baseY:groundY-14,maxH:108,seed:19,snowLine:.50},
-      {r:460,segs:s.mobile?112:200,rows:16,baseY:groundY-16,maxH:192,seed:71,snowLine:.34}
+      {r:535,segs:s.mobile?96:180,rows:14,baseY:groundY-18,maxH:118,seed:19,snowLine:.46},
+      {r:635,segs:s.mobile?112:200,rows:16,baseY:groundY-22,maxH:215,seed:71,snowLine:.32}
     ];
-    const rockDark=linear(0x2a3642),rockMid=linear(0x4a5966),snowBright=linear(0xeef4fa),glacierBlue=linear(0x88aec9),c=new THREE.Color();
+    const rockDark=new THREE.Color(0x2d3b4a),rockMid=new THREE.Color(0x506173),snowBright=new THREE.Color(0xf4f8fc),glacierBlue=new THREE.Color(0x9fc0db),c=new THREE.Color();
     for(const cfg of rings){
-      const pos=[],col=[],idx=[];
+      const pos=[],col=[],elev=[],snowAttr=[],idx=[];
       for(let j=0;j<=cfg.rows;j++){
-        const vFrac=j/cfg.rows; // 0 = valley base, 1 = razor-sharp glacial summit ridge
+        const vFrac=j/cfg.rows;
         for(let i=0;i<=cfg.segs;i++){
           const uFrac=i/cfg.segs,ang=uFrac*tau;
           const northHero=0.52+0.48*Math.pow(Math.max(0,Math.cos(ang-Math.PI)),1.35);
-          // Sharp ridged multifractal (1 - |sin|) creates true triangular alpine peaks instead of rounded mounds
           const r1=1.0-Math.abs(Math.sin(ang*6.0+cfg.seed));
           const r2=1.0-Math.abs(Math.sin(ang*13.0-cfg.seed*1.7));
           const r3=1.0-Math.abs(Math.sin(ang*27.0+cfg.seed*2.9));
-          const spire=Math.pow(r1*0.58+r2*0.28+r3*0.14,1.65);
-          const peakH=cfg.maxH*(0.20+0.80*spire)*northHero;
-          // Carve dramatic glacial couloirs / vertical rock ribs down the mountain faces
+          const spire=Math.pow(r1*0.56+r2*0.29+r3*0.15,1.72);
+          const peakH=cfg.maxH*(0.18+0.82*spire)*northHero;
           const rib=Math.sin(ang*38.0+cfg.seed)*Math.sin(vFrac*Math.PI);
-          const radialIn=vFrac*vFrac*(34+spire*34)+rib*7.5;
+          const radialIn=vFrac*vFrac*(36+spire*38)+rib*8.0;
           const rr=cfg.r-radialIn;
-          const y=cfg.baseY+peakH*Math.pow(vFrac,1.08)+rib*3.4;
+          const y=cfg.baseY+peakH*Math.pow(vFrac,1.10)+rib*3.8;
           pos.push(Math.sin(ang)*rr,y,Math.cos(ang)*rr);
-          // Crisp snowline with glacial snow couloirs descending into gullies
-          const gullySnow=(rib<0?-rib*0.18:0);
-          const snowAmt=smooth(vFrac+spire*0.18+gullySnow,cfg.snowLine-0.06,cfg.snowLine+0.14);
-          const facetLight=0.72+0.28*(Math.cos(ang*26.0+cfg.seed)*0.5+0.5);
-          c.copy(rockDark).lerp(rockMid,smooth(vFrac,0.08,0.55)*facetLight)
-            .lerp(glacierBlue,snowAmt*0.32*(1-facetLight*0.4))
-            .lerp(snowBright,snowAmt*(0.78+0.22*facetLight));
+          const gullySnow=(rib<0?-rib*0.20:0);
+          const snowAmt=smooth(vFrac+spire*0.18+gullySnow,cfg.snowLine-0.06,cfg.snowLine+0.12);
+          c.copy(rockDark).lerp(rockMid,smooth(vFrac,0.06,0.52))
+            .lerp(glacierBlue,snowAmt*0.25)
+            .lerp(snowBright,snowAmt*0.92);
           col.push(c.r,c.g,c.b);
+          elev.push(vFrac);
+          snowAttr.push(snowAmt);
         }
       }
       const strideRow=cfg.segs+1;
@@ -2818,13 +2862,22 @@
       const geo=new THREE.BufferGeometry();
       geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
       geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+      geo.setAttribute("aElev",new THREE.Float32BufferAttribute(elev,1));
+      geo.setAttribute("aSnow",new THREE.Float32BufferAttribute(snowAttr,1));
       geo.setIndex(idx);geo.computeVertexNormals();
-      const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
-      const m=mesh(group,geo,mat,"castleSnowMassif");
+      const m=mesh(group,geo,peakMat,"castleSnowMassif");
       m.frustumCulled=false;
     }
     s.root.add(group);
-    return group;
+    return {
+      group,
+      update(nightMix,goldGlow){
+        uFogColor.value.copy(scene.fog.color);
+        uSunCol.value.copy(sun.color);
+        uNightMix.value=nightMix;
+        uGoldGlow.value=goldGlow;
+      }
+    };
   }
 
   function alpineLakes(s,tiles,shared){
@@ -2925,8 +2978,7 @@
     const doorGlowGeo=new THREE.PlaneGeometry(0.86,1.38);
     const smokes=[];
     const spots=[
-      {x:-74,z:-86,sc:1.05,rot:0.4},{x:-86,z:-74,sc:0.92,rot:0.8},{x:-67,z:-70,sc:0.88,rot:-0.2},
-      {x:82,z:22,sc:1.08,rot:-0.7},{x:94,z:34,sc:0.95,rot:-1.1},{x:78,z:42,sc:0.85,rot:-0.4}
+      {x:-82,z:-78,sc:1.05,rot:0.4},{x:-96,z:-64,sc:0.92,rot:0.8},{x:-74,z:-62,sc:0.86,rot:-0.2}
     ];
     for(const {tile} of tiles){
       for(const sp of spots){

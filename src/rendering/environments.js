@@ -795,7 +795,7 @@ function applyScenePreset(name,opts){
   cosmicGroundFX.reset();
   currentScenePreset=name;
   if(typeof camera!=="undefined"&&camera){
-    const wantFar=name==="tokyoRooftop"?920:(name==="flowerCourt"||name==="walkingCastle")?630:name==="medCliff"?520:name==="rainforest"?290:160;
+    const wantFar=name==="tokyoRooftop"?920:name==="walkingCastle"?820:name==="flowerCourt"?630:name==="medCliff"?520:name==="rainforest"?290:160;
     const wantNear=name==="rainforest"?.065:.28;
     if(camera.far!==wantFar||camera.near!==wantNear){
       camera.far=wantFar;camera.near=wantNear;camera.updateProjectionMatrix();

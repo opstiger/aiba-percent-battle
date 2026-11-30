@@ -22,6 +22,7 @@
   const DEADZONE_RAD=1.2*DEG2RAD; // 1.2° 静止死区，过滤云台轻微电机抖动
   const GAIN_OPTIONS=[1.0,1.5,2.0];
   const GAIN_LS_KEY="aiba_pano_gain_v1";
+  const DIR_LS_KEY="aiba_pano_dir_v1";
 
   const ST={
     active:false,
@@ -33,6 +34,7 @@
     unwrappedHeading:0,
     zeroHeading:0,
     gain:loadGain(),
+    dirSign:loadDirSign(), // 1 = 标准跟踪云台（面向手机向左走 -> 顺时针转 -> 去左底角负角度）；-1 = 反向
     // 角度（弧度）：0 = 弧顶，负值 = 左侧，正值 = 右侧
     targetAngle:0,
     currentAngle:0,
@@ -57,6 +59,21 @@
   }
   function saveGain(){
     try{localStorage.setItem(GAIN_LS_KEY,String(ST.gain));}catch(e){}
+  }
+  function loadDirSign(){
+    try{
+      const v=parseInt(localStorage.getItem(DIR_LS_KEY),10);
+      if(v===1||v===-1)return v;
+    }catch(e){}
+    return 1;
+  }
+  function saveDirSign(){
+    try{localStorage.setItem(DIR_LS_KEY,String(ST.dirSign));}catch(e){}
+  }
+  // 物理映射：玩家面向云台手机向左走（去左底角 θ<0）时，云台顺时针跟踪，指南针方位角 h 增大（Δh>0），
+  // 故标准跟踪云台需取负号 -(Δh)；如特殊装机方式需镜像，可通过 HUD「反向」切换 dirSign。
+  function headingToTargetAngle(){
+    return clamp(-(ST.unwrappedHeading-ST.zeroHeading)*ST.gain*ST.dirSign,-MAX_ARC_RAD,MAX_ARC_RAD);
   }
   function clamp(v,lo,hi){return v<lo?lo:(v>hi?hi:v);}
   function wrapPi(a){
@@ -113,8 +130,7 @@
     ST.unwrappedHeading+=delta;
     if(ST.simActive)return;
     if(isShotLocked())return;
-    const rel=(ST.unwrappedHeading-ST.zeroHeading)*ST.gain;
-    const clamped=clamp(rel,-MAX_ARC_RAD,MAX_ARC_RAD);
+    const clamped=headingToTargetAngle();
     if(Math.abs(clamped-ST.targetAngle)>DEADZONE_RAD){
       ST.targetAngle=clamped;
     }
@@ -220,6 +236,7 @@
         <div class="panoActions">
           <button id="panoPermBtn" class="panoChip accent" type="button">开启感应</button>
           <button id="panoCalBtn" class="panoChip" type="button">校准起点</button>
+          <button id="panoDirBtn" class="panoChip" type="button">正向</button>
           <button id="panoGainBtn" class="panoChip" type="button">1.5×</button>
         </div>
       </div>
@@ -246,11 +263,13 @@
 
     const permBtn=el.querySelector("#panoPermBtn");
     const calBtn=el.querySelector("#panoCalBtn");
+    const dirBtn=el.querySelector("#panoDirBtn");
     const gainBtn=el.querySelector("#panoGainBtn");
     const slider=el.querySelector("#panoSimSlider");
 
     if(permBtn)permBtn.addEventListener("click",e=>{e.stopPropagation();requestOrientationPermission();});
     if(calBtn)calBtn.addEventListener("click",e=>{e.stopPropagation();calibrateOrigin();});
+    if(dirBtn)dirBtn.addEventListener("click",e=>{e.stopPropagation();toggleDirSign();});
     if(gainBtn)gainBtn.addEventListener("click",e=>{e.stopPropagation();cycleGain();});
     if(slider){
       slider.addEventListener("input",e=>{
@@ -280,6 +299,14 @@
     const el=ST.hudEl;if(!el)return;
     const btn=el.querySelector("#panoGainBtn");
     if(btn)btn.textContent=ST.gain.toFixed(ST.gain%1?1:0)+"×";
+    const dBtn=el.querySelector("#panoDirBtn");
+    if(dBtn)dBtn.textContent=ST.dirSign>0?"云台正向":"反向";
+  }
+  function toggleDirSign(){
+    ST.dirSign=ST.dirSign>0?-1:1;
+    saveDirSign();
+    updateGainChip();
+    toast(ST.dirSign>0?"已切换：云台正向（向左走→左底角）":"已切换：反向（镜像方向）","#7ee7ff");
   }
 
   function syncSliderVisibility(){
@@ -438,7 +465,7 @@
       if(ST.simActive){
         ST.targetAngle=ST.simAngleRad;
       }else if(ST.hasHeading){
-        const rel=clamp((ST.unwrappedHeading-ST.zeroHeading)*ST.gain,-MAX_ARC_RAD,MAX_ARC_RAD);
+        const rel=headingToTargetAngle();
         if(Math.abs(rel-ST.targetAngle)>DEADZONE_RAD)ST.targetAngle=rel;
       }
     }
