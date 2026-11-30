@@ -736,6 +736,7 @@ function syncSceneAmbience(){
   }
   const mw=meadowWeatherAudioState();
   const isMeadow=currentScenePreset==="flowerCourt";
+  if(isMeadow){decodeGameplaySfx("meadowCow");decodeGameplaySfx("meadowSheep");}
   const beach=currentScenePreset==="beachSunset";
   const coast=beach||currentScenePreset==="medCliff";
   if(!coast)extStop("gull");

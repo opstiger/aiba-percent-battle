@@ -13,11 +13,11 @@
   const shots={
     "foot-asphalt":.5,"foot-wood":.5,"foot-grass":.5,"foot-forest":.5,"foot-moon":.5,
     "ball-hard":.5,"ball-soft":.5,"ball-hand":.5,"player-effort":.8,
-    "sideline-clap":2,"sideline-cheer":2
+    "sideline-clap":2,"sideline-cheer":2,"sideline-rural-cheer":2
   };
   const courts={
     indoor:{foot:["foot-wood",.45,6200,1],voice:"arena"},
-    flowerCourt:{foot:["foot-grass",.46,3600,1],ball:["ball-soft",.63,1150,.94],voice:"open",crowd:["sideline-clap",.35,2500,1]},
+    flowerCourt:{foot:["foot-grass",.46,3600,1],ball:["ball-soft",.63,1150,.94],voice:"open",crowd:["sideline-rural-cheer",.34,2400,1]},
     walkingCastle:{foot:["foot-wood",.46,5700,.97],ball:["ball-hard",.62,3100,.92],voice:"open"},
     lunarCrater:{foot:["foot-moon",.48,1550,.84],ball:["ball-soft",.38,610,.76],voice:"radio"},
     rainforest:{foot:["foot-forest",.46,4350,.97],ball:["ball-soft",.57,1900,1.04],voice:"forest"},
@@ -62,7 +62,7 @@
     for(const key of loopFiles)if(!bed.includes(key))st.files.delete(key);
     for(const key of bed)file(ac,key);
     if(!cfg)return;
-    for(const key of [cfg.foot[0],cfg.ball?.[0],cfg.crowd?.[0],"ball-hand","player-effort",preset==="medCliff"?"sideline-clap":null]){
+    for(const key of [cfg.foot[0],cfg.ball?.[0],cfg.crowd?.[0],"ball-hand","player-effort",(preset==="medCliff"||preset==="flowerCourt")?"sideline-clap":null]){
       if(key)file(ac,key);
     }
   }
@@ -144,6 +144,7 @@
       if(!take)return false;
       if(preset==="lunarCrater"&&(kind==="foot"||kind==="ball"))event=null;
       if(kind==="crowd"&&preset==="medCliff"&&amount<.8)take=["sideline-clap",.30,2900,1];
+      if(kind==="crowd"&&preset==="flowerCourt"&&(amount<.8||!available(ac,take[0])))take=["sideline-clap",.35,2500,1];
       return play(ac,bus,take,amount,event,listener,kind);
     }
     if(kind==="catch"||kind==="pickup"||kind==="release"){

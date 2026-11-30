@@ -88,3 +88,8 @@ block-3pt-kingv2.2*-modular.html
 block-3pt-kingv2.3*-modular.html
 block-3pt-kingv2.4[0-5]*-modular.html
 block-3pt-kingv2.46.[0-7]-modular.html
+block-3pt-kingv2.47.[0-9]-modular.html
+block-3pt-kingv2.47.1[0-4]-modular.html
+# Local secrets written by `elevenlabs onboard`
+/.env
+output/

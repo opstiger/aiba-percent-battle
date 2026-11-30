@@ -20,4 +20,6 @@
 | 拿球、接球与离手 `ball-hand` | [CHallSmith · Wild Cloth Movement for Foley](https://freesound.org/s/870604/)，叠加上述软地篮球录音的短瞬态 |
 | 球员发力 `player-effort` | [ale-batec · Male Fight Grunts](https://freesound.org/s/511023/) |
 | 场边零星掌声 `sideline-clap` | [TurboFool · Light, slow uncomfortable clapping](https://freesound.org/s/561020/) |
+| 鲜花球场两三人零星鼓掌喝彩 `sideline-rural-cheer` | ElevenLabs SFX v3 合成：鲜花球场草地边 2-3 个乡邻好友近距离零星拍手、松弛喝彩，无场馆混响 |
+| 鲜花球场两三人打趣轻笑 `sideline-rural-tease` | ElevenLabs SFX v3 合成：鲜花球场草地边 2 个好友投失时的低声打趣与轻笑，纯户外开阔干声 |
 | 洛杉矶海崖场边高光反应 `sideline-cheer` | [HowardV · small crowd cheering](https://freesound.org/s/264377/) |
