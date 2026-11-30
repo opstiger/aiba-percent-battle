@@ -4,7 +4,7 @@
   const enabled=new URLSearchParams(location.search).get("places")!=="classic";
   const palettes={
     outdoorSunny:{ground:"#2b5864",field:"#252938",key:"#d43b73",line:"#f7efdc",shirts:[0xf472b6,0x38bdf8,0xfacc15,0xfb7185,0x2dd4bf,0xffffff,0xa855f7,0x1e293b]},
-    walkingCastle:{ground:"#916746",field:"#4d7370",key:"#3d625e",line:"#f5e5bf"},
+    walkingCastle:{ground:"#685043",line:"rgba(231,219,191,.80)"},
     rainyCourt:{ground:"#545d60",field:"#35565b",key:"#263f48",line:"#bcb99e",shirts:[0xc9ac65,0x384c52,0x9a6857,0x5e6b64,0xb6b9a4,0x313d50,0x826882,0x687b80]},
     flowerCourt:{ground:"#718b49",field:"#757950",key:"#7c7d50",line:"#eee3bf",shirts:[0xe5c79a,0x3b6472,0xa04f36,0x7a7c47,0xc59356,0xeee2c1,0x514b70,0xc26f58]},
     /* 旧但干净的学校水泥外场:灰蓝 + 海盐绿,低饱和(文档 §4 球场设计)。
@@ -150,45 +150,80 @@
     if(THREE.sRGBEncoding)map.encoding=THREE.sRGBEncoding;
     return map;
   }
+  function castleDeckTimber(g,r,z0,length){
+    const end=z0+length;
+    const joint=(x,z,w,slant,bite)=>{
+      g.lineTo(x+w*.26,z+slant*.26);
+      g.lineTo(x+w*.42,z+slant*.42-bite);
+      g.lineTo(x+w*.63,z+slant*.63);
+      g.lineTo(x+w,z+slant);
+    };
+    for(let x=-16;x<16;){
+      const w=.31+r()*.38,skew=(r()-.5)*.12;
+      let z=z0-r()*5,scarf=0,chip=0;
+      while(z<end){
+        const next=z+1.5+Math.pow(r(),.72)*5.1;
+        const slant=(r()-.5)*.15,bite=r()<.35?.055+r()*.19:0;
+        const tone=36+r()*9,stain=r()*5;
+        g.save();
+        g.beginPath();g.moveTo(x+.009,z+.009);
+        joint(x+.009,z+.009,w-.018,scarf,chip);
+        g.lineTo(x+w-.012,next+slant-.011);
+        g.lineTo(x+w*.65,next+slant*.65-.011);
+        g.lineTo(x+w*.42,next+slant*.42-bite-.011);
+        g.lineTo(x+w*.24,next+slant*.24-.011);
+        g.lineTo(x+.008,next-.011);g.closePath();
+        g.clip();
+        const weather=g.createLinearGradient(x,z,x+w*.7,next);
+        weather.addColorStop(0,`hsl(${27+stain} 24% ${tone-4}%)`);
+        weather.addColorStop(.36,`hsl(${28+stain} 24% ${tone+5}%)`);
+        weather.addColorStop(1,`hsl(${26+stain} 27% ${tone-1}%)`);
+        g.fillStyle=weather;g.fillRect(x-.02,z-.18,w+.04,next-z+.36);
+        g.fillStyle="rgba(42,30,26,.27)";g.fillRect(x,z-.2,.024,next-z+.4);
+        g.fillStyle="rgba(223,189,145,.16)";g.fillRect(x+w-.031,z-.2,.013,next-z+.4);
+        const split=x+w*(.25+r()*.48),at=z+(next-z)*(.18+r()*.50);
+        for(let k=0;k<25;k++){
+          const sx=x+r()*w,from=z+r()*(next-z),run=.18+r()*4.4;
+          const knot=.026*Math.exp(-Math.abs(sx-split)*11);
+          g.strokeStyle=k%4===0?"rgba(45,28,19,.25)":"rgba(220,181,135,.13)";
+          g.lineWidth=.004+r()*.014;
+          g.beginPath();g.moveTo(sx,from);
+          g.bezierCurveTo(sx+knot,from+run*.30,sx+(r()-.5)*.03+knot,from+run*.68,sx+skew*.45,from+run);
+          g.stroke();
+        }
+        if(r()<.49){
+          g.strokeStyle="rgba(63,40,25,.45)";g.lineWidth=.020;
+          g.beginPath();g.moveTo(split,at);g.lineTo(split+.019,at+.23);
+          g.lineTo(split-.013,at+.41);g.lineTo(split-.009,at+.72+r());g.stroke();
+          g.lineWidth=.012;g.beginPath();g.ellipse(split,at,w*.105,.13,-.1,0,Math.PI*2);g.stroke();
+        }
+        for(const endZ of [z+.12,next-.14]){
+          for(const off of [.23,.75]){
+            const px=x+w*off,pz=endZ+(r()-.5)*.08;
+            g.fillStyle="rgba(67,47,32,.24)";g.beginPath();g.ellipse(px,pz,.041,.094,0,0,Math.PI*2);g.fill();
+            g.fillStyle="#514337";g.beginPath();g.arc(px,pz,.016,0,Math.PI*2);g.fill();
+          }
+        }
+        g.restore();
+        z=next;scarf=slant;chip=bite;
+      }
+      x+=w;
+    }
+    for(const [x,z,radius] of [[0,-7.4,2.3],[-7.6,2.8,1.34],[0,-3.8,1.46],[.2,19.5,2.15],[-7.93,15.8,1.22]]){
+      const wear=g.createRadialGradient(x,z,0,x,z,radius);
+      wear.addColorStop(0,"rgba(48,32,26,.24)");wear.addColorStop(1,"rgba(48,32,26,0)");
+      g.fillStyle=wear;g.fillRect(x-radius,z-radius,radius*2,radius*2);
+    }
+  }
   function surface(name){
     const cv=document.createElement("canvas");cv.width=1536;cv.height=1728;
     const g=cv.getContext("2d"),p=palettes[name],r=rng(91271),D=COURT.floorMaxZ-COURT.floorMinZ;
     g.scale(cv.width/32,cv.height/D);g.translate(16,-COURT.floorMinZ);g.fillStyle=p.ground;g.fillRect(-16,COURT.floorMinZ,32,D);
-    g.fillStyle=p.field;g.fillRect(-COURT.halfWidth,COURT.nearBaseline,COURT.width,COURT.length);
     const near=COURT.nearBaseline,far=COURT.farBaseline;
-    g.fillStyle=p.key;g.fillRect(-2.45,near,4.9,5.8);g.fillRect(-2.45,far-5.8,4.9,5.8);
-    // Different apron materials: stone courses, city paving, or woven earthen border.
-    if(name==="walkingCastle"){
-      const z0=COURT.floorMinZ,cz=COURT.midZ;
-      for(let i=0;i<61;i++){
-        const x=-16+i*.53;
-        for(let row=0;row<8;row++){
-          const z=z0+row*4.5+(i%3)*.36;
-          const warm=r()>.53;
-          g.fillStyle=warm?`rgba(245,187,115,${.03+r()*.2})`:`rgba(38,32,32,${.025+r()*.17})`;
-          g.fillRect(x,z,.519,4.46);
-          g.strokeStyle="rgba(37,38,34,.38)";g.lineWidth=.018;
-          g.beginPath();g.moveTo(x,z);g.lineTo(x,z+4.51);g.moveTo(x,z);g.lineTo(x+.53,z);g.stroke();
-          for(let k=0;k<3;k++){
-            g.fillStyle="rgba(234,203,153,.13)";g.fillRect(x+r()*.45,z+r()*3.65,.016,.35+r()*.74);
-          }
-        }
-      }
-      for(const x of [-14.98,-8.37,8.37,14.98]){
-        g.fillStyle="#d0a164";g.fillRect(x-.022,z0+.23,.044,D-.46);
-        for(let z=z0+.32;z<z0+D-.27;z+=1.75){
-          g.fillStyle="#3f443d";g.beginPath();g.arc(x,z,.047,0,Math.PI*2);g.fill();
-        }
-      }
-      g.save();g.translate(0,cz);g.rotate(Math.PI/4);
-      g.fillStyle="#41605c";g.beginPath();g.arc(0,0,1.77,0,Math.PI*2);g.fill();
-      g.strokeStyle="#cba16a";g.lineWidth=.043;g.beginPath();g.arc(0,0,1.53,0,Math.PI*2);g.stroke();
-      for(let i=0;i<8;i++){
-        const a=i*Math.PI/4,len=i%2?.67:1.36;
-        g.save();g.rotate(a);g.fillStyle=i%2?"#ae875c":"#e6ca91";
-        g.beginPath();g.moveTo(0,-len);g.lineTo(.26,-.21);g.lineTo(0,.15);g.lineTo(-.26,-.21);g.closePath();g.fill();g.restore();
-      }
-      g.restore();
+    if(name==="walkingCastle")castleDeckTimber(g,r,COURT.floorMinZ,D);
+    else{
+      g.fillStyle=p.field;g.fillRect(-COURT.halfWidth,near,COURT.width,COURT.length);
+      g.fillStyle=p.key;g.fillRect(-2.45,near,4.9,5.8);g.fillRect(-2.45,far-5.8,4.9,5.8);
     }
     if(name==="outdoorSunny"){
       // Vice City Art Deco turquoise apron border & geometric terrazzo tiles outside sidelines

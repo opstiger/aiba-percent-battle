@@ -81,8 +81,8 @@
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
     walkingCastle:{
-      exposure:1.065,contrast:1.045,saturation:1.08,lift:0,
-      warmR:1.025,warmG:1.004,warmB:.987,bloomThreshold:.86,bloomStrength:.24,
+      exposure:1.025,contrast:1.045,saturation:1.01,lift:0,
+      warmR:1.025,warmG:1.004,warmB:.987,bloomThreshold:.86,bloomStrength:.19,
       highlightsOnly:true,vignette:.095,dof:.08,dofNear:65,dofFar:135
     },
     medCliff:{

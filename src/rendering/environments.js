@@ -850,7 +850,7 @@ function applyScenePreset(name,opts){
         shadow.bias=-.0004;shadow.normalBias=.010;shadow.radius=2.1;shadow.camera.updateProjectionMatrix();
       }
     }else if(castle){
-      scene.background.setHex(0x90bed0);scene.fog.color.setHex(0xc4d2ba);scene.fog.near=116;scene.fog.far=350;
+      scene.background.setHex(0x90bed0);scene.fog.color.setHex(0xb1c0bb);scene.fog.near=13;scene.fog.far=495;
       ambient.color.setHex(0xe4ecf4);ambient.intensity=.32;
       hemi.color.setHex(0xa8d7f4);hemi.groundColor.setHex(0x71614b);hemi.intensity=.49;
       sun.color.setHex(0xffe3bd);sun.intensity=1.29;sun.position.set(-42,38,-41);

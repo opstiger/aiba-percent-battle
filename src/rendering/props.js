@@ -198,7 +198,7 @@ function refillRackBalls(ri){
   seatRackBalls(ri,0,false);
 }
 const rackThemeNames={
-  walkingCastle:{body:0xa77a54,frame:0x456665,trim:0xd5a460,metalness:.32},
+  walkingCastle:{body:0xa28667,frame:0x605d50,trim:0xb09774,metalness:.10},
   shonanCoast:{body:0x777863,frame:0x52717a,trim:0xa28760,metalness:.28},
   outdoorSunny:{body:0x526a61,frame:0x434b4f,trim:0xb5a289,metalness:.36},
   lunarCrater:{body:0x7d8796,frame:0xb4becb,trim:0x343c48,metalness:.84},
@@ -400,7 +400,7 @@ window.AIBALunarMetal=Object.freeze({
 });
 
 function buildVenueEquipment(root,name,theme){
-  const moon=name==="lunarCrater",timber=name==="rainforest"||name==="flowerCourt";
+  const moon=name==="lunarCrater",timber=name==="rainforest"||name==="flowerCourt"||name==="walkingCastle";
   const skin=new THREE.Group();skin.name="rackVenue:"+name;
   if(moon){
     const env=makeLunarEnvPMREM(),bTex=makeLunarBrushedTex(),rTex=makeLunarBrushedRoughTex();
