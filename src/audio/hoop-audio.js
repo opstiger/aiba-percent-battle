@@ -18,9 +18,9 @@
     outdoorSunny:{boardMat:"acrylic",rimBase:330,rimBright:0.96,rimDecay:0.24,boardBody:152,boardRing:600,roomSec:0.35,roomWet:0.09,lpHz:5400,poleHz:112,valleyEcho:0},
     rainyCourt:{boardMat:"acrylic",rimBase:335,rimBright:0.90,rimDecay:0.22,boardBody:150,boardRing:560,roomSec:0.42,roomWet:0.11,lpHz:4800,poleHz:110,valleyEcho:0},
     spanishQuarter:{boardMat:"wood",rimBase:318,rimBright:0.88,rimDecay:0.22,boardBody:172,boardRing:390,roomSec:0.46,roomWet:0.13,lpHz:4600,poleHz:108,valleyEcho:0},
-    walkingCastle:{boardMat:"wood",rimBase:326,rimBright:.88,rimDecay:.24,boardBody:144,boardRing:438,roomSec:.29,roomWet:.06,lpHz:4900,poleHz:103,valleyEcho:0},
-    flowerCourt:{boardMat:"wood",rimBase:352,rimBright:0.94,rimDecay:0.24,boardBody:158,boardRing:410,roomSec:0.36,roomWet:0.08,lpHz:5200,poleHz:122,valleyEcho:0.14},
-    rainforest:{boardMat:"wood",rimBase:336,rimBright:0.86,rimDecay:0.22,boardBody:146,boardRing:360,roomSec:0.44,roomWet:0.12,lpHz:4400,poleHz:118,valleyEcho:0.08},
+    walkingCastle:{boardMat:"wood",netMat:"chain",rimBase:326,rimBright:.88,rimDecay:.24,boardBody:144,boardRing:438,roomSec:.29,roomWet:.06,lpHz:4900,poleHz:103,valleyEcho:0},
+    flowerCourt:{boardMat:"wood",netMat:"chain",rimBase:352,rimBright:0.94,rimDecay:0.24,boardBody:158,boardRing:410,roomSec:0.36,roomWet:0.08,lpHz:5200,poleHz:122,valleyEcho:0.14},
+    rainforest:{boardMat:"wood",netMat:"chain",rimBase:336,rimBright:0.86,rimDecay:0.22,boardBody:146,boardRing:360,roomSec:0.44,roomWet:0.12,lpHz:4400,poleHz:118,valleyEcho:0.08},
     beachSunset:{boardMat:"acrylic",rimBase:350,rimBright:1.0,rimDecay:0.22,boardBody:152,boardRing:620,roomSec:0.26,roomWet:0.07,lpHz:5300,poleHz:116,valleyEcho:0},
     arcticSnow:{boardMat:"glass",rimBase:376,rimBright:1.10,rimDecay:0.26,boardBody:124,boardRing:1620,roomSec:0.55,roomWet:0.14,lpHz:5800,poleHz:104,valleyEcho:0.10},
     medCliff:{boardMat:"glass",rimBase:344,rimBright:0.98,rimDecay:0.21,boardBody:121,boardRing:1150,roomSec:0.24,roomWet:0.04,lpHz:6900,poleHz:107,valleyEcho:0},
@@ -192,12 +192,15 @@
     const side=clamp(Math.abs(x)/RIM_R,0,1);
     const wet=currentWetness();
 
-    // 1. 真实录音主干（轮换不同采样 + 按撞击次数/前中后位置/力度实时变调与滤波）
+    // 1. 真实录音主干（铁链网球场优先使用 ElevenLabs 户外铁框+铁链采样，其余场馆使用室内标准采样）
     let usedSample=false;
+    const isChain=profile.netMat==="chain";
     if(samples){
-      const pool=isMake&&hitIdx===0?["rimMake","clank","clank2"]:["clank","clank2"];
+      const pool=isChain
+        ?(isMake&&hitIdx===0?["chainRimMake","chainClank","chainClank2"]:["chainClank","chainClank2"])
+        :(isMake&&hitIdx===0?["rimMake","clank","clank2"]:["clank","clank2"]);
       const pickKey=pool[(variantCursor.rim++)%pool.length];
-      const buf=samples[pickKey]||samples.clank||samples.clank2||samples.rimMake;
+      const buf=samples[pickKey]||(isChain?(samples.chainClank||samples.chainRimMake):null)||samples.clank||samples.clank2||samples.rimMake;
       if(buf){
         // 第1撞偏沉实，后续轻弹偏高偏轻；前框偏脆，后框偏沉
         const baseRate=(isMake&&hitIdx===0?0.97:0.93)+lever*0.09+Math.min(hitIdx,3)*0.075+(fNorm-0.6)*0.05+(Math.random()-0.5)*0.05;
@@ -310,26 +313,32 @@
     const offset=ev&&Number.isFinite(ev.offset)?clamp(ev.offset,0,1):0.15;
     const wet=currentWetness();
 
-    // 砸框弹跳后慢悠悠掉进篮网：绝对不播高速刷网声，只播极轻柔的低速尼龙网摩擦声
+    // 砸框弹跳后慢悠悠掉进篮网：铁链网轻响清脆叮当，尼龙网播极轻柔低速摩擦
+    const isChain=profile.netMat==="chain";
     if(style==="brush"){
+      if(isChain&&samples&&(samples.chainSwish||samples.chainSwish2)){
+        const cBuf=samples.chainSwish||samples.chainSwish2;
+        playSampleLayer(ac,bus,cBuf,t,0.34+0.12*sNorm,0.86+0.08*sNorm,4200,480,0.45);
+        return;
+      }
       const bCut=(1350-wet*380)*(0.85+0.3*sNorm);
       noiseBurst(ac,bus,t,0.085,"bandpass",bCut,bCut*0.55,1.1,0.085+0.045*sNorm);
       noiseBurst(ac,bus,t+0.042,0.075,"bandpass",bCut*0.72,580,1.0,0.055);
       return;
     }
 
-    // 空心 / 干净擦板 / 高速擦框入网：真实录音 swish 采样主干 + 速度/湿润度滤波调制
+    // 空心 / 干净擦板 / 高速擦框入网：铁链网场馆使用 ElevenLabs 铁链穿网采样，室内/其他用尼龙刷网采样
     const isSoft=style==="softSwish";
     let usedSample=false;
     if(samples){
-      const pool=["swish","swish2","swish3"];
+      const pool=isChain?["chainSwish","chainSwish2"]:["swish","swish2","swish3"];
       const key=pool[(variantCursor.swish++)%pool.length];
-      const buf=samples[key]||samples.swish||samples.swish2||samples.swish3;
+      const buf=samples[key]||(isChain?(samples.chainSwish||samples.chainSwish2):null)||samples.swish||samples.swish2||samples.swish3;
       if(buf){
         const rate=(isSoft?0.88:0.93)+sNorm*0.20+(Math.random()-0.5)*0.05;
-        const cutHz=clamp((isSoft?3200:5800)*(1-wet*0.36),1900,6800);
-        const sGain=(isSoft?0.44:0.84)*(0.78+0.32*sNorm);
-        usedSample=playSampleLayer(ac,bus,buf,t,sGain,rate,cutHz,240,0);
+        const cutHz=clamp((isSoft?(isChain?4600:3200):(isChain?7400:5800))*(1-wet*0.24),2200,7800);
+        const sGain=(isSoft?0.48:0.90)*(0.78+0.32*sNorm);
+        usedSample=playSampleLayer(ac,bus,buf,t,sGain,rate,cutHz,isChain?320:240,0);
       }
     }
 

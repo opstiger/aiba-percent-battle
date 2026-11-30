@@ -2687,13 +2687,13 @@
       setPlaceHoops(true,true);setHoopRimTheme(name);
     }else if(name==="flowerCourt"){
       s.meadow.court=AIBAMeadowCourt.build(s,hoopSupports(),batch);
-      setPlaceHoops(true,true);
+      setPlaceHoops(true,true);setHoopRimTheme(name);
     }else if(name==="lunarCrater"){
       buildLunarAerospaceHoops(s,root);
     }else if(name==="medCliff"){
       buildAngelsGateHoops(s,root);
     }else if(name==="rainforest"){
-      setPlaceHoops(true,true);
+      setPlaceHoops(true,true);setHoopRimTheme(name);
     }else{
       themeHoops(s,b);
     }

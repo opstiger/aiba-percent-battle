@@ -1,11 +1,90 @@
 /* hoop & net */
 let netMesh,farNet,hoopRimMat=null,netPulse=0,netPulseAge=99,netPulseDir=0,lastNetPulse=0;
 const courtHoopRigs=[];
+let venueChainNets=null,venueChainTheme=null;
+
+function buildVenueChainBasket(near){
+  const cfg=window.AIBAHoopDynamics?.netConfig||{cols:12,rows:6,depth:.46,topR:.285,botR:.17};
+  const {cols,rows,depth,topR,botR}=cfg,tau=Math.PI*2;
+  const hoopZ=near?HOOP.z:COURT.farHoopZ,nodes=[],spans=[];
+  const id=(row,col)=>row*cols+(((col%cols)+cols)%cols);
+  for(let row=0;row<=rows;row++)for(let col=0;col<cols;col++){
+    const u=row/rows,a=(col+.5*(row%2))*tau/cols,r=topR+(botR-topR)*Math.pow(u,.85);
+    nodes.push(new THREE.Vector3(Math.cos(a)*r,HOOP.y-.024-u*depth,hoopZ+Math.sin(a)*r));
+    if(row===rows)continue;
+    for(const to of [col,col+(row%2?1:-1)])spans.push([id(row,col),id(row+1,to)]);
+  }
+  const geo=new THREE.TorusGeometry(1,.21,5,9);
+  const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.52,metalness:.78});
+  const links=new THREE.InstancedMesh(geo,mat,spans.length*2);
+  links.name=near?"venueNearChainNet":"venueFarChainNet";
+  links.frustumCulled=false;links.visible=false;
+  if(typeof scene!=="undefined"&&scene)scene.add(links);
+  const dummy=new THREE.Object3D(),axisY=new THREE.Vector3(0,1,0);
+  const dir=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
+  let lastPulse=-1,initial=true;
+  const setPalette=hexes=>{
+    const colsArr=hexes.map(h=>new THREE.Color(h));
+    for(let i=0;i<links.count;i++)links.setColorAt(i,colsArr[(i*7+Math.floor(i/13))%colsArr.length]);
+    if(links.instanceColor)links.instanceColor.needsUpdate=true;
+  };
+  const update=()=>{
+    if(!links.visible)return;
+    const sim=near&&netMesh?.name==="clothNet"&&window.AIBAHoopDynamics?AIBAHoopDynamics.state.net:null;
+    const pulse=near?netPulse:0;
+    if(!initial&&(sim?sim.asleep&&links.userData.sleeping:pulse===lastPulse))return;
+    initial=false;links.userData.sleeping=sim?.asleep;lastPulse=pulse;
+    const point=(out,i)=>{
+      if(sim?.ready)return out.fromArray(sim.pos,i*3);
+      out.copy(nodes[i]);const f=Math.floor(i/cols)/rows;
+      out.y-=pulse*.095*f*f;out.x+=pulse*.037*f*netPulseDir;return out;
+    };
+    for(let i=0;i<spans.length;i++){
+      const [start,end]=spans[i];
+      point(a,start);point(b,end);dir.subVectors(b,a);const length=dir.length();if(length<1e-4)continue;dir.normalize();
+      for(let j=0;j<2;j++){
+        dummy.position.copy(a).lerp(b,.25+.50*j);
+        dummy.quaternion.setFromUnitVectors(axisY,dir);dummy.rotateY(i*.69+j*Math.PI*.50);
+        dummy.scale.set(.0145,length*.285,.0155);dummy.updateMatrix();links.setMatrixAt(2*i+j,dummy.matrix);
+      }
+    }
+    links.instanceMatrix.needsUpdate=true;
+  };
+  return {links,mat,setPalette,update,reset(){initial=true;}};
+}
+
+function syncVenueChainNets(venue){
+  const want=venue==="flowerCourt"||venue==="rainforest";
+  if(want&&!venueChainNets){
+    venueChainNets=[buildVenueChainBasket(true),buildVenueChainBasket(false)];
+  }
+  if(!venueChainNets)return;
+  for(const item of venueChainNets){
+    item.links.visible=want;
+    if(want&&venueChainTheme!==venue){
+      if(venue==="flowerCourt"){
+        // Weathered outdoor galvanized rural steel chain with subtle sunlit silver & light rust patina
+        item.mat.roughness=.46;item.mat.metalness=.80;
+        item.setPalette([0xaeb5bc,0x959ea6,0xc4c9ce,0x857d75,0x7c858e]);
+      }else{
+        // Damp dark mossy rainforest forged iron chain
+        item.mat.roughness=.62;item.mat.metalness=.72;
+        item.setPalette([0x5c665f,0x49524c,0x707870,0x585348,0x3d443f]);
+      }
+      item.reset();
+    }
+    if(want)item.update();
+  }
+  venueChainTheme=want?venue:null;
+}
+
 function setHoopRimTheme(venue){
   if(!hoopRimMat)return;
   const castle=venue==="walkingCastle";
-  // Keep the Verlet nodes active behind the castle's linked iron net.
-  for(const net of [netMesh,farNet])if(net)net.material.visible=!castle;
+  const usesChain=castle||venue==="flowerCourt"||venue==="rainforest";
+  // Keep the Verlet nodes active behind the iron chain nets (castle, flowerCourt & rainforest).
+  for(const net of [netMesh,farNet])if(net)net.material.visible=!usesChain;
+  syncVenueChainNets(venue);
   if(venue==="lunarCrater"){
     hoopRimMat.color.setHex(0xc8ccd4);
     if(hoopRimMat.isMeshStandardMaterial){
@@ -88,6 +167,7 @@ function updateNetPulse(dt){
   if(netMesh&&netMesh.name==="clothNet"){
     // 近端：篮筐/篮板弹簧 + 绳网；远端装饰网保持静止（它从来不进球，旧版却跟着近端一起抖）
     AIBAHoopDynamics.update(safeDt);
+    if(venueChainNets)for(const item of venueChainNets)item.update();
     return;
   }
   if(netPulse>0){
@@ -96,6 +176,7 @@ function updateNetPulse(dt){
   }else netPulseAge=99;
   deformNet(netMesh,netPulse,netPulseAge,netPulseDir);
   deformNet(farNet,netPulse*.72,netPulseAge,netPulseDir);
+  if(venueChainNets)for(const item of venueChainNets)item.update();
   if(netMesh){
     const s=1+netPulse*.04;
     netMesh.scale.set(s,1+netPulse*.06,s);

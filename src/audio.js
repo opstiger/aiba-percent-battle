@@ -276,6 +276,7 @@ const EXT_DEFAULT_VOLUME=Object.freeze({
   castleBgm:.80,gengarSpectral:.68,eerieWolf:.45,startledBirds:.58,canopyRustle:.48,
   applause:.5,boo:.42,buzzer:.86,startWhistle:.72,shoeSqueak:.62,
   bounce:.72,bounce2:.72,bounceSequence:.52,swish:.92,swish2:.92,swish3:.92,clank:.86,clank2:.86,rimMake:.9,
+  chainSwish:.96,chainSwish2:.96,chainRimMake:.94,chainClank:.90,chainClank2:.90,
   crowdFinalMake:.88,crowdFinalMiss:.88
 });
 const EXT_MEDIA_GAIN=Object.freeze({
@@ -371,7 +372,7 @@ function extEnsureSrc(k){
   const a=extA[k];if(!a||a.getAttribute("src"))return false;
   try{a.src=EXT_AUDIO[k];a.load();return true;}catch(e){return false;}
 }
-const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
+const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","chainSwish","chainSwish2","chainRimMake","chainClank","chainClank2","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
 const decodedGameplaySfx=Object.create(null),decodedGameplaySfxLoads=Object.create(null);
 function syncGameplaySfxDebug(){
   try{
