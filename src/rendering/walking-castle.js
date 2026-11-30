@@ -35,52 +35,156 @@
   }
   function linear(hex){return new THREE.Color(hex).convertSRGBToLinear();}
 
-  function grassClumps(s){
+  // Shared Ghibli-style macro pasture fields: seamless world-space drifting cloud shadows
+  // and sweeping sunlit wind-wave bands synchronized across terrain, grass clumps & foliage.
+  const pastureAtmosphereGLSL=`
+    float pHash(vec2 p){
+      p=fract(p*vec2(123.34,456.21));
+      p+=dot(p,p+45.32);
+      return fract(p.x*p.y);
+    }
+    float pNoise(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.0-2.0*f);
+      return mix(
+        mix(pHash(i),pHash(i+vec2(1.0,0.0)),f.x),
+        mix(pHash(i+vec2(0.0,1.0)),pHash(i+vec2(1.0,1.0)),f.x),
+        f.y
+      );
+    }
+    float pFbm(vec2 p){
+      float v=0.0,a=0.5;
+      mat2 rot=mat2(0.8,-0.6,0.6,0.8);
+      for(int i=0;i<3;i++){
+        v+=a*pNoise(p);
+        p=rot*p*2.03+vec2(17.1,9.3);
+        a*=0.5;
+      }
+      return v;
+    }
+    // World-space drifting cumulus cloud shadow (0 = full sun, 1 = cool Ghibli cloud shade).
+    float sampleCloudShadow(vec2 groundXZ,float clock){
+      vec2 drift=vec2(-2.9,-1.35)*clock;
+      vec2 uv=(groundXZ+drift)*0.0046;
+      float n=pFbm(uv+vec2(0.35*sin(uv.y*1.9),0.35*cos(uv.x*1.7)));
+      return smoothstep(0.47,0.72,n);
+    }
+    // Macro sweeping wind-wave crest (0..1) aligned with MEADOW_WIND_DIR (0.8819, 0.4714).
+    float sampleWindWave(vec2 groundXZ,float clock){
+      vec2 wDir=vec2(0.8819,0.4714);
+      vec2 wPerp=vec2(-0.4714,0.8819);
+      float along=dot(groundXZ,wDir);
+      float across=dot(groundXZ,wPerp);
+      float warp=pNoise(groundXZ*0.015+vec2(clock*0.09,-clock*0.05))*4.2;
+      float waveA=0.5+0.5*sin(along*0.058-clock*1.45+warp);
+      float waveB=0.5+0.5*sin(along*0.098+across*0.024-clock*2.05+warp*0.6);
+      float gustMask=smoothstep(0.28,0.82,pNoise(groundXZ*0.0085-wDir*clock*0.18));
+      return pow(waveA*0.62+waveB*0.38,2.1)*(0.35+0.65*gustMask);
+    }
+    // Castle body + heavy claw contact shadow + compressed earth footprint ring.
+    vec2 sampleCastleGround(vec2 worldXZ,vec4 contacts[4]){
+      vec2 sc=(worldXZ-vec2(3.5,6.0))/vec2(26.0,31.0);
+      float cover=(1.0-smoothstep(0.36,1.26,length(sc)))*0.31;
+      float roots=0.0,trample=0.0;
+      for(int i=0;i<4;i++){
+        vec4 foot=contacts[i];
+        vec2 delta=(worldXZ-foot.xy)/max(0.2,foot.z);
+        float d2=dot(delta,delta*vec2(1.0,0.49));
+        roots=max(roots,(1.0-smoothstep(0.14,0.95,d2))*foot.w*1.38);
+        trample=max(trample,(1.0-smoothstep(0.08,0.58,d2))*foot.w);
+      }
+      return vec2(min(0.76,cover+roots),clamp(trample,0.0,1.0));
+    }
+    float sampleCastleShadow(vec2 worldXZ,vec4 contacts[4]){
+      return sampleCastleGround(worldXZ,contacts).x;
+    }
+  `;
+
+  function grassClumps(s,shared){
     const positions=[];
-    for(const [i,[x,z,h,bend,width]] of [[-.16,-.10,.57,.24,.046],[.11,.11,.73,.28,.035],
-      [.04,-.16,.54,.20,.041],[-.13,.12,.95,.29,.038],[.20,-.04,.63,.33,.042],
-      [-.02,.055,.71,.27,.034],[.19,.18,.52,.26,.037]].entries()){
+    // Broader, graceful curved ribbon blades (Miyazaki/BotW style) to avoid sub-pixel aliasing at 50-100m.
+    for(const [i,[x,z,h,bend,width]] of [[-.26,-.16,.78,.36,.125],[.18,.18,.98,.42,.105],
+      [.07,-.26,.72,.30,.118],[-.22,.19,1.22,.46,.112],[.31,-.07,.86,.48,.120],
+      [-.04,.09,.94,.38,.102],[.29,.27,.74,.38,.110]].entries()){
       const angle=i*2.39,ax=Math.cos(angle),az=Math.sin(angle);
-      const root=v(x,0,z),mid=v(x+az*bend*.36,h*.52,z-ax*bend*.36),tip=v(x+az*bend,h,z-ax*bend);
-      const left=point=>point.clone().add(v(-ax*width*.5,0,-az*width*.5));
-      const right=point=>point.clone().add(v(ax*width*.5,0,az*width*.5));
-      for(const p of [left(root),right(root),left(mid),right(root),right(mid),left(mid),left(mid),right(mid),tip])
+      const root=v(x,0,z),mid=v(x+az*bend*.38,h*.54,z-ax*bend*.38),tip=v(x+az*bend,h,z-ax*bend);
+      const left=(point,w)=>point.clone().add(v(-ax*w*.5,0,-az*w*.5));
+      const right=(point,w)=>point.clone().add(v(ax*w*.5,0,az*w*.5));
+      for(const p of [left(root,width),right(root,width),left(mid,width*.72),
+        right(root,width),right(mid,width*.72),left(mid,width*.72),
+        left(mid,width*.72),right(mid,width*.72),tip])
         positions.push(p.x,p.y,p.z);
     }
     const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
     geo.setAttribute("normal",new THREE.Float32BufferAttribute(positions.map((_,i)=>i%3===1?1:0),3));
-    const mat=new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),clock={value:0};
+    const mat=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
     mat.onBeforeCompile=shader=>{
-      shader.uniforms.pastureClock=clock;
-      shader.vertexShader=`uniform float pastureClock;varying float bladeTip;\n${AIBAMeadowWeather.windGLSL}\n`+
+      shader.uniforms.pastureClock=shared.clock;
+      shader.uniforms.pastureTravel=shared.travel;
+      shader.uniforms.sunDirection={value:sun.position};
+      shader.uniforms.clawContact={value:shared.contacts};
+      shader.vertexShader=`uniform float pastureClock;varying float bladeTip;varying vec3 grassWorld;\n${AIBAMeadowWeather.windGLSL}\n`+
         shader.vertexShader.replace("#include <begin_vertex>",`
           #include <begin_vertex>
-          bladeTip=clamp(position.y,0.,1.);
+          bladeTip=clamp(position.y/1.15,0.,1.);
           vec2 anchor=(modelMatrix*instanceMatrix[3]).xz;
-          vec3 gust=sampleMeadowWind(anchor,pastureClock,.59);
+          vec3 gust=sampleMeadowWind(anchor,pastureClock,.72);
           vec2 wind=MEADOW_WIND_DIR*gust.x+MEADOW_WIND_PERP*gust.y;
-          transformed.xz+=meadowLocalWind(instanceMatrix,wind)*bladeTip*bladeTip;`)
+          transformed.xz+=meadowLocalWind(instanceMatrix,wind)*bladeTip*bladeTip*1.35;
+          grassWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;`)
         .replace("#include <lights_lambert_vertex>",`
           #include <lights_lambert_vertex>
           #ifdef DOUBLE_SIDED
-            vLightBack=mix(vLightBack,vLightFront,.83);
+            vLightBack=mix(vLightBack,vLightFront,.86);
             vIndirectBack=vIndirectFront;
           #endif`);
-      shader.fragmentShader="varying float bladeTip;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
-        #include <color_fragment>
-        diffuseColor.rgb*=mix(.68,1.13,bladeTip);`);
+      shader.fragmentShader=`uniform float pastureClock,pastureTravel;uniform vec3 sunDirection;uniform vec4 clawContact[4];
+        varying float bladeTip;varying vec3 grassWorld;\n${pastureAtmosphereGLSL}\n`+
+        shader.fragmentShader.replace("#include <color_fragment>",`
+          #include <color_fragment>
+          vec2 groundXZ=vec2(grassWorld.x,grassWorld.z-pastureTravel);
+          float cloudSh=sampleCloudShadow(groundXZ,pastureClock);
+          float wWave=sampleWindWave(groundXZ,pastureClock);
+          float cShade=sampleCastleShadow(grassWorld.xz,clawContact);
+          // Seamless root-to-tip gradient matched to painted turf so clumps emerge organically without dark speckles.
+          vec3 tipGrad=mix(vec3(0.78,0.86,0.74),vec3(1.18,1.15,0.82),smoothstep(0.0,1.0,bladeTip));
+          diffuseColor.rgb*=tipGrad;
+          // Synchronized wind-wave sunlight ripple across bent grass tips.
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,1.11,0.89),wWave*bladeTip*0.40*(1.0-cloudSh*0.75));
+          // Backlit subsurface translucency when looking toward the sun.
+          vec3 viewDir=normalize(cameraPosition-grassWorld);
+          vec3 sunDir=normalize(sunDirection);
+          float backlit=pow(max(0.0,dot(viewDir,-sunDir)),2.6)*bladeTip*(1.0-cloudSh*0.8);
+          diffuseColor.rgb+=vec3(0.09,0.10,0.037)*backlit;
+          // Synchronized cool cerulean-teal cloud shadow & castle shadow (eliminates bright speckles in shade).
+          diffuseColor.rgb*=mix(vec3(1.0),vec3(0.58,0.72,0.78),cloudSh*0.78);
+          diffuseColor.rgb*=1.0-cShade;
+        `).replace("#include <fog_fragment>",`
+          #ifdef USE_FOG
+            float gFog=smoothstep(90.,455.,fogDepth);
+            vec3 gHaze=mix(vec3(.415,.495,.435),vec3(.478,.535,.492),smoothstep(250.,520.,fogDepth));
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,gHaze,gFog*.90);
+          #endif
+        `);
     };
-    mat.customProgramCacheKey=()=>"castleAlpineGrass";
-    const count=s.mobile?1390:3690,r=s.r,points=[];
-    const colors=[0x696e51,0x756d50,0x8b805b,0x5e684f,0x788266,0x858761].map(linear);
+    mat.customProgramCacheKey=()=>"castleGhibliGrassV3";
+    const count=s.mobile?1750:4800,r=s.r,points=[];
+    // Velvety Kazuo Oga gouache alpine greens matched to the painted turf below.
+    const colors=[0x5b744c,0x65764c,0x78834f,0x506b4a,0x718055,0x828b59].map(linear);
     for(let i=0;i<count;i++){
       const side=i%2===0?-1:1;
-      const x=side*(13+Math.pow(r(),1.9)*(i%4?49:103)),z=(r()-.50)*(section-.5);
-      const rough=pastureNoise(x/14,z/section*21,21,16),spread=.63+r()*.95;
-      points.push({x,z,y:heightAt(x,z)-.065,angle:r()*tau,tone:colors[Math.floor(r()*colors.length)],
-        sx:spread,sy:.14+r()*.19+rough*.36,sz:spread*(.78+r()*.40)});
+      // Dedicated foot-wrapping grass band (|x|=8..23) nests the giant claws inside tall grass;
+      // outer band fills foreground hills & mid-ground slopes for rich cinema depth.
+      const nearFoot=i<count*.24;
+      const x=nearFoot
+        ?side*(7.5+r()*15.5)
+        :side*(14+Math.pow(r(),1.55)*(i%4?58:112));
+      const z=(r()-.50)*(section-.5);
+      const rough=pastureNoise(x/14,z/section*21,21,16),spread=(nearFoot?.95:.88)+r()*1.18;
+      points.push({x,z,y:heightAt(x,z)-.10,angle:r()*tau,tone:colors[Math.floor(r()*colors.length)],
+        sx:spread,sy:(nearFoot?.52:.40)+r()*.42+rough*.48,sz:spread*(.80+r()*.38)});
     }
-    return {clock,mount(parent){
+    return {mount(parent){
       const blades=new THREE.InstancedMesh(geo,mat,count),pose=new THREE.Object3D();
       blades.name="castleMeadowGrassClumps";parent.add(blades);
       for(const [i,{x,y,z,angle,tone,sx,sy,sz}] of points.entries()){
@@ -91,17 +195,17 @@
     }};
   }
 
-  function pastureDetails(s,kit){
+  function pastureDetails(s,kit,shared){
     const {r,mobile}=s,{b,rod}=builder(kit);
-    // Mixed sage and flax clusters give sheltered slopes some colour.
-    const flowers=[0xb4aa9a,0xb5aa7d,0x918ba5,0xafa5b0,0x89805e];
-    for(const [px,pz] of [[-26,-48],[29,-34],[-38,53],[45,95],[-31,-104],[36,9],[-48,13],[54,-106]]){
-      for(let j=0;j<(mobile?22:45);j++){
-        const a=r()*tau,d=Math.sqrt(r()),x=px+Math.cos(a)*d*8.8,z=pz+Math.sin(a)*d*8.5;
-        const y=heightAt(x,z),h=.19+r()*.37;
-        b.box(j%3?0x667758:0x807354,x,y+h*.45,z,.025,h,.025,.13,0,.18);
+    // Sunlit Ghibli wildflower clusters (cream daisy, buttercup gold, cornflower blue, clover pink).
+    const flowers=[0xf0ebd4,0xedd264,0x82b2e0,0xe6b6c2,0xdae398];
+    for(const [px,pz] of [[-26,-48],[29,-34],[-38,53],[45,95],[-31,-104],[36,9],[-48,13],[54,-106],[-62,-18],[68,42]]){
+      for(let j=0;j<(mobile?22:48);j++){
+        const a=r()*tau,d=Math.sqrt(r()),x=px+Math.cos(a)*d*9.6,z=pz+Math.sin(a)*d*9.2;
+        const y=heightAt(x,z),h=.24+r()*.42;
+        b.box(j%3?0x467b42:0x5d8f44,x,y+h*.45,z,.032,h,.032,.13,0,.18);
         b.add(kit.petal,flowers[wrap(j+Math.round(px),flowers.length)],
-          x-h*.087,y+h*.90,z,.07+r()*.09,.043,.08+r()*.08);
+          x-h*.087,y+h*.92,z,.12+r()*.14,.058,.12+r()*.14);
       }
     }
     for(let cluster=0;cluster<30;cluster++){
@@ -109,8 +213,8 @@
       const count=2+Math.floor(r()*6);
       for(let j=0;j<count;j++){
         const x=cx+(r()-.5)*9,z=cz+(r()-.5)*6,y=heightAt(x,z),h=.16+Math.pow(r(),1.8)*1.38;
-        b.add("rock",[0x7b786d,0x8d8980,0x6a7065,0x878372][j%4],x,y+h*.18,z,h*(1.6+r()),h,h*(.76+r()),.13,r()*tau,.19);
-        if(j%2===0)b.add("blob",0x666f54,x+h*.14,y+h*.52,z-.12,h*.70,h*.12,h*.52,0,r()*tau,.21);
+        b.add("rock",[0x7b7e76,0x8c8f86,0x67726b,0x87877a][j%4],x,y+h*.18,z,h*(1.6+r()),h,h*(.76+r()),.13,r()*tau,.19);
+        if(j%2===0)b.add("blob",0x4a7b45,x+h*.14,y+h*.52,z-.12,h*.70,h*.12,h*.52,0,r()*tau,.21);
       }
     }
     // Sloping, wind-shaped groups replace round crowns on featureless poles.
@@ -122,7 +226,8 @@
       leaf.setXYZ(i,x*bump+.16*y,y*bump,z*bump);
     }
     crownGeo.computeVertexNormals();
-    const foliage=[0x3c5140,0x4a5d45,0x596950,0x5c6c52,0x6d785a,0x476048];
+    // Luminous Ghibli highland tree canopy greens (cool emerald shade to warm sunlit sage).
+    const foliage=[0x354f43,0x456347,0x56744e,0x627e55,0x708759,0x426047];
     for(const [side,cx,cz,trees] of [[-1,54,-71,4],[1,63,-109,5],[-1,88,92,8],
         [1,47,55,5],[-1,35,-121,2],[1,122,108,7],[-1,134,-27,7],[1,79,5,3]]){
       for(let j=0;j<trees;j++){
@@ -144,21 +249,44 @@
       }
     }
     crownGeo.dispose();
-    return b.finish(new THREE.Group(),"castlePastureStoneAndScrub");
+    const out=b.finish(new THREE.Group(),"castlePastureStoneAndScrub");
+    // Sync hillside trees, rocks & wildflowers with the drifting cloud shadows and alpine haze.
+    out.material.onBeforeCompile=shader=>{
+      shader.uniforms.pastureClock=shared.clock;
+      shader.uniforms.pastureTravel=shared.travel;
+      shader.vertexShader=`varying vec2 detailWorldXZ;\n`+shader.vertexShader.replace("#include <begin_vertex>",`
+        #include <begin_vertex>
+        detailWorldXZ=(modelMatrix*vec4(transformed,1.0)).xz;`);
+      shader.fragmentShader=`uniform float pastureClock,pastureTravel;varying vec2 detailWorldXZ;\n${pastureAtmosphereGLSL}\n`+
+        shader.fragmentShader.replace("#include <color_fragment>",`
+          #include <color_fragment>
+          float cSh=sampleCloudShadow(vec2(detailWorldXZ.x,detailWorldXZ.y-pastureTravel),pastureClock);
+          diffuseColor.rgb*=mix(vec3(1.0),vec3(0.56,0.72,0.80),cSh*0.78);
+        `).replace("#include <fog_fragment>",`
+          #ifdef USE_FOG
+            float dFog=smoothstep(92.,460.,fogDepth);
+            vec3 dHaze=mix(vec3(.415,.495,.435),vec3(.478,.535,.492),smoothstep(255.,525.,fogDepth));
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,dHaze,dFog*.90);
+          #endif
+        `);
+    };
+    out.material.customProgramCacheKey=()=>"castlePastureDetailsGhibliV3";
+    return out;
   }
 
   function makeTerrain(s,kit){
     const {root,mobile}=s,width=950,nx=mobile?90:140,nz=mobile?62:100;
     const geo=new THREE.PlaneGeometry(width,section,nx,nz);geo.rotateX(-Math.PI/2);
     const p=geo.attributes.position,uv=geo.attributes.uv,col=new Float32Array(p.count*3);
-    const color=new THREE.Color(),damp=linear(0x4e5b48),sedge=linear(0x697b56),dry=linear(0x8a805b),soil=linear(0x75634e);
+    // Kazuo Oga / Ghibli gouache highland palette: velvety emerald lows -> lush alpine meadow -> warm sunlit sage-gold crests.
+    const color=new THREE.Color(),damp=linear(0x435943),sedge=linear(0x637650),dry=linear(0x858957),soil=linear(0x807054);
     for(let i=0;i<p.count;i++){
       // Concentrate detail where the walking camera can see the joins of grass and ground.
       const u=p.getX(i)/(width*.5),x=Math.sign(u)*Math.pow(Math.abs(u),1.48)*width*.5,z=p.getZ(i),f=z/section;
-      const broad=pastureNoise(x/19,f*14,14,83),bank=pastureNoise(x/47,f*7,7,19);
-      const sun=smooth(broad,.22,.81),wear=smooth(pastureNoise(x/10,f*29,29,51),.53,.84);
-      const tussocks=pastureNoise(x/5.5,f*57,57,19);
-      color.copy(damp).lerp(sedge,sun).lerp(dry,smooth(bank,.35,.84)*.80).lerp(soil,wear*.63).multiplyScalar(.89+tussocks*.21);
+      const broad=pastureNoise(x/22,f*14,14,83),bank=pastureNoise(x/47,f*7,7,19);
+      const sun=smooth(broad,.20,.82),wear=smooth(pastureNoise(x/12,f*29,29,51),.58,.86);
+      const tussocks=pastureNoise(x/6.5,f*57,57,19);
+      color.copy(damp).lerp(sedge,sun).lerp(dry,smooth(bank,.34,.84)*.72).lerp(soil,wear*.36).multiplyScalar(.90+tussocks*.20);
       col.set([color.r,color.g,color.b],i*3);p.setXYZ(i,x,heightAt(x,z),z);
       uv.setXY(i,x/2.7,f*119);
     }
@@ -175,44 +303,83 @@
     turf.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:turf});
     const contacts=Array.from({length:4},()=>new THREE.Vector4());
+    const shared={clock:{value:0},travel:{value:0},contacts};
     mat.onBeforeCompile=shader=>{
-      const vars="varying vec2 pastureWorld;varying vec2 pastureLocal;\n";
+      const vars="varying vec3 pastureWorldPos;varying vec2 pastureLocal;varying vec3 pastureWorldNorm;\n";
       shader.uniforms.clawContact={value:contacts};
+      shader.uniforms.pastureClock=shared.clock;
+      shader.uniforms.pastureTravel=shared.travel;
+      shader.uniforms.sunDirection={value:sun.position};
       shader.vertexShader=vars+shader.vertexShader.replace("#include <begin_vertex>",`
         #include <begin_vertex>
         pastureLocal=position.xz;
-        pastureWorld=(modelMatrix*vec4(position,1.0)).xz;`);
-      shader.fragmentShader=vars+`uniform vec4 clawContact[4];\n`+shader.fragmentShader.replace("#include <map_fragment>",`
-        vec2 local=pastureLocal;
-        vec2 under=local*vec2(.106,.03125)+vec2(local.y*.025,-local.x*.066)+.31;
-        vec3 leaf=mapTexelToLinear(texture2D(map,vUv)).rgb;
-        vec3 earth=mapTexelToLinear(texture2D(map,under)).rgb;
-        float grit=dot(leaf,vec3(.35,.51,.14));
-        float sod=dot(earth,vec3(.29,.56,.15));
-        float soilMask=texture2D(map,vec2(local.x*.034,local.y*.01875)+.24).r;
-        diffuseColor.rgb*=.52+.63*sod+grit*(.44+.56*smoothstep(.29,.53,soilMask));
-        float mineral=smoothstep(.46,.57,soilMask)*smoothstep(.11,.24,sod);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.14,.98,.83),mineral*.83);
-        diffuseColor.rgb*=mix(vec3(1.06,.98,.90),vec3(.87,1.04,.99),smoothstep(.29,.60,soilMask));
-        vec2 shadow=(pastureWorld-vec2(3.5,6.0))/vec2(27.,32.);
-        float cover=(1.0-smoothstep(.46,1.32,length(shadow)+.07*(soilMask-.38)))*.32;
-        float roots=0.;
-        for(int i=0;i<4;i++){
-          vec4 foot=clawContact[i];
-          vec2 delta=(pastureWorld-foot.xy)/foot.z;
-          roots=max(roots,(1.-smoothstep(.22,1.0,dot(delta,delta*vec2(1.0,.49))))*foot.w);
-        }
-        diffuseColor.rgb*=1.-min(.62,cover+roots);
-      `).replace("#include <fog_fragment>",`
-        #ifdef USE_FOG
-          float falloff=smoothstep(92.,468.,fogDepth);
-          vec3 haze=mix(vec3(.414,.465,.405),vec3(.48,.53,.491),smoothstep(275.,540.,fogDepth));
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,falloff*.91);
-        #endif
-      `);
+        pastureWorldPos=(modelMatrix*vec4(position,1.0)).xyz;
+        pastureWorldNorm=normalize(mat3(modelMatrix)*objectNormal);`);
+      shader.fragmentShader=vars+`uniform vec4 clawContact[4];uniform float pastureClock,pastureTravel;uniform vec3 sunDirection;\n${pastureAtmosphereGLSL}\n`+
+        shader.fragmentShader.replace("#include <map_fragment>",`
+          vec2 local=pastureLocal;
+          vec2 groundXZ=vec2(pastureWorldPos.x,pastureWorldPos.z-pastureTravel);
+          vec2 under=local*vec2(.106,.03125)+vec2(local.y*.025,-local.x*.066)+.31;
+          vec3 leaf=mapTexelToLinear(texture2D(map,vUv)).rgb;
+          vec3 earth=mapTexelToLinear(texture2D(map,under)).rgb;
+          float grit=dot(leaf,vec3(.35,.51,.14));
+          float sod=dot(earth,vec3(.29,.56,.15));
+          float soilMask=texture2D(map,vec2(local.x*.034,local.y*.01875)+.24).r;
+
+          // Painterly Kazuo Oga gouache grass carpet: broad color strokes + wind-combed grass grain.
+          float brush=pFbm(groundXZ*0.024);
+          vec2 combed=vec2(dot(groundXZ,vec2(0.8819,0.4714)),dot(groundXZ,vec2(-0.4714,0.8819)));
+          float strokeGrain=pNoise(combed*vec2(0.14,0.62)+vec2(brush*2.2));
+          float tuftMicro=pNoise(combed*vec2(0.55,1.85));
+          diffuseColor.rgb*=0.62+0.42*sod+grit*(0.32+0.34*smoothstep(.26,.58,soilMask));
+          diffuseColor.rgb*=mix(vec3(0.84,1.00,0.92),vec3(1.14,1.08,0.82),smoothstep(0.24,0.78,brush));
+          diffuseColor.rgb*=0.86+0.20*strokeGrain+0.08*tuftMicro;
+
+          // Subtle warm alpine soil/mineral accents on worn crests (keeps tactile depth without looking muddy).
+          float mineral=smoothstep(.52,.66,soilMask)*smoothstep(.14,.28,sod);
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.12,1.01,0.84),mineral*.52);
+
+          // Miyazaki slope hue shift: shadowed hill backs lean cool emerald-teal; sunlit slopes glow warm sage-gold.
+          vec3 sunDir=normalize(sunDirection);
+          float sunFace=clamp(dot(normalize(pastureWorldNorm),sunDir)*0.5+0.5,0.0,1.0);
+          diffuseColor.rgb*=mix(vec3(0.76,0.95,0.96),vec3(1.10,1.06,0.87),smoothstep(0.32,0.82,sunFace));
+
+          // Macro drifting Ghibli cumulus cloud shadows & synchronized sweeping wind-wave sheen!
+          float cloudSh=sampleCloudShadow(groundXZ,pastureClock);
+          float wWave=sampleWindWave(groundXZ,pastureClock);
+          vec3 viewDir=normalize(cameraPosition-pastureWorldPos);
+          float velvet=0.55+0.45*pow(1.0-max(0.0,dot(viewDir,normalize(pastureWorldNorm))),1.6);
+          float sunlit=1.0-cloudSh*0.80;
+          // Sweeping sunlit "grass sea waves" (风吹草浪) clearly readable from both 75m roof & overview.
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.17,1.12,0.84)+vec3(0.014,0.017,0.006),wWave*velvet*sunlit*0.36);
+
+          // Clustered sunlit alpine wildflower patches painted into the meadow shader (zero extra draw calls).
+          float meadowZone=smoothstep(18.0,42.0,abs(pastureWorldPos.x))*(1.0-mineral);
+          float patchNoise=pFbm(groundXZ*0.036+vec2(4.2,8.7));
+          float flowerPatch=smoothstep(0.54,0.72,patchNoise)*meadowZone;
+          float fCell=pHash(floor(groundXZ*0.85));
+          float fDot=smoothstep(0.82,0.95,fCell)*flowerPatch;
+          vec3 petalCol=mix(vec3(0.95,0.92,0.78),vec3(0.96,0.83,0.38),step(0.89,fCell));
+          petalCol=mix(petalCol,vec3(0.64,0.80,0.95),step(0.935,fCell));
+          diffuseColor.rgb=mix(diffuseColor.rgb,petalCol,fDot*0.36);
+
+          // Cool cerulean-teal cloud shadow across the valley (never grey/muddy shadow!).
+          diffuseColor.rgb*=mix(vec3(1.0),vec3(0.55,0.71,0.78),cloudSh*0.80);
+
+          // Castle body & 4 dynamic mechanical claw contact shadows + trampled-earth footprint under claws.
+          vec2 cGround=sampleCastleGround(pastureWorldPos.xz,clawContact);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.24,0.20,0.13),cGround.y*0.52);
+          diffuseColor.rgb*=1.0-cGround.x;
+        `).replace("#include <fog_fragment>",`
+          #ifdef USE_FOG
+            float falloff=smoothstep(92.,465.,fogDepth);
+            vec3 haze=mix(vec3(.415,.495,.435),vec3(.478,.535,.492),smoothstep(255.,530.,fogDepth));
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,falloff*.92);
+          #endif
+        `);
     };
-    mat.customProgramCacheKey=()=>"castleLayeredPasture";
-    const grass=grassClumps(s),details=pastureDetails(s,kit);
+    mat.customProgramCacheKey=()=>"castleGhibliPastureV3";
+    const grass=grassClumps(s,shared),details=pastureDetails(s,kit,shared);
     const tiles=[-1,0,1].map(i=>{
       const tile=new THREE.Group();tile.name="movingMeadowSection";root.add(tile);
       const ground=mesh(tile,geo,mat,"meadowGrassTerrain");ground.receiveShadow=true;
@@ -220,7 +387,7 @@
       grass.mount(tile);
       return {tile,origin:section*i};
     });
-    return {tiles,contacts,clock:grass.clock};
+    return {tiles,contacts,clock:shared.clock,travel:shared.travel};
   }
   function cloudTexture(r){
     const canvas=document.createElement("canvas");canvas.width=256;canvas.height=128;
@@ -240,30 +407,128 @@
     }
     const texture=new THREE.CanvasTexture(canvas);texture.encoding=THREE.sRGBEncoding;return texture;
   }
-  function atmosphere(s){
+  function mountainSky(s){
     const panorama=new THREE.TextureLoader().load("assets/castle/highland-horizon.webp");
     panorama.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     const skyMat=new THREE.ShaderMaterial({
-      uniforms:{landscape:{value:panorama}},side:THREE.BackSide,depthWrite:false,
+      uniforms:{landscape:{value:panorama},sunDirection:{value:sun.position}},side:THREE.BackSide,depthWrite:false,
       vertexShader:`varying vec3 dir;void main(){
         dir=position;
         vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
         gl_Position=clip.xyww;
       }`,
-      fragmentShader:`varying vec3 dir;uniform sampler2D landscape;
-        void main(){vec3 ray=normalize(dir);
-          float h=clamp(.19+1.27*asin(ray.y),.012,.993);
+      fragmentShader:`
+        varying vec3 dir;uniform sampler2D landscape;uniform vec3 sunDirection;
+        void main(){
+          vec3 ray=normalize(dir);
+          float up=max(ray.y,0.);
+          float haze=exp(-up*4.8);
+          vec3 blue=mix(vec3(.139,.372,.65),vec3(.51,.674,.795),haze);
+          blue=mix(blue,vec3(.148,.337,.62),smoothstep(.28,1.,up)*.60);
+          float sun=max(0.,dot(ray,normalize(sunDirection)));
+          blue+=vec3(.085,.064,.044)*pow(sun,12.);
+          // Retain the painted mountain silhouettes and fade their skyline into a clear live sky.
           float az=atan(ray.x,ray.z)/6.2831853+.5;
-          vec3 colour=texture2D(landscape,vec2(.003+.994*(1.-abs(mod(az*2.+.37,2.)-1.)),h)).rgb;
-          float horizon=1.-smoothstep(-.19,-.080,ray.y);
-          colour=mix(colour,vec3(.478,.53,.489),horizon);
-          colour=mix(colour,vec3(.20,.40,.65),smoothstep(.48,.81,ray.y));
-          gl_FragColor=vec4(colour,1.);}`
+          float h=clamp(.19+1.27*asin(ray.y),.012,.993);
+          vec3 mountain=texture2D(landscape,vec2(.003+.994*(1.-abs(mod(az*2.+.37,2.)-1.)),h)).rgb;
+          blue=mix(blue,mountain,1.-smoothstep(.047,.097,ray.y));
+          blue=mix(blue,vec3(.478,.53,.489),1.-smoothstep(-.19,-.080,ray.y));
+          gl_FragColor=vec4(blue,1.);
+        }`
     });
     skyMat.map=panorama;
     const shell=mesh(s.root,new THREE.SphereGeometry(1,48,32),skyMat,"castleHighlandSky");
     shell.frustumCulled=false;shell.renderOrder=-990;
-    return cloudTexture(s.r);
+    return skyMat;
+  }
+
+  function atmosphere(s){
+    const sky=mountainSky(s),clock={value:0};
+    const atlas=new THREE.TextureLoader().load("assets/castle/alpine-clouds.webp");
+    atlas.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    sky.addEventListener("dispose",()=>atlas.dispose());
+    const geo=new THREE.PlaneGeometry(1,1);
+    const vertexShader=`
+      varying vec2 cloudUv;
+      void main(){
+        cloudUv=uv;
+        vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        // Keep high clouds before the sky and behind all nearby scenery, including chimney smoke.
+        clip.z=clip.w*.99994;
+        gl_Position=clip;
+      }`;
+    const fragmentShader=`
+      varying vec2 cloudUv;
+      uniform sampler2D cloudArt;
+      uniform float skyTime,phase,strength,depthTint,ruffle;
+      uniform vec2 cell;
+      void main(){
+        vec2 uv=cloudUv;
+        float time=skyTime*.45+phase;
+        vec2 fold=vec2(
+          sin(uv.y*14.+uv.x*8.+time)+.37*cos(uv.x*33.-uv.y*25.-time*1.52),
+          cos(uv.x*17.-uv.y*6.-time*.81)+.41*sin(uv.y*29.+uv.x*17.+time*1.49)
+        );
+        uv+=fold*ruffle*mix(.46,1.,smoothstep(.15,.78,uv.y));
+        if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;
+        vec4 texel=texture2D(cloudArt,(cell+uv)*.5);
+        float soft=clamp(texel.a-(.025+.021*sin(uv.x*27.+time))*ruffle*36.,0.,1.);
+        if(soft<.006)discard;
+        vec3 tone=mix(texel.rgb,vec3(.70,.79,.87),depthTint);
+        gl_FragColor=vec4(tone,soft*strength);
+      }`;
+    // X and Z are world positions, Y is above the roof. Low cumulus, distant banks, and
+    // high cirrus drift at different speeds. The wide skirts crossfade at the wrap line.
+    const formations=[
+      [-174,205,-438,385,324,0,.98,1.72,.42],
+      [155,143,-395,304,201,1,.94,1.24,.33],
+      [416,189,-271,339,226,1,.95,1.48,.52],
+      [430,234,103,338,286,0,.97,1.78,.31],
+      [267,207,343,421,280,1,.99,1.59,.41],
+      [-82,162,365,304,260,0,.96,1.37,.54],
+      [-347,156,249,402,232,1,.98,1.59,.32],
+      [-440,218,-19,362,273,0,.96,1.64,.53],
+      [-328,119,-469,304,154,2,.77,1.20,.47],
+      [73,107,-655,411,175,2,.85,1.32,.40],
+      [585,115,-112,408,187,2,.85,1.15,.39],
+      [517,111,545,398,190,2,.88,1.24,.54],
+      [97,110,650,421,205,2,.85,1.47,.51],
+      [-520,109,521,407,184,2,.82,1.28,.46],
+      [-653,116,-266,411,191,2,.85,1.30,.29],
+      [-12,392,-476,569,245,3,.63,2.96,.88],
+      [520,440,-118,675,277,3,.53,3.23,.72],
+      [191,451,518,582,233,3,.62,3.04,.68],
+      [-473,387,332,600,254,3,.60,3.31,.79],
+      [-412,404,-262,591,225,3,.62,3.12,.87],
+      [215,194,-889,364,264,0,.88,1.41,.53],
+      [-325,155,-845,423,226,1,.96,1.58,.47],
+      [-86,407,886,658,266,3,.63,3.04,.81]
+    ];
+    const clouds=formations.map(([x,y,z,w,h,tile,alpha,vx,vz],i)=>{
+      const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,side:THREE.DoubleSide,depthWrite:false,
+        uniforms:{cloudArt:{value:atlas},skyTime:clock,phase:{value:i*1.74+.31},
+          cell:{value:new THREE.Vector2(tile%2,1-Math.floor(tile/2))},strength:{value:0},depthTint:{value:0},
+          ruffle:{value:tile===3?.019:.010+(i%5)*.0015}}});
+      const cloud=mesh(s.root,geo,mat,"castleDriftingCloud");
+      cloud.scale.set(w,h,1);cloud.frustumCulled=false;cloud.renderOrder=-950;
+      return {cloud,x,y,z,vx,vz,alpha,tile,roll:.09*Math.sin(i*2.13)};
+    });
+    // Independent wind and the castle's travel create parallax between the three altitude bands.
+    function advance(t,travelled){
+      clock.value=t;
+      for(const {cloud,x,y,z,vx,vz,alpha,tile,roll} of clouds){
+        const cx=wrap(x+vx*t+1024,2048)-1024;
+        const cz=wrap(z+vz*t+travelled+1024,2048)-1024;
+        const radius=Math.hypot(cx,cz);
+        const close=tile===3?1:smooth(radius,102,235);
+        cloud.position.set(cx,y+Math.sin(t*.083+x*.013)*3.1,cz);
+        cloud.rotation.set(0,Math.atan2(-cx,-cz),roll,"YXZ");
+        cloud.material.uniforms.strength.value=alpha*close*(1-smooth(radius,725,1005));
+        cloud.material.uniforms.depthTint.value=smooth(radius,400,985)*.33;
+        cloud.visible=cloud.material.uniforms.strength.value>.007;
+      }
+    }
+    return {advance,steamMap:cloudTexture(s.r)};
   }
   function primitives(batch){
     const shape=new THREE.Shape();shape.moveTo(-.5,-.5);shape.lineTo(.5,-.5);shape.lineTo(.5,.16);shape.quadraticCurveTo(.5,.53,0,.53);shape.quadraticCurveTo(-.5,.53,-.5,.16);shape.closePath();
@@ -337,9 +602,9 @@
         shader.uniforms.doorTint={value:linear(houseFinish.door)};
         shader.uniforms.surfaceSeed={value:houseFinish.seed};
       }
-      const decl="varying vec3 cPos; varying vec3 cNormal; varying vec3 cTint;\n";
-      shader.vertexShader=decl+shader.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\n cPos=position; cNormal=normal; cTint=color;");
+      const decl="varying vec3 cPos; varying vec3 cNormal; varying vec3 cTint;\n"+(armor?"varying float cContact;\n":"");
+      shader.vertexShader=decl+(armor?"attribute float forgeContact;\n":"")+shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n cPos=position; cNormal=normal; cTint=color;"+(armor?" cContact=forgeContact;":""));
       const f=houseFinish;
       const same=(rgb)=>{const c=linear(rgb);return 'distance(cTint,vec3('+[c.r,c.g,c.b].map(n=>n.toFixed(5)).join(',')+'))<0.002';};
       shader.fragmentShader=decl+`
@@ -348,6 +613,12 @@
         vec3 surfaceSample(vec2 uv,vec2 quadrant){
           vec3 s=texture2D(castleAtlas,(folded(uv)+quadrant)*.5).rgb;
           return s*s;
+        }
+        float paintBrush(vec3 p){
+          vec3 q=p*0.21;
+          float a=sin(q.x*1.7+cos(q.y*1.3+q.z*0.9));
+          float b=cos(q.z*1.5-sin(q.x*1.1+q.y*1.6));
+          return 0.5+0.5*(a*0.55+b*0.45);
         }
       `+shader.fragmentShader.replace("#include <color_fragment>",`
         #include <color_fragment>
@@ -358,39 +629,64 @@
                  surfaceSample(cPos.xz*.096+.31,vec2(0.,1.))*weights.y+
                  surfaceSample(cPos.xy*.096+.17,vec2(0.,1.))*weights.z;
         float ferric=clamp(dot(pat,vec3(.70,.23,.07))*2.2,0.,1.);
+        float brush=paintBrush(cPos+vec3(surfaceSeed*5.0));
         ${f?.timber?`
           vec2 grainUv=${f.timber==="horizontal"?"vec2(side.y*.74,side.x*.25+cPos.z*.12)":"vec2(side.x*.82,side.y*.30)"};
           vec3 woodGrain=surfaceSample(grainUv,vec2(0.,0.));
-          diffuseColor.rgb=cTint*(.56+1.5*dot(woodGrain,vec3(.35,.53,.12)))+woodGrain*.19;
+          diffuseColor.rgb=cTint*(.66+1.15*dot(woodGrain,vec3(.35,.53,.12)))+woodGrain*.14;
+          diffuseColor.rgb*=mix(.92,1.08,brush);
         `:armor?`
-          diffuseColor.rgb=mix(cTint*(.69+1.55*ferric),pat*.66,clamp(.18+ferric*.35,0.,.74));
+          float oxide=smoothstep(.009,.094,pat.r-pat.b*.86)*smoothstep(.058,.27,ferric);
+          vec3 steel=cTint*(.68+1.8*ferric)+vec3(.006,.009,.012)*(1.0-oxide);
+          vec3 oxidized=mix(cTint*(.73+1.52*ferric),pat*.68,.26);
+          // The atlas carries rust and hammer marks. Broad pigment variation only shifts the base tone.
+          float underside=1.0-smoothstep(-.73,-.03,n.y);
+          diffuseColor.rgb=mix(steel,oxidized,oxide)*mix(.92,.76,underside)
+                           *mix(.77,1.0,cContact)*mix(.93,1.07,brush);
         `:f?`
           if(distance(cTint,plasterTint)<.002){
-            diffuseColor.rgb=surfaceSample(side*.21+vec2(surfaceSeed,.13),vec2(1.,1.))*.76;
+            diffuseColor.rgb=surfaceSample(side*.21+vec2(surfaceSeed,.13),vec2(1.,1.))*.84*mix(.94,1.06,brush);
           }else if(distance(cTint,roofTint)<.002){
-            diffuseColor.rgb=surfaceSample(vec2(cPos.z*.24,cPos.y*.30)+.11,vec2(1.,0.))*.82;
+            diffuseColor.rgb=surfaceSample(vec2(cPos.z*.24,cPos.y*.30)+.11,vec2(1.,0.))*.90*mix(.93,1.07,brush);
           }else if(${same(wood)}||${same(0x705549)}||distance(cTint,doorTint)<.002){
-            diffuseColor.rgb=mix(cTint,surfaceSample(side*.38,vec2(0.,0.)),.71);
-          }else{diffuseColor.rgb*=.70+.73*ferric;}
-        `:`diffuseColor.rgb*=.65+.93*ferric;`}
+            diffuseColor.rgb=mix(cTint,surfaceSample(side*.38,vec2(0.,0.)),.58)*mix(.93,1.07,brush);
+          }else{diffuseColor.rgb*=(.78+.52*ferric)*mix(.94,1.06,brush);}
+        `:`diffuseColor.rgb*=(.76+.62*ferric)*mix(.93,1.07,brush);`}
       `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+.43*ferric-.18,.32,.98);`).replace("#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
-        metalnessFactor*=1.0-.85*ferric;`).replace("#include <normal_fragment_maps>",`
+        ${armor?"roughnessFactor=mix(.47,.87,oxide)+.08*(1.0-cContact);":"roughnessFactor=clamp(roughnessFactor+.28*ferric-.12,.42,.96);"}`).replace("#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
+        metalnessFactor*=${armor?"mix(1.0,.34,oxide)":"1.0-.70*ferric"};`).replace("#include <aomap_fragment>",`
+        #include <aomap_fragment>
+        vec3 pViewDir=normalize(vViewPosition);
+        float rimNdotV=abs(dot(normal,pViewDir));
+        // Subtle broken hand-inked Ghibli silhouette accent (never a uniform cartoon outline).
+        float inkBreak=smoothstep(.26,.78,paintBrush(cPos*1.45));
+        float inkRim=pow(clamp(1.0-rimNdotV,0.0,1.0),3.4)*inkBreak*${armor?".22":".18"};
+        reflectedLight.directDiffuse*=1.0-inkRim*.65;
+        reflectedLight.indirectDiffuse*=1.0-inkRim*.45;
+        ${armor?`
+          reflectedLight.indirectDiffuse*=mix(.64,1.0,cContact);
+          reflectedLight.indirectSpecular*=cContact;
+          reflectedLight.directSpecular*=mix(.72,1.0,oxide);
+        `:""}
+      `).replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
         vec3 dpX=dFdx(-vViewPosition),dpY=dFdy(-vViewPosition);
         vec3 axisX=cross(dpY,normal),axisY=cross(normal,dpX);
         float det=dot(dpX,axisX);
         float relief=dot(diffuseColor.rgb,vec3(.31,.54,.15));
-        normal=normalize(abs(det)*normal-sign(det)*.065*(dFdx(relief)*axisX+dFdy(relief)*axisY)+normal*.000001);
+        normal=normalize(abs(det)*normal-sign(det)*${armor?".095":".058"}*(dFdx(relief)*axisX+dFdy(relief)*axisY)+normal*.000001);
       `);
     };
-    material.customProgramCacheKey=()=>armor?"castleForgedIron":houseFinish?.timber?"castleWeatheredWood:"+houseFinish.timber:houseFinish?"castleDwelling":"castleFittingsV3";
+    material.customProgramCacheKey=()=>armor?"castlePainterlyIronV6":houseFinish?.timber?"castlePainterlyWoodV4:"+houseFinish.timber:houseFinish?"castlePainterlyDwellingV4":"castlePainterlyFittingsV4";
     return material;
   }
   function finishSurface(s,object,armor=false,home=null){
     const previous=object.material;
-    const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:previous.side,roughness:home ? .88 : .74,metalness:home ? .05 : .33});
-    if(s.reflection){mat.envMap=s.reflection;mat.envMapIntensity=home ? .004 : .020;mat.userData.castleReflection=mat.envMapIntensity;}
+    const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:previous.side,roughness:home?.88:.78,metalness:armor?.65:(home?.04:.29)});
+    if(s.reflection){
+      mat.envMap=s.reflection;mat.envMapIntensity=armor?.11:(home?.008:.041);
+      mat.userData.castleReflection=mat.envMapIntensity;
+    }
     // The venue's disposal walk owns material textures through standard material slots.
     mat.map=s.atlas;
     weathered(mat,armor,home);
@@ -408,14 +704,25 @@
     [[-.94,-.30],[-.57,-.49],[.71,-.39],[.87,-.16],[.25,.08],[.17,.31],[-.51,.29],[-.84,.47]]
   ];
 
-  function forgedShell(s,parent,c,kit,{name,seed,scale,skin,tint,repairs}){
+  function forgedShell(s,parent,c,kit,{name,seed,scale,skin,tint,repairs,contacts}){
     // Give each vessel a repeatable repair history, independent of paint, plants or device LOD.
     let state=Math.round(seed*104729)>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
-    const positions=[],normals=[],colors=[],indices=[];
+    const positions=[],normals=[],colors=[],indices=[],contactLight=[];
+    // Estimate how much sky light is blocked by the adjoining vessels at each vertex.
+    // It stays on the surface as the hull moves and also works with post-processing off.
     const vertex=(p,n,color)=>{
       const index=positions.length/3;
       positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);colors.push(color.r,color.g,color.b);
+      let contact=0;
+      for(const {x,y,z,rx,ry,rz} of contacts){
+        const dx=x-p.x,dy=y-p.y,dz=z-p.z;
+        const d=(dx/rx)**2+(dy/ry)**2+(dz/rz)**2;
+        if(d>1.62)continue;
+        const facing=(n.x*dx+n.y*dy+n.z*dz)/Math.max(.01,Math.hypot(dx,dy,dz));
+        contact=Math.max(contact,(1-smooth(d,.86,1.62))*smooth(facing,-.23,.53));
+      }
+      contactLight.push(1-contact*.78);
       return index;
     };
     const pole=Math.PI*.5;
@@ -594,6 +901,7 @@
     for(const [a,e,width,height,roll] of repairs)layPatch(a,e,width,height,roll);
     const geo=new THREE.BufferGeometry();
     for(const [key,array] of [["position",positions],["normal",normals],["color",colors]])geo.setAttribute(key,new THREE.Float32BufferAttribute(array,3));
+    geo.setAttribute("forgeContact",new THREE.Float32BufferAttribute(contactLight,1));
     geo.setIndex(indices);geo.computeBoundingSphere();
     const shell=mesh(parent,geo,new THREE.MeshStandardMaterial(),name);
     shell.userData.stockSeed=seed;
@@ -615,7 +923,7 @@
     ];
   }
 
-  function armoredBulb(s,c,kit,body){
+  function armoredBulb(s,c,kit,body,contacts){
     const {x,y,z,rx,ry,rz,palette,seed}=body;
     const shades=palette.map(linear);
     function skin(a,e){
@@ -624,7 +932,7 @@
       return v(x+ce*Math.sin(a)*rx*bulge+se*.95,y+se*ry,z+ce*Math.cos(a)*rz*bulge);
     }
     const tint=(a,e)=>shades[0].clone().lerp(shades[2],.47+.29*Math.sin(2*a+seed)*Math.cos(e)).multiplyScalar(.78+.13*Math.sin(e*2-seed));
-    forgedShell(s,s.root,c,kit,{name:"rivetedBoilerArmor",seed,scale:Math.min(rx,ry,rz),skin,tint,repairs:shellRepairs(seed)});
+    forgedShell(s,s.root,c,kit,{name:"rivetedBoilerArmor",seed,scale:Math.min(rx,ry,rz),skin,tint,repairs:shellRepairs(seed),contacts});
   }
   function duct(c,kit,points,radius,col, collars=true){
     const path=new THREE.CatmullRomCurve3(points);
@@ -833,12 +1141,18 @@
   }
   // A rolled pressure vessel has a flared shoulder, a pinched waist, and a separately forged cap.
   // Ring coordinates follow the local centreline so a canted tower still joins its neighbours.
-  function pressureTower(s,kit,spec){
+  function pressureTower(s,kit,spec,neighbours){
     const [x,y,z,rx,rz,height,lean,variant]=spec;
     const pivot=new THREE.Group();pivot.position.set(x,y,z);pivot.name="castlePressureTurret";s.root.add(pivot);
     const rings=[[0,.67],[.07,.80],[.14,.88],[.23,.81],[.36,.76],[.51,.84],[.55,.97],[.59,1.02],[.63,1.01],[.66,.94],[.76,.93],[.85,.83],[.93,.63],[.98,.36],[1,.045]];
     const c=builder(kit);
-    const tin=linear(variant%2?0x69514b:0x706052),cap=linear(variant%3?0x556160:0x5c6067);
+    const [base,top]=[
+      [0x795344,0x596d78],[0x505e67,0x465b6b],[0x6e5142,0x526967],
+      [0x574640,0x695855],[0x3f5658,0x5b736d],[0x60534a,0x686052]
+    ][variant];
+    const tin=linear(base),cap=linear(top);
+    const contacts=neighbours.filter(other=>other!==spec).map(([nx,ny,nz,rx,rz,h,l])=>
+      ({x:nx-x+l*.5,y:ny-y+h*.52,z:nz-z+l*.08,rx:rx*.92,ry:h*.43,rz:rz*.92}));
     function slope(index){
       if(index===0||index===rings.length-1)return 0;
       const [x,y]=rings[index], [lo,a]=rings[index-1], [hi,b]=rings[index+1];
@@ -865,7 +1179,7 @@
       [4.05,-.39,.42,.57,-.40]
     ].map(([a,e,w,h,r],i)=>[a+variant*.67,e+Math.sin(i+variant)*.14,w,h,r+.21*variant]);
     forgedShell(s,pivot,c,kit,{
-      name:"turretShell",seed:18+variant*.83,scale:Math.min(rx,rz),repairs,
+      name:"turretShell",seed:18+variant*.83,scale:Math.min(rx,rz),repairs,contacts,
       skin:(a,e)=>skin(.5+.5*Math.sin(e),a),
       tint:(a,e)=>tin.clone().lerp(cap,smooth(e,.21,.81))
         .multiplyScalar(.79+.16*Math.sin(a*2+variant+e)*Math.cos(e)+.07*Math.cos(a*3-3*e))
@@ -892,11 +1206,12 @@
 
   function upperWorks(s,kit){
     // Staggered fore and aft centres keep the roof unobstructed and the skyline off balance.
-    for(const spec of [
+    const towers=[
       [-1,-38,4,15.2,17.8,34.9,1.5,2],[-6.8,-29.4,-5.6,11.1,12.8,27.7,-.9,0],
       [7.0,-41.3,-17.1,10.0,10.5,27.4,2.5,3],[-14.1,-39,-9.6,7.3,8.3,18.3,-2.7,1],
       [9.4,-32.8,13.5,9.1,10.9,25.2,1.2,4],[-10.8,-26.2,17.8,7.3,7.6,22.4,-1.6,5]
-    ])pressureTower(s,kit,spec);
+    ];
+    for(const spec of towers)pressureTower(s,kit,spec,towers);
     // Brick drum seated into the shoulder under the playing surface, with a projecting
     // wheelhouse, an off-centre watch cupola and timber braces under the eaves.
     const crown=builder(kit),wall=0xbaa986,tile=0x865246;
@@ -932,6 +1247,47 @@
       }
       crane.rod(b,v(side*10.4,-3,10),.046,iron,true);
       crane.cyl(0x766855,b.x,b.y-.46,b.z,.6,.85,.51);
+    }
+
+    // Short, bent flues sit outside the shell. The roofline stays clear of their cowls.
+    for(const [points,radius,color] of [
+      [[v(-15.8,-22,-11.2),v(-18.6,-20,-12.8),v(-19.8,-15.4,-13.6),v(-19.1,-10.6,-14.3)],.75,0x52616a],
+      [[v(-19.2,-30.5,-15.5),v(-22,-28.0,-16.8),v(-23.8,-25.2,-18.1),v(-24.5,-22.1,-18.1)],.63,0x6b5246],
+      [[v(15.2,-17.5,14.8),v(18.2,-15.2,17.1),v(19.1,-9.2,17.8),v(20.6,-5.4,18.2)],.83,0x575653]
+    ]){
+      duct(crane,kit,points,radius,color,false);
+      const foot=points[0],bend=points[1],mouth=points.at(-1);
+      crane.rod(foot,foot.clone().lerp(bend,.20),radius*2.45,soot,true);
+      const stem=mouth.clone().sub(points.at(-2)).normalize();
+      crane.rod(mouth.clone().addScaledVector(stem,-.46),mouth,radius*2.28,0x766759,true);
+      crane.rod(mouth.clone().addScaledVector(stem,.16),mouth.clone().addScaledVector(stem,.40),radius*2.52,iron,true);
+      for(const side of [-1,1]){
+        const a=mouth.clone().add(v(side*radius*.74,-.12,0));
+        crane.rod(a,a.clone().addScaledVector(stem,.36),.16,iron,true);
+      }
+    }
+    // The cantilevered lookout sits on diagonal corbels off the shoulder.
+    const gx=-21.6,gy=-22.2,gz=-11.8;
+    crane.b.box(wood,gx,gy,gz,6.6,.42,4.8,0,-.22,.05);
+    crane.b.box(iron,gx,gy-.32,gz,6.9,.26,5.1,0,-.22,.05);
+    for(const oz of [-2.1,2.1]){
+      crane.rod(v(gx-2.4,gy-.3,gz+oz),v(-13.8,gy-6.8,gz+oz*.7),.34,iron);
+      crane.rod(v(gx+1.8,gy-.3,gz+oz),v(-14.2,gy-5.4,gz+oz*.7),.28,iron);
+      crane.rod(v(gx-2.8,gy+.1,gz+oz),v(gx-2.8,gy+2.2,gz+oz),.14,iron);
+      crane.rod(v(gx+2.2,gy+.1,gz+oz),v(gx+2.2,gy+2.2,gz+oz),.14,iron);
+    }
+    crane.rod(v(gx-2.8,gy+2.1,gz-2.1),v(gx-2.8,gy+2.1,gz+2.1),.13,wood);
+    crane.rod(v(gx-2.8,gy+2.1,gz-2.1),v(gx+2.2,gy+2.1,gz-2.1),.13,wood);
+    crane.rod(v(gx-2.8,gy+2.1,gz+2.1),v(gx+2.2,gy+2.1,gz+2.1),.13,wood);
+    // Overhead iron crane-jib + hanging signal lantern on the gantry corner.
+    crane.rod(v(gx-2.6,gy+2.1,gz-2.0),v(gx-4.8,gy+4.8,gz-3.2),.15,iron,true);
+    crane.rod(v(gx-4.8,gy+4.8,gz-3.2),v(gx-4.8,gy+2.9,gz-3.2),.06,iron,true);
+    crane.cyl(brass,gx-4.8,gy+2.4,gz-3.2,.48,.92,.48);
+    // Elbows follow the shoulder into the drum instead of crossing it with straight rails.
+    for(const [mx,mz] of [[-16.4,-8.2],[-13.5,-15.8],[14.8,11.4]]){
+      const side=Math.sign(mx);
+      duct(crane,kit,[v(mx,-16.5,mz),v(mx+side*1.1,-22,mz+.5),
+        v(mx+side*1.3,-26.6,mz+1.4),v(mx-side*.6,-30.1,mz+2.7)],.33,0x55676f,false);
     }
     finishSurface(s,crane.b.finish(s.root,"riggingAndDerricks"));
 
@@ -1132,9 +1488,9 @@
   function makeHull(s,kit){
     let c=builder(kit),{b,cyl,rod}=c;
     const start=s.root.children.length;
-    const rust=[0x6b524d,0x735246,0x80594c,0x5b4949,0x8b644e,0x6d544a];
-    const cold=[0x505f64,0x5a6c70,0x69736f,0x494f58,0x6e6e62,0x626d6e];
-    const crown=[0x5a676d,0x69756c,0x495761,0x6f6c5e,0x5b6867];
+    const rust=[0x77483a,0x835545,0x935d47,0x644748,0x8b644e,0x715249];
+    const cold=[0x41525e,0x516775,0x506573,0x414954,0x667172,0x62717a];
+    const crown=[0x46635f,0x59746b,0x506269,0x666e60,0x587169];
     const bulbs=[
       {x:-.7,y:-19.9,z:2.7,rx:20.7,ry:17.65,rz:24.2,palette:rust,seed:.9},
       {x:-7.6,y:-9.5,z:-3.3,rx:11.5,ry:8.10,rz:15.9,palette:cold,seed:2.3},
@@ -1147,7 +1503,12 @@
       {x:9.8,y:-18.2,z:22.4,rx:12.15,ry:10.5,rz:8.1,palette:cold,seed:3.9},
       {x:-8.75,y:-29.25,z:-12.8,rx:8.3,ry:6.75,rz:9.2,palette:cold,seed:4.9}
     ];
-    for(const pod of bulbs)armoredBulb(s,c,kit,pod);
+    for(const pod of bulbs){
+      const adjacent=bulbs.filter(other=>other!==pod&&
+        Math.hypot((pod.x-other.x)/(pod.rx+other.rx),(pod.y-other.y)/(pod.ry+other.ry),
+          (pod.z-other.z)/(pod.rz+other.rz))<1.2);
+      armoredBulb(s,c,kit,pod,adjacent);
+    }
 
     // Brass eyes above the overlapping front plates, with a long, asymmetric lower jaw.
     for(const [x,y,z,diam,angle] of [[-1.6,-7.15,-28.65,3.48,-.33],[5.04,-6.5,-29.11,2.81,.23],[-4.7,-19.8,-31.0,2.0,-.57],[7.5,-20.2,-32.07,1.94,.48]]){
@@ -1180,10 +1541,10 @@
 
     // Oversized ribbed elbows crawl over the boiler and connect to separate side tanks.
     const pipes=[
-      {p:[v(-4.7,-20.9,-30.2),v(-9.6,-21.32,-31.2),v(-15.2,-19.65,-25.4),v(-17.6,-16.5,-22.1),v(-17.8,-13.4,-22)],r:.91,c:0x939084},
+      {p:[v(-4.7,-20.9,-30.2),v(-9.6,-21.32,-31.2),v(-15.2,-19.65,-25.4),v(-17.6,-16.5,-22.1),v(-17.8,-13.4,-22)],r:.91,c:0x5d6c70},
       {p:[v(-23,-20.9,-12.3),v(-26.7,-19.6,-9.1),v(-26.1,-23.6,-3.2),v(-20.4,-30.1,3.6),v(-17.8,-31.9,8.6)],r:1.30,c:0x747b76},
       {p:[v(-15.6,-10.9,8.0),v(-23.1,-11.8,9.1),v(-26.0,-16.4,13.05),v(-25,-22.0,18.8),v(-20.4,-24.7,23.4)],r:1.09,c:0x81685a},
-      {p:[v(9.5,-16.9,-23.5),v(14.8,-17.25,-25.7),v(21,-21.50,-18),v(23.6,-22.8,-9.4),v(19.5,-19.8,-6.6)],r:1.02,c:0x8b8174},
+      {p:[v(9.5,-16.9,-23.5),v(14.8,-17.25,-25.7),v(21,-21.50,-18),v(23.6,-22.8,-9.4),v(19.5,-19.8,-6.6)],r:1.02,c:0x69716a},
       {p:[v(21,-10.2,-1),v(27.5,-10.1,3.6),v(29.5,-17.45,10.15),v(22.15,-22.5,19.2),v(15,-21.3,26.5)],r:1.18,c:0x777f78},
       {p:[v(17.35,-26.15,7.35),v(23.5,-26.2,12.7),v(22.4,-29.4,22.5),v(17.9,-29.15,26.35),v(14.4,-26.3,26.2)],r:.74,c:0x9c7560},
       {p:[v(-8.5,-28,-17),v(-10,-30,-22),v(-12.5,-31,-23),v(-14,-29,-18),v(-12,-24,-14)],r:.86,c:0x657074}
@@ -1247,6 +1608,49 @@
     stair(c,kit,v(15.99,-2.1,.62),v(18.9,-8.25,-3.68),1.12);
     stair(c,kit,v(24.97,-16.6,4.35),v(25.81,-22.38,9.12),.93);
     stair(c,kit,v(-9.5,.016,17.95),v(-15.8,-4.25,21.45),1.01);
+
+    // Silhouette-breaking steampunk hardware: riveted boiler drums, crooked side exhaust vents,
+    // iron structural buttress ribs & exposed brass piston struts breaking the smooth hull curves.
+    for(const [bx,by,bz,rad,len,rz,col] of [
+      [-23.4,-16.8,-4.2,2.15,7.4,.36,0x556973],
+      [22.8,-12.6,-6.8,1.95,6.8,-.32,0x7d5748],
+      [-15.4,-24.6,-21.8,1.75,5.9,.28,0x4c6169],
+      [18.2,-23.2,-14.5,1.85,6.2,-.41,0x855c47]
+    ]){
+      cyl(col,bx,by,bz,rad,len,rad,0,0,rz);
+      for(const off of [-len*.34,0,len*.34]){
+        cyl(iron,bx-Math.sin(rz)*off,by+Math.cos(rz)*off,bz,rad*1.08,.34,rad*1.08,0,0,rz);
+      }
+      // Structural iron mounting brackets anchoring each boiler drum into the hull.
+      const dir=bx<0?1:-1;
+      rod(v(bx,by+len*.25,bz),v(bx+dir*4.2,by+len*.35,bz),.34,iron);
+      rod(v(bx,by-len*.25,bz),v(bx+dir*4.6,by-len*.15,bz),.34,iron);
+      // Brass pressure cap & valve wheel.
+      cyl(brass,bx-Math.sin(rz)*(len*.53),by+Math.cos(rz)*(len*.53),bz,rad*.58,.52,rad*.58,0,0,rz);
+    }
+    // Crooked secondary industrial exhaust pipes jutting asymmetrically from the shoulders.
+    for(const [sx,sy,sz,dx,dy,dz,rad] of [
+      [-18.8,-8.2,-10.4,-4.2,6.8,-2.4,.78],
+      [17.4,-7.5,11.2,3.9,7.4,2.1,.72],
+      [-14.2,-14.0,-24.2,-3.6,5.8,-3.1,.68],
+      [13.6,-16.8,23.8,3.4,6.4,2.8,.70]
+    ]){
+      const p0=v(sx,sy,sz),p1=v(sx+dx*.55,sy+dy*.45,sz+dz*.55),p2=v(sx+dx,sy+dy,sz+dz);
+      rod(p0,p1,rad,0x49565e);rod(p1,p2,rad*.86,0x5e524a);
+      cyl(copper,p2.x,p2.y+.25,p2.z,rad*1.28,.46);
+      cyl(iron,p2.x,p2.y+.65,p2.z,rad*1.02,.52);
+    }
+    // External diagonal iron trusses & brass linkage rods lacing across the lower flanks.
+    for(const [a,d,col,rad] of [
+      [v(-21.2,-13.0,-11.5),v(-15.5,-26.5,-16.2),iron,.28],
+      [v(-22.5,-17.5,2.2),v(-16.0,-28.0,-6.5),brass,.24],
+      [v(20.6,-10.5,-3.2),v(24.5,-21.2,6.4),iron,.28],
+      [v(17.2,-19.8,-17.5),v(11.4,-29.2,-23.0),brass,.24]
+    ]){
+      rod(a,d,rad,col);
+      b.add("blob",brass,a.x,a.y,a.z,rad*2.2,rad*2.2,rad*2.2);
+      b.add("blob",brass,d.x,d.y,d.z,rad*2.2,rad*2.2,rad*2.2);
+    }
 
     const fittings=b.finish(s.root,"salvagedEngineRoom");finishSurface(s,fittings);
     const belly=new THREE.Group();belly.name="suspendedLowerHull";belly.position.set(0,lowerDeck-25,0);
@@ -1429,11 +1833,14 @@
       const f=shoe.b;
       for(const [part,code] of [[upper,0],[lower,1]]){
         const col=code?0x4d5b5e:0x514b43;
-        part.cyl(col,0,0,0,code?1.19:1.8,.89,code?1.31:1.92);
-        part.b.box(code?0x795b46:0x77746a,0,0,-.16,code?.75:1.25,.74,code?1.32:1.71);
+        part.cyl(col,0,0,0,code?1.36:2.05,.92,code?1.48:2.18);
+        part.b.box(code?0x795b46:0x77746a,0,0,-.18,code?.92:1.48,.78,code?1.52:1.96);
+        // Heavy riveted outer armor greave + dual parallel load-bearing hydraulic rods.
+        part.b.box(iron,side*(code?.78:1.08),0,-.22,.28,.82,code?1.18:1.58);
         for(const n of [-1,1]){
-          part.cyl(brass,n*(code?.51:.76),0,.04,.26,.70,.26);
-          for(const y of [-.33,-.16,.10,.36])part.b.box(n>0?copper:0x8e8a73,0,y,0,code?1.19:1.72,.033,code?1.42:1.94);
+          part.cyl(brass,n*(code?.62:.92),0,.08,.30,.76,.30);
+          part.cyl(iron,n*(code?.58:.86),0,-.46,.22,.78,.22);
+          for(const y of [-.33,-.16,.10,.36])part.b.box(n>0?copper:0x8e8a73,0,y,0,code?1.38:1.98,.045,code?1.62:2.18);
         }
       }
       f.add("blob",0x534a40,0,-.045,.08,1.03,.41,.91);
@@ -1600,7 +2007,10 @@
     if(!castle)return;
     const travelled=t*travelSpeed;
     for(const {tile,origin} of castle.tiles)tile.position.z=wrap(origin+travelled+section*1.5,section*3)-section*1.5;
-    castle.pasture.clock.value=t;
+    castle.pasture.clock.value=t;castle.pasture.travel.value=travelled;castle.advanceClouds(t,travelled);
+    if(castle.motes)castle.motes(t);
+    if(castle.birds)castle.birds(t);
+    if(castle.steamValves)castle.steamValves(t);
     for(const [index,leg] of castle.legs.entries()){
       poseLeg(leg,t);
       const foot=leg.foot.position,lift=foot.y-groundY-.45;
@@ -1680,10 +2090,128 @@
     sides.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));sides.setIndex(indices);sides.computeVertexNormals();
     finishSurface(s,mesh(s.root,sides,new THREE.MeshStandardMaterial(),"castleSplinteredDeckEnds"),false,{timber:"horizontal"});
   }
+  // Sunlit alpine dandelion seeds / breeze motes drifting past the rooftop & lower air,
+  // tying the windy pasture 75m below to the castle court without cluttering gameplay.
+  function meadowDriftMotes(s){
+    const n=s.mobile?48:92,r=s.r;
+    const base=new Float32Array(n*3),pos=new Float32Array(n*3),seed=new Float32Array(n*3);
+    for(let i=0;i<n;i++){
+      const ring=i<n*.55;
+      const x=(r()-.5)*(ring?46:130),y=ring?(-5+r()*16):(-52+r()*46),z=(r()-.5)*(ring?64:140);
+      base[i*3]=pos[i*3]=x;base[i*3+1]=pos[i*3+1]=y;base[i*3+2]=pos[i*3+2]=z;
+      seed[i*3]=r()*tau;seed[i*3+1]=.45+r()*.75;seed[i*3+2]=ring?1:0;
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=32;
+    const ctx=canvas.getContext("2d");
+    const g=ctx.createRadialGradient(16,16,1,16,16,15);
+    g.addColorStop(0,"rgba(255,253,232,1)");g.addColorStop(.45,"rgba(242,248,206,.55)");g.addColorStop(1,"rgba(242,248,206,0)");
+    ctx.fillStyle=g;ctx.fillRect(0,0,32,32);
+    const tex=new THREE.CanvasTexture(canvas);tex.encoding=THREE.sRGBEncoding;
+    const mat=new THREE.PointsMaterial({map:tex,size:.23,transparent:true,opacity:.54,depthWrite:false,sizeAttenuation:true,color:0xe9e7ca});
+    const pts=new THREE.Points(geo,mat);pts.name="castleMeadowDriftMotes";pts.frustumCulled=false;
+    s.root.add(pts);
+    return t=>{
+      const attr=geo.attributes.position,arr=attr.array;
+      for(let i=0;i<n;i++){
+        const ph=seed[i*3],spd=seed[i*3+1],ring=seed[i*3+2]>.5;
+        const spanX=ring?46:130,spanZ=ring?64:140;
+        const x=wrap(base[i*3]+t*2.1*spd+spanX*.5,spanX)-spanX*.5;
+        const z=wrap(base[i*3+2]+t*(1.4*spd+travelSpeed*.35)+spanZ*.5,spanZ)-spanZ*.5;
+        const y=base[i*3+1]+Math.sin(t*1.15*spd+ph)*1.1+Math.cos(t*.55+ph*1.7)*.55;
+        arr[i*3]=x;arr[i*3+1]=y;arr[i*3+2]=z;
+      }
+      attr.needsUpdate=true;
+    };
+  }
+  // Graceful Miyazaki alpine birds gliding in wide lazy arcs around & ahead of the moving castle.
+  function soaringBirds(s){
+    const count=s.mobile?5:8,r=s.r;
+    const mat=new THREE.MeshBasicMaterial({color:0xfaf6e8,side:THREE.DoubleSide});
+    const wingGeo=new THREE.BufferGeometry();
+    wingGeo.setAttribute("position",new THREE.Float32BufferAttribute([
+      0,0,.42,  .18,.04,-.10,  0,0,-.48,
+      0,0,.42,  -.18,.04,-.10, 0,0,-.48
+    ],3));
+    const leftGeo=new THREE.BufferGeometry();
+    leftGeo.setAttribute("position",new THREE.Float32BufferAttribute([
+      0,0,.22,  -1.45,.18,-.08,  0,0,-.26,
+      -1.45,.18,-.08,  -2.25,.05,-.28,  0,0,-.26
+    ],3));
+    const rightGeo=new THREE.BufferGeometry();
+    rightGeo.setAttribute("position",new THREE.Float32BufferAttribute([
+      0,0,.22,  0,0,-.26,  1.45,.18,-.08,
+      1.45,.18,-.08,  0,0,-.26,  2.25,.05,-.28
+    ],3));
+    const flock=[];
+    for(let i=0;i<count;i++){
+      const g=new THREE.Group();g.name="castleSoaringBird";
+      const body=new THREE.Mesh(wingGeo,mat);
+      const lW=new THREE.Mesh(leftGeo,mat),rW=new THREE.Mesh(rightGeo,mat);
+      g.add(body,lW,rW);
+      const sc=.55+r()*.42;g.scale.setScalar(sc);
+      s.root.add(g);
+      flock.push({
+        g,lW,rW,
+        cx:(r()-.5)*40,cy:-22+r()*46,cz:(r()-.5)*40,
+        rx:44+r()*42,rz:48+r()*48,
+        speed:(.11+r()*.08)*(i%2?1:-1),phase:r()*tau,flap:3.6+r()*1.8
+      });
+    }
+    return t=>{
+      for(const b of flock){
+        const a=t*b.speed+b.phase;
+        const x=b.cx+Math.cos(a)*b.rx,z=b.cz+Math.sin(a)*b.rz;
+        const y=b.cy+Math.sin(a*2.0+b.phase)*3.8;
+        const dx=-Math.sin(a)*b.rx*b.speed,dz=Math.cos(a)*b.rz*b.speed;
+        b.g.position.set(x,y,z);
+        b.g.rotation.y=Math.atan2(dx,dz);
+        b.g.rotation.z=Math.sign(b.speed)*-.22;
+        const glide=Math.sin(t*b.flap+b.phase);
+        const beat=glide>.35?Math.sin((t*b.flap+b.phase)*2.2)*.48:.12*glide;
+        b.lW.rotation.z=beat;b.rW.rotation.z=-beat;
+      }
+    };
+  }
+  // Intermittent white pressurized steam puffs venting from side hull boiler valves in stride rhythm.
+  function steamValves(s,steamMap){
+    const nozzles=[
+      {x:-23.5,y:lowerDeck-15.5,z:-4.2,dx:-1.0,dy:.55,dz:-.2,phase:0},
+      {x:22.8,y:lowerDeck-11.5,z:-6.8,dx:1.0,dy:.60,dz:.2,phase:.5}
+    ];
+    const puffs=[];
+    for(const nz of nozzles){
+      for(let i=0;i<3;i++){
+        const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:steamMap,color:0xf6f8fb,transparent:true,depthWrite:false,opacity:0}));
+        sp.name="castleValveSteam";s.root.add(sp);
+        puffs.push({sp,nz,offset:i*.14});
+      }
+    }
+    return t=>{
+      for(const p of puffs){
+        const cyc=wrap(t/stepTime+p.nz.phase-p.offset,1);
+        const active=cyc<.38?cyc/.38:0;
+        if(active<=0){p.sp.material.opacity=0;continue;}
+        const grow=1.4+active*5.8;
+        p.sp.position.set(
+          p.nz.x+p.nz.dx*active*6.2,
+          p.nz.y+p.nz.dy*active*5.4+active*active*2.2,
+          p.nz.z+p.nz.dz*active*4.0+active*travelSpeed*.55
+        );
+        p.sp.scale.set(grow,grow*.88,1);
+        p.sp.material.opacity=Math.sin(active*Math.PI)*.42;
+      }
+    };
+  }
   function build(s,batch,supports,deckTexture){
     const kit=primitives(batch);
-    const pasture=makeTerrain(s,kit),steamMap=atmosphere(s);
+    const pasture=makeTerrain(s,kit),{advance:advanceClouds,steamMap}=atmosphere(s);
+    const motes=meadowDriftMotes(s),birds=soaringBirds(s),valves=steamValves(s,steamMap);
     s.sprung=[];
+    const rimLight=new THREE.DirectionalLight(0x96bfe9,.31);
+    rimLight.position.set(45,12,9);
+    s.root.add(rimLight,rimLight.target);
     s.reflection=window.AIBACharacterShading?.getVenueEnv("flowerCourt");
     s.atlas=new THREE.TextureLoader().load("assets/castle/salvaged-surfaces.webp");
     s.atlas.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -1695,14 +2223,15 @@
       leg.dust=new THREE.Sprite(new THREE.SpriteMaterial({map:steamMap,color:0xc2ad6f,depthWrite:false,opacity:0}));
       leg.dust.name="stepDust";s.root.add(leg.dust);
     }
-    s.castle={pasture,tiles:pasture.tiles,legs,movingBoard,gears:gears(s,kit),...flagsAndSteam(s,kit,stacks),propeller:sternPropeller(s,kit),visitor:turnipVisitor(s,kit),lastTime:s.time,distance:0};
+    s.castle={pasture,advanceClouds,motes,birds,steamValves:valves,tiles:pasture.tiles,legs,movingBoard,gears:gears(s,kit),...flagsAndSteam(s,kit,stacks),propeller:sternPropeller(s,kit),visitor:turnipVisitor(s,kit),lastTime:s.time,distance:0};
     kit.dispose();update(s);
   }
   function overview(pos,look,aspect,time=0){
     const scale=aspect<1?Math.min(1.8,1+(1-aspect)*.98):1;
-    const azimuth=.94+Math.sin(time*.079)*.36;
-    pos.set(-Math.cos(azimuth)*83*scale,-44.0+3.0*scale,COURT.midZ-Math.sin(azimuth)*98*scale);
-    look.set(0,-30.7,0);
+    const azimuth=.98+Math.sin(time*.079)*.34;
+    // Heroic Miyazaki low-angle framing: foreground rolling pasture below, towering castle & clouds above.
+    pos.set(-Math.cos(azimuth)*84*scale,-49.2+3.2*scale,COURT.midZ-Math.sin(azimuth)*96*scale);
+    look.set(3.5,-28.2,0);
   }
   function intro(endPos,endLook,done){
     if(matchMedia("(prefers-reduced-motion: reduce)").matches){glideTo(endPos,endLook,1.15,done);return;}

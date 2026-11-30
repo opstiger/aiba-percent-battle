@@ -3,6 +3,7 @@ function faceTo(from,to){return Math.atan2(to.x-from.x,to.z-from.z);}
 const CAM_BASE_NAMES=["第一人称","球员跟随","转播视角"];
 const CUSTOM_CAMERA_KEY="aiba_custom_camera_views_v1",CUSTOM_CAMERA_COUNT=2;
 const CUSTOM_CAMERA_DEFAULT=Object.freeze({yaw:Math.PI,pitch:.22,distance:4.4,targetY:1.12});
+const CUSTOM_CAMERA_DISTANCE={min:2,player:12,castle:220};
 const customCameraSlots=[null,null];
 let cameraEditor=null;
 const cameraFovStack=new Map();
@@ -44,13 +45,17 @@ function cameraAngle(v){
   const a=cameraNum(v,0),tau=Math.PI*2;
   return ((a+Math.PI)%tau+tau)%tau-Math.PI;
 }
-function normalizeCustomCameraView(view){
+function normalizeCustomCameraView(view,castle=Number.isFinite(view?.castleYaw)){
   view=view||{};
+  const yaw=cameraAngle(view.yaw);
+  const distance=clamp(cameraNum(view.distance,CUSTOM_CAMERA_DEFAULT.distance),
+    CUSTOM_CAMERA_DISTANCE.min,castle?CUSTOM_CAMERA_DISTANCE.castle:CUSTOM_CAMERA_DISTANCE.player);
   return {
-    yaw:cameraAngle(view.yaw),
+    yaw,
     pitch:clamp(cameraNum(view.pitch,CUSTOM_CAMERA_DEFAULT.pitch),-.28,1.12),
-    distance:clamp(cameraNum(view.distance,CUSTOM_CAMERA_DEFAULT.distance),2.0,12),
-    targetY:clamp(cameraNum(view.targetY,CUSTOM_CAMERA_DEFAULT.targetY),.72,2.15)
+    distance,
+    targetY:clamp(cameraNum(view.targetY,CUSTOM_CAMERA_DEFAULT.targetY),.72,2.15),
+    ...(castle?{castleYaw:cameraAngle(view.castleYaw??(P.face+yaw))}:{})
   };
 }
 function copyCustomCameraView(view){return view?normalizeCustomCameraView(view):null;}
@@ -120,14 +125,29 @@ function captureCustomCameraView(){
     targetY
   });
 }
+function castleCameraPreset(){
+  const castleYaw=-2.04;
+  const portrait=1-clamp(camera.aspect,.38,1);
+  return normalizeCustomCameraView({
+    yaw:castleYaw-P.face,castleYaw,pitch:.40,distance:90+56*portrait,targetY:CUSTOM_CAMERA_DEFAULT.targetY
+  },true);
+}
 function customCameraTarget(view){
-  const v=normalizeCustomCameraView(view),base=P.pos||V3(0,0,0),face=cameraNum(P.face,0);
-  const angle=face+v.yaw,h=Math.cos(v.pitch)*v.distance;
+  const castle=currentScenePreset==="walkingCastle";
+  const v=normalizeCustomCameraView(view,castle),base=P.pos||V3(0,0,0);
+  const orbitYaw=cameraNum(P.face,0)+v.yaw;
+  // A wide view tracks the whole moving castle, even when the player changes racks.
+  const wide=castle?THREE.MathUtils.smoothstep(v.distance,16,88):0;
+  const angle=castle?orbitYaw+cameraAngle(v.castleYaw-orbitYaw)*wide:orbitYaw;
+  const pitch=Math.min(1.22,v.pitch+.27*wide),h=Math.cos(pitch)*v.distance;
+  const lerp=THREE.MathUtils.lerp;
+  const lx=lerp(base.x,0,wide),lz=lerp(base.z,COURT.midZ,wide);
+  const focusY=lerp(base.y+v.targetY,-30.5,wide);
   return {
-    x:base.x+Math.sin(angle)*h,
-    y:base.y+v.targetY+Math.sin(v.pitch)*v.distance,
-    z:base.z+Math.cos(angle)*h,
-    lx:base.x,ly:base.y+v.targetY+P.jump*.22,lz:base.z
+    x:lx+Math.sin(angle)*h,
+    y:focusY+Math.sin(pitch)*v.distance,
+    z:lz+Math.cos(angle)*h,
+    lx,ly:focusY+P.jump*.22*(1-wide),lz
   };
 }
 function updateCustomCamera(dt){
@@ -144,7 +164,9 @@ function editorReadout(){
   const v=cameraEditor.draft,el=document.getElementById("customCameraEditorReadout");
   if(!el)return;
   const deg=n=>Math.round(n*180/Math.PI);
-  el.textContent="水平 "+deg(v.yaw)+"° · 俯仰 "+deg(v.pitch)+"° · 距离 "+v.distance.toFixed(1);
+  el.textContent="水平 "+deg(v.yaw)+"° · 俯仰 "+deg(v.pitch)+"° · 距离 "+v.distance.toFixed(1)+" m";
+  const zoom=document.getElementById("customCastleCameraZoom");
+  if(zoom)zoom.value=Math.log(v.distance/CUSTOM_CAMERA_DISTANCE.min)/Math.log(CUSTOM_CAMERA_DISTANCE.castle/CUSTOM_CAMERA_DISTANCE.min);
 }
 function applyEditorCamera(){
   if(!cameraEditor)return;
@@ -159,7 +181,7 @@ function reopenSettingsAfterCameraEdit(edit){
 function finishCustomCameraEdit(saved){
   const edit=cameraEditor;if(!edit)return;
   if(saved){
-    customCameraSlots[edit.slot]=normalizeCustomCameraView(edit.draft);persistCustomCameraSlots();
+    customCameraSlots[edit.slot]=normalizeCustomCameraView(edit.draft,edit.castle);persistCustomCameraSlots();
     cameraEditor=null;removeCameraEditor();
     CAM.mode=3+edit.slot;setCameraIcon();applyCamMode();
   }else{
@@ -174,9 +196,10 @@ function beginCustomCameraEdit(slot,returnToSettings){
   slot=Math.max(0,Math.min(CUSTOM_CAMERA_COUNT-1,slot|0));
   if(cameraEditor)finishCustomCameraEdit(false);
   if(typeof hidePanel==="function")hidePanel();
-  const previousMode=CAM.mode;
-  const initialView=customCameraSlots[slot]||(cameraInPlay()?captureCustomCameraView():CUSTOM_CAMERA_DEFAULT);
-  cameraEditor={slot,mode:3+slot,draft:copyCustomCameraView(initialView),previousMode,
+  const previousMode=CAM.mode,castle=currentScenePreset==="walkingCastle";
+  const initialView=customCameraSlots[slot]||(castle&&previousMode===CAM_CASTLE?castleCameraPreset():
+    cameraInPlay()?captureCustomCameraView():CUSTOM_CAMERA_DEFAULT);
+  cameraEditor={slot,mode:3+slot,draft:normalizeCustomCameraView(initialView,castle),previousMode,castle,
     returnToSettings:returnToSettings!==false,dragging:false,pointerId:null,lastX:0,lastY:0};
   CAM.mode=3+slot;setCameraIcon();applyCamMode();
   // 菜单/难度页没有 inPlay 标记，调镜时仍要让人物作为真实取景对象出现。
@@ -188,7 +211,14 @@ function mountCameraEditor(slot){
   removeCameraEditor();
   const el=document.createElement("div");el.id="customCameraEditor";el.innerHTML=`
     <div class="customCameraEditorSurface" aria-label="自定义视角拖动区域">
-      <div class="customCameraEditorHint"><small>CUSTOM CAMERA ${slot+1}</small><b>拖动屏幕旋转视角</b><span>水平拖动可 360° 环绕；上下拖动调整俯仰，滚轮调整距离。</span><em id="customCameraEditorReadout"></em></div>
+      <div class="customCameraEditorHint"><small>CUSTOM CAMERA ${slot+1}</small><b>拖动屏幕旋转视角</b>
+        <span>${cameraEditor.castle?"拖动调整方向，用滚轮或滑块拉远。":"水平拖动可 360° 环绕；上下拖动调整俯仰，滚轮调整距离。"}</span>
+        <em id="customCameraEditorReadout"></em>
+        ${cameraEditor.castle?`<div class="customCastleCameraControls">
+          <input id="customCastleCameraZoom" type="range" min="0" max="1" step="0.002" aria-label="镜头距离">
+          <button class="btn sm" type="button" data-castle-frame>城堡与球场同框</button>
+        </div>`:""}
+      </div>
       <div class="customCameraEditorActions">
         <button class="btn gold" type="button" onclick="AIBACameraSaveEditing()">保存到视角 ${slot+1}</button>
         <button class="btn" type="button" onclick="AIBACameraCancelEditing()">取消</button>
@@ -196,13 +226,23 @@ function mountCameraEditor(slot){
     </div>`;
   document.body.appendChild(el);
   const surface=el.querySelector(".customCameraEditorSurface");
+  el.querySelector("#customCastleCameraZoom")?.addEventListener("input",event=>{
+    if(!cameraEditor)return;
+    const {min,castle}=CUSTOM_CAMERA_DISTANCE;
+    cameraEditor.draft.distance=min*Math.pow(castle/min,event.target.valueAsNumber);
+    applyEditorCamera();
+  });
+  el.querySelector("[data-castle-frame]")?.addEventListener("click",()=>{
+    if(!cameraEditor)return;
+    cameraEditor.draft=castleCameraPreset();applyEditorCamera();
+  });
   const stopDrag=event=>{
     if(!cameraEditor)return;
     if(cameraEditor.pointerId!=null&&event.pointerId!=null&&event.pointerId!==cameraEditor.pointerId)return;
     cameraEditor.dragging=false;cameraEditor.pointerId=null;
   };
   surface.addEventListener("pointerdown",event=>{
-    if(event.target.closest("button"))return;
+    if(event.target.closest("button,input"))return;
     cameraEditor.dragging=true;cameraEditor.pointerId=event.pointerId;cameraEditor.lastX=event.clientX;cameraEditor.lastY=event.clientY;
     if(surface.setPointerCapture)surface.setPointerCapture(event.pointerId);event.preventDefault();
   });
@@ -210,14 +250,20 @@ function mountCameraEditor(slot){
     if(!cameraEditor||!cameraEditor.dragging||event.pointerId!==cameraEditor.pointerId)return;
     const dx=event.clientX-cameraEditor.lastX,dy=event.clientY-cameraEditor.lastY;
     cameraEditor.lastX=event.clientX;cameraEditor.lastY=event.clientY;
-    cameraEditor.draft.yaw=cameraAngle(cameraEditor.draft.yaw+dx*.012);
-    cameraEditor.draft.pitch=clamp(cameraEditor.draft.pitch-dy*.009,-.28,1.12);
+    const draft=cameraEditor.draft;
+    draft.yaw=cameraAngle(draft.yaw+dx*.012);
+    if(cameraEditor.castle)draft.castleYaw=cameraAngle(draft.castleYaw+dx*.012);
+    draft.pitch=clamp(draft.pitch-dy*.009,-.28,1.12);
     applyEditorCamera();event.preventDefault();
   });
   surface.addEventListener("pointerup",stopDrag);surface.addEventListener("pointercancel",stopDrag);surface.addEventListener("pointerleave",event=>{if(!surface.hasPointerCapture||!surface.hasPointerCapture(event.pointerId))stopDrag(event);});
   surface.addEventListener("wheel",event=>{
     if(!cameraEditor)return;
-    cameraEditor.draft.distance=clamp(cameraEditor.draft.distance+event.deltaY*.006,2,12);applyEditorCamera();event.preventDefault();
+    const {draft,castle}=cameraEditor,{min,player}=CUSTOM_CAMERA_DISTANCE;
+    const units=event.deltaMode===1?event.deltaY*16:event.deltaMode===2?event.deltaY*surface.clientHeight:event.deltaY;
+    const distance=castle?draft.distance*Math.exp(clamp(units,-350,350)*.0024):draft.distance+event.deltaY*.006;
+    draft.distance=clamp(distance,min,castle?CUSTOM_CAMERA_DISTANCE.castle:player);
+    applyEditorCamera();event.preventDefault();
   },{passive:false});
 }
 function saveEditing(){finishCustomCameraEdit(true);}
@@ -242,11 +288,11 @@ function customCameraSettingsMarkup(){
     const saved=!!view,active=CAM.mode===3+i;
     return `<div class="customCameraSlot ${saved?"saved":""} ${active?"active":""}">
       <div class="customCameraSlotHead"><b>视角 ${i+1}</b><span>${active?"当前使用":(saved?"已保存":"空槽位")}</span></div>
-      <p>${saved?"已记住水平、俯仰、距离，可随时切换。":"保存一个跟随球员的环绕视角。"}</p>
+      <p>${saved?"已记住水平、俯仰、距离，可随时切换。":"保存一个环绕视角。"}</p>
       <div class="customCameraSlotActions"><button class="btn sm gold" type="button" onclick="AIBACameraBeginEdit(${i})">${saved?"重新调整":"调整并保存"}</button>${saved?`<button class="btn sm" type="button" onclick="AIBACameraUse(${i})">使用</button><button class="btn sm danger" type="button" onclick="AIBACameraClear(${i})">清除</button>`:""}</div>
     </div>`;
   }).join("");
-  return `<section class="customCameraSettings"><div class="customCameraSettingsHead"><b>自定义视角</b><span>自由 360° 拖动，最多记住 2 个</span></div><div class="customCameraSlotGrid">${cards}</div><p class="customCameraSettingsNote">进入调镜后直接拖动比赛画面；保存后会加入右上角镜头切换循环，并随球员位置跟随。</p></section>`;
+  return `<section class="customCameraSettings"><div class="customCameraSettingsHead"><b>自定义视角</b><span>自由 360° 拖动，最多记住 2 个</span></div><div class="customCameraSlotGrid">${cards}</div><p class="customCameraSettingsNote">进入调镜后直接拖动比赛画面；保存后会加入右上角镜头切换循环。${currentScenePreset==="walkingCastle"?"城堡场可拉远看屋顶与全貌。":""}</p></section>`;
 }
 function applyCamMode(){
   const inPlay=cameraInPlay();

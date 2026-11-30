@@ -81,9 +81,9 @@
       vignette:.15,dof:0.42,dofNear:16,dofFar:52
     },
     walkingCastle:{
-      exposure:1.025,contrast:1.045,saturation:1.01,lift:0,
-      warmR:1.025,warmG:1.004,warmB:.987,bloomThreshold:.86,bloomStrength:.19,
-      highlightsOnly:true,vignette:.095,dof:.08,dofNear:65,dofFar:135
+      exposure:1.01,contrast:1.105,saturation:.965,lift:0,
+      warmR:1,warmG:1,warmB:1,bloomThreshold:.9,bloomStrength:.12,
+      highlightsOnly:true,vignette:.10,dof:.06,dofNear:225,dofFar:330
     },
     medCliff:{
       exposure:0.96,contrast:1.05,saturation:0.94,lift:-.004,
@@ -279,7 +279,7 @@
       tScene:{value:null},tBlur:{value:null},tDepth:{value:null},tFocus:{value:null},
       tVenueAir:{value:null},useVenueAir:{value:0},airStart:{value:15},airEnd:{value:30},
       tFoliage:{value:null},forestGrade:{value:0},meadowGrade:{value:0},meadowGold:{value:0},
-      lunarGrade:{value:0},arenaGrade:{value:0},hasSceneDepth:{value:0},gradeTime:{value:0},
+      lunarGrade:{value:0},arenaGrade:{value:0},castleVenue:{value:0},castleGrade:{value:0},hasSceneDepth:{value:0},gradeTime:{value:0},
       texelSize:{value:new THREE.Vector2(1/1280,1/720)},sunScreen:{value:new THREE.Vector3(.5,.2,0)},
       useDepth:{value:0},camNear:{value:0.1},camFar:{value:120},
       exposure:{value:1},contrast:{value:1},saturation:{value:1},lift:{value:0},
@@ -292,7 +292,7 @@
     vertexShader:VERT,
     fragmentShader:`
       uniform sampler2D tScene,tBlur,tDepth,tFocus,tVenueAir,tFoliage;
-      uniform float forestGrade,meadowGrade,meadowGold,lunarGrade,arenaGrade,hasSceneDepth,gradeTime;
+      uniform float forestGrade,meadowGrade,meadowGold,lunarGrade,arenaGrade,castleVenue,castleGrade,hasSceneDepth,gradeTime;
       uniform vec2 texelSize;
       uniform vec3 sunScreen;
       uniform float useDepth,useVenueAir,airStart,airEnd,camNear,camFar;
@@ -380,10 +380,12 @@
           // 2) Near-Lens Peripheral Macro Defocus (< 1.28m near outer frame edges, protecting FP hands at center).
           float nearPeripheral=smoothstep(0.24,0.58,edgeDist)*(1.0-smoothstep(0.45,1.28,lin));
           // 3) Far-Field Optical Bokeh (> 20.5m): progressive depth-guarded Golden-Angle disc blur + specular bokeh highlight boost.
-          float farStart=meadowGrade>.5?23.0:(forestGrade>.5?18.5:(lunarGrade>.5?22.0:20.0));
-          float farSpan=meadowGrade>.5?52.0:(forestGrade>.5?34.0:(lunarGrade>.5?54.0:44.0));
+          // From the castle replay camera the armor is still the subject at 100m and beyond.
+          float farStart=castleVenue>.5?231.0:(meadowGrade>.5?23.0:(forestGrade>.5?18.5:(lunarGrade>.5?22.0:20.0)));
+          float farSpan=castleVenue>.5?95.0:(meadowGrade>.5?52.0:(forestGrade>.5?34.0:(lunarGrade>.5?54.0:44.0)));
           float farCoC=smoothstep(farStart,farStart+farSpan,lin)*(1.0-coc*0.75);
-          float sysCoC=clamp(max(nearPeripheral*0.48,farCoC*(meadowGrade>.5?0.52:(forestGrade>.5?0.56:0.44))),0.0,0.75);
+          float farStrength=castleVenue>.5?.18:(meadowGrade>.5?.52:(forestGrade>.5?.56:.44));
+          float sysCoC=clamp(max(nearPeripheral*.48,farCoC*farStrength),0.0,.75);
           if(sysCoC>0.015){
             vec2 bRad=texelSize*mix(2.2,9.5,sysCoC);
             vec3 bSum=col*0.45;
@@ -450,6 +452,13 @@
         col=mix(col,graded,mix(shadowKeep,1.0,smoothstep(0.0,toeEnd,luma(col))));
         col=mix(vec3(luma(col)),col,saturation);
         col*=warm;
+        if(castleGrade>.5){
+          float lum=luma(col);
+          float shade=1.0-smoothstep(.07,.49,lum);
+          float sunlit=smoothstep(.38,.92,lum);
+          col*=mix(vec3(1.0),vec3(.93,.99,1.055),shade)*
+               mix(vec3(1.0),vec3(1.025,1.007,.975),sunlit);
+        }
         // Unified Filmic LUT + Gamut Harmony + Micro-Grain so characters, balls, hoops & landscape share ONE camera lens.
         if(forestGrade>.5||meadowGrade>.5||lunarGrade>.5||arenaGrade>.5){
           float lum=luma(col);
@@ -716,6 +725,8 @@
     u.forestGrade.value=forest&&!lookLocked?1:0;
     u.meadowGrade.value=weather&&!lookLocked?1:0;
     u.lunarGrade.value=preset==="lunarCrater"&&!lookLocked?1:0;
+    u.castleVenue.value=preset==="walkingCastle"?1:0;
+    u.castleGrade.value=FULL&&u.castleVenue.value&&!lookLocked?1:0;
     u.arenaGrade.value=(preset==="indoor"||preset==="theater90s")&&!lookLocked?1:0;
     u.hasSceneDepth.value=rtScene&&rtScene.depthTexture?1:0;
     u.meadowGold.value=weather?weather.uniforms.meadowSky.value.y:0;
