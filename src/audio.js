@@ -270,6 +270,7 @@ const CROWD_BASE=0.16;
 const EXT_DEFAULT_VOLUME=Object.freeze({
   bgm:.58,crowd:.25,crowdCheer:.23,rain:.19,ocean:.17,rainforest:.36,
   meadowBirds:.48,meadowCrickets:.40,meadowWind:.44,meadowThunder:.92,meadowCow:.30,meadowSheep:.26,gull:.26,
+  castleBgm:.54,gengarSpectral:.68,eerieWolf:.45,startledBirds:.58,canopyRustle:.48,
   applause:.5,boo:.42,buzzer:.86,startWhistle:.72,shoeSqueak:.62,
   bounce:.72,bounce2:.72,bounceSequence:.52,swish:.92,swish2:.92,swish3:.92,clank:.86,clank2:.86,rimMake:.9,
   crowdFinalMake:.88,crowdFinalMiss:.88
@@ -358,7 +359,7 @@ function extEnsureSrc(k){
   const a=extA[k];if(!a||a.getAttribute("src"))return false;
   try{a.src=EXT_AUDIO[k];a.load();return true;}catch(e){return false;}
 }
-const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep"];
+const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
 const decodedGameplaySfx=Object.create(null),decodedGameplaySfxLoads=Object.create(null);
 function syncGameplaySfxDebug(){
   try{
@@ -514,7 +515,7 @@ function extInit(){
       /* 先配好 preload/loop 再赋 src:构造函数传 URL 会立刻开始下载。
          同源资源不需要 crossOrigin,带上反而会让 <audio> 走 CORS 模式。 */
       const a=new Audio();
-      const looped=k==="bgm"||k==="crowd"||k==="crowdCheer"||k==="rain"||k==="ocean"||k==="rainforest"||k==="meadowBirds"||k==="meadowCrickets"||k==="meadowWind";
+      const looped=k==="bgm"||k==="castleBgm"||k==="crowd"||k==="crowdCheer"||k==="rain"||k==="ocean"||k==="rainforest"||k==="meadowBirds"||k==="meadowCrickets"||k==="meadowWind";
       a.preload="auto";a.loop=looped;
       /* 启动音轨等 blob；游戏音效走 WebAudio 解码(decodeGameplaySfx 会自己 fetch)，
          这里再赋一次 src 就是同一个文件下载两遍 —— 实测 crowd-boo-01 和
@@ -686,6 +687,7 @@ function applyExternalMediaMix(){
   const pd=pauseDuck?PAUSE_DUCK:1;
   const set=(k,v)=>{if(extA[k]&&!extFade[k])extA[k].volume=Math.max(0,Math.min(1,v));};
   set("bgm",EXT_DEFAULT_VOLUME.bgm*(duck?0.58:1)*pd);
+  set("castleBgm",EXT_DEFAULT_VOLUME.castleBgm*(duck?0.58:1)*pd);
   set("crowd",cp.arena?(G.finalRun?0.34:EXT_DEFAULT_VOLUME.crowd)*(1+heat*.42)*(duck?0.72:1)*pd:0);
   set("crowdCheer",cp.arena?(G.finalRun?.19:.075)*(1+heat*1.5)*(duck?.69:1)*pd:0);
   const mw=meadowWeatherAudioState();
@@ -737,6 +739,8 @@ function syncSceneAmbience(){
   const mw=meadowWeatherAudioState();
   const isMeadow=currentScenePreset==="flowerCourt";
   if(isMeadow){decodeGameplaySfx("meadowCow");decodeGameplaySfx("meadowSheep");}
+  if(currentScenePreset==="rainforest"){decodeGameplaySfx("gengarSpectral");decodeGameplaySfx("eerieWolf");decodeGameplaySfx("startledBirds");decodeGameplaySfx("canopyRustle");}
+  if(currentScenePreset==="walkingCastle"){extEnsureSrc("castleBgm");}
   const beach=currentScenePreset==="beachSunset";
   const coast=beach||currentScenePreset==="medCliff";
   if(!coast)extStop("gull");
@@ -832,6 +836,17 @@ function playRainforestPhantomLaugh(opts){
     // Master phantom voice chain: radio bandpass -> subtle glitch shaper -> distance lowpass -> echo feedback -> stereo panner
     const voiceIn=AC.createGain();
     voiceIn.gain.value=1;
+    const gBuf=decodedGameplaySfx.gengarSpectral;
+    if(gBuf){
+      try{
+        const gSrc=AC.createBufferSource(),gGain=AC.createGain();
+        gSrc.buffer=gBuf;
+        gSrc.playbackRate.setValueAtTime(0.92+((seed%5)*0.03),now);
+        gGain.gain.setValueAtTime(0.38*duck,now);
+        gSrc.connect(gGain);gGain.connect(voiceIn);
+        gSrc.start(now);
+      }catch(e){}
+    }
     const hp=AC.createBiquadFilter();hp.type="highpass";hp.frequency.setValueAtTime(380,now);
     const distLp=AC.createBiquadFilter();distLp.type="lowpass";
     const lpBase=820+proximity*1650;
@@ -976,6 +991,39 @@ function playRainforestPhantomLaugh(opts){
   }catch(e){return false;}
 }
 window.playRainforestPhantomLaugh=playRainforestPhantomLaugh;
+let rainforestWildlifeTick=5.5;
+function playRainforestWildlife(){
+  if(!AC||MUTED||AC.state!=="running"||currentScenePreset!=="rainforest"||!sceneAudioArenaLike())return false;
+  const p=forestAudioNight();
+  const pool=["startledBirds","canopyRustle"];
+  if(p>0.2)pool.push("eerieWolf");
+  const key=pool[Math.floor(Math.random()*pool.length)];
+  const buf=decodedGameplaySfx[key];
+  if(!buf){decodeGameplaySfx(key);return false;}
+  try{
+    const t=AC.currentTime,bus=sfxBus||master;
+    const src=AC.createBufferSource();
+    src.buffer=buf;
+    src.playbackRate.setValueAtTime(0.92+Math.random()*0.16,t);
+    const lp=AC.createBiquadFilter();
+    lp.type="lowpass";
+    lp.frequency.setValueAtTime(key==="eerieWolf"?1700:4200,t);
+    const g=AC.createGain();
+    const vol=(EXT_DEFAULT_VOLUME[key]||0.38)*(pauseDuck?PAUSE_DUCK:1);
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.linearRampToValueAtTime(vol,t+0.1);
+    g.gain.setValueAtTime(vol,t+Math.max(0.15,buf.duration-0.25));
+    g.gain.linearRampToValueAtTime(0.001,t+buf.duration);
+    const pan=AC.createStereoPanner?AC.createStereoPanner():null;
+    src.connect(lp);lp.connect(g);
+    if(pan){
+      pan.pan.value=(Math.random()<0.5?-1:1)*(0.35+Math.random()*0.5);
+      g.connect(pan);pan.connect(bus);
+    }else g.connect(bus);
+    src.start(t);
+    return true;
+  }catch(e){return false;}
+}
 function updateSceneAudio(dt){
   sceneAudioTick-=dt;
   if(sceneAudioTick<=0){sceneAudioTick=.55;syncSceneAmbience();}
@@ -984,6 +1032,13 @@ function updateSceneAudio(dt){
     if(meadowPastureCallTick<=0){
       playMeadowPastureCall();
       meadowPastureCallTick=11+Math.random()*15;
+    }
+  }
+  if(currentScenePreset==="rainforest"&&sceneAudioArenaLike()){
+    rainforestWildlifeTick-=dt;
+    if(rainforestWildlifeTick<=0){
+      playRainforestWildlife();
+      rainforestWildlifeTick=9+Math.random()*14;
     }
   }
 }
@@ -1789,14 +1844,14 @@ const sGo=()=>{if(sceneVoiceSpace()!=="arena")broadcastSting("score");else if(!e
 let sidelineAt=-Infinity,sidelinePreset=null;
 function sidelineReaction(big){
   const preset=currentScenePreset;
-  if(preset!=="flowerCourt"&&preset!=="medCliff")return false;
+  if(preset!=="flowerCourt"&&preset!=="medCliff"&&preset!=="indoor")return false;
   if(!AC||MUTED||pauseDuck||!sceneAudioArenaLike())return true;
   if(sidelinePreset!==preset||AC.currentTime-sidelineAt>(big?2.3:4.3)){
-    const side=preset==="medCliff"?10:-8;
+    const side=preset==="medCliff"?10:(preset==="indoor"?(Math.random()<0.5?-9:9):-8);
     const amount=(big?1:.56)*(G.practice?.74:1);
     if(courtCue("crowd",amount,{x:side,z:-6})){sidelineAt=AC.currentTime;sidelinePreset=preset;}
   }
-  return true;
+  return preset!=="indoor";
 }
 function cheerSound(big){
   const cp=sceneCrowdProfile();
@@ -1810,7 +1865,14 @@ function cheerSound(big){
 function music(on,fast){
   if(musicTimer){clearInterval(musicTimer);musicTimer=null;}
   arenaMusic(false);
-  if(extA.bgm){on?extPlay("bgm"):extStop("bgm");syncAudioDebug();return;}
+  const track=(currentScenePreset==="walkingCastle"&&extA.castleBgm)?"castleBgm":"bgm";
+  if(extA[track]){
+    if(track==="castleBgm"&&extA.bgm)extStop("bgm");
+    if(track==="bgm"&&extA.castleBgm)extStop("castleBgm");
+    on?extPlay(track):extStop(track);
+    syncAudioDebug();
+    return;
+  }
   if(!on||!AC){syncAudioDebug();return;}
   const bass=[82,82,110,82,98,82,110,123];
   const mel=[330,392,440,523,440,392,659,523];

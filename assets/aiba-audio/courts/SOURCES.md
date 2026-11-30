@@ -22,4 +22,9 @@
 | 场边零星掌声 `sideline-clap` | [TurboFool · Light, slow uncomfortable clapping](https://freesound.org/s/561020/) |
 | 鲜花球场两三人零星鼓掌喝彩 `sideline-rural-cheer` | ElevenLabs SFX v3 合成：鲜花球场草地边 2-3 个乡邻好友近距离零星拍手、松弛喝彩，无场馆混响 |
 | 鲜花球场两三人打趣轻笑 `sideline-rural-tease` | ElevenLabs SFX v3 合成：鲜花球场草地边 2 个好友投失时的低声打趣与轻笑，纯户外开阔干声 |
+| 室内球馆场边前排单人喊声 `arena-fan-shout` | ElevenLabs TTS (Adam, Antoni, Brian) 合成：NBA 场边席单人激烈催投/防守/进球喊声 (3-take 轮换池) |
+| 移动城堡高空风声 `castle-wind` | ElevenLabs SFX v3 合成：高海拔高山呼啸山风无缝循环 |
+| 移动城堡机械移动脚步 `castle-walk` | ElevenLabs SFX v3 合成：蒸汽朋克重型机械关节与齿轮行走步伐循环 |
+| 移动城堡蒸汽机呼吸 `castle-steam` | ElevenLabs SFX v3 合成：蒸汽机活塞排气与锅炉运转无缝循环 |
+| 移动城堡悠扬田园声 `castle-pasture` | ElevenLabs SFX v3 合成：高山牧场微风铜铃与悠扬百灵虫鸟鸣叫循环 |
 | 洛杉矶海崖场边高光反应 `sideline-cheer` | [HowardV · small crowd cheering](https://freesound.org/s/264377/) |
