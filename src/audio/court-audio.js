@@ -97,7 +97,9 @@
   function levels(preset,live,meadow,night){
     const scale=live?1:.61;
     if(preset==="walkingCastle")return {
-      "castle-wind":scale*.38,"castle-walk":scale*.42,"castle-steam":scale*.35,"castle-pasture":scale*.32
+      /* 蒸汽改成"低频 + 间歇排气":素材本身已重做（3 次排放 / 12s，低通到 1.1kHz），
+         电平再压到 .18。原来的连续白噪声床又亮又不停，是"蒸汽机从头响到尾"的来源。 */
+      "castle-wind":scale*.38,"castle-walk":scale*.42,"castle-steam":scale*.18,"castle-pasture":scale*.32
     };
     if(preset==="flowerCourt")return {
       "meadow-wind":scale*(.10+clamp(meadow.wind,0,1)*.20+meadow.rain*.11),

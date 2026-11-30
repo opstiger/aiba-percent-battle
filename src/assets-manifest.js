@@ -46,7 +46,7 @@
     rimMake:"assets/aiba-audio/sfx/rim-make-01.mp3",
     crowdFinalMake:"assets/aiba-audio/crowd_final_make_01.mp3",
     crowdFinalMiss:"assets/aiba-audio/crowd_final_miss_01.mp3",
-    castleBgm:"assets/castle/castle-anime-theme.mp3",
+    castleBgm:"assets/castle/where-the-wind-finds-home.mp3",
     gengarSpectral:"assets/rainforest/gengar-spectral.mp3",
     eerieWolf:"assets/rainforest/eerie-wolf-howl.mp3",
     startledBirds:"assets/rainforest/startled-birds-flight.mp3",

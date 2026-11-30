@@ -267,10 +267,13 @@ let AC=null,master=null,crowdBus=null,crowdGain=null,musicBus=null,arenaBus=null
 let musicTimer=null,arenaTimer=null,ambTimer=null,duckTimer=null,mediaDuckTimer=null,mediaDuckUntil=0;
 let selectVenueVoice=null;
 const CROWD_BASE=0.16;
+/* castleBgm 已换成《Where the Wind Finds Home》，入库前归一到 -16.4 LUFS。
+   .8 经 musicBus(.72)×master(.95) 之后约 -21.6 LUFS：比主菜单 BGM(.58) 低 3~4 dB，
+   旋律清楚又不压住城堡的风声/蒸汽脚步和赛后解说。 */
 const EXT_DEFAULT_VOLUME=Object.freeze({
   bgm:.58,crowd:.25,crowdCheer:.23,rain:.19,ocean:.17,rainforest:.36,
   meadowBirds:.48,meadowCrickets:.40,meadowWind:.44,meadowThunder:.92,meadowCow:.30,meadowSheep:.26,gull:.26,
-  castleBgm:.54,gengarSpectral:.68,eerieWolf:.45,startledBirds:.58,canopyRustle:.48,
+  castleBgm:.80,gengarSpectral:.68,eerieWolf:.45,startledBirds:.58,canopyRustle:.48,
   applause:.5,boo:.42,buzzer:.86,startWhistle:.72,shoeSqueak:.62,
   bounce:.72,bounce2:.72,bounceSequence:.52,swish:.92,swish2:.92,swish3:.92,clank:.86,clank2:.86,rimMake:.9,
   crowdFinalMake:.88,crowdFinalMiss:.88
@@ -278,6 +281,12 @@ const EXT_DEFAULT_VOLUME=Object.freeze({
 const EXT_MEDIA_GAIN=Object.freeze({
   clank:1.5,clank2:1.35,rimMake:1.12
 });
+/* 城堡主题是"场景底乐"：菜单里是主题音量，进比赛只压低不停播。
+   早先开赛直接停掉、回菜单又从头起，听着就是"开始比赛没了、过一会儿突然又有"。 */
+const CASTLE_BGM_GAME_VOL=.60;
+function castleBgmLevel(){
+  return sceneAudioArenaLike()?CASTLE_BGM_GAME_VOL:EXT_DEFAULT_VOLUME.castleBgm;
+}
 let crowdHeat=0;
 const VOICE_CHAIN_PROFILES=Object.freeze({
   pa:{hp:210,lp:5200,presF:1650,presGain:3.2,direct:.94,delay:.13,feedback:.16,delayGain:.11,revSec:.82,decay:2.2,reverbGain:.18,comp:-18},
@@ -300,6 +309,9 @@ function noteAudioIssue(scope,error){
 }
 function mediaBusForKey(k){
   if(k==="bgm")return musicBus||master;
+  /* 城堡主题是"音乐"而不是场景音效:挂到 musicBus 才能吃到音乐基准电平、
+     暂停压低和解说压低;以前落进 sfxBus,音量只由元素 volume 控制。 */
+  if(k==="castleBgm")return musicBus||master;
   if(k==="crowd"||k==="crowdCheer"||k==="gull")return arenaBus||master;
   return sfxBus||arenaBus||master;
 }
@@ -521,7 +533,8 @@ function extInit(){
          这里再赋一次 src 就是同一个文件下载两遍 —— 实测 crowd-boo-01 和
          bounce-sequence-indoor-01 各被拉了两次，约 325KB 白付。
          解码失败时 extPlay 会懒赋 src 兜底，所以这里不赋不影响出声。 */
-      const lazySrc=k==="rainforest"||k==="meadowBirds"||k==="meadowCrickets"||k==="meadowWind"||EXT_BOOT_KEYS.indexOf(k)>=0||GAMEPLAY_SFX_KEYS.indexOf(k)>=0;
+      /* 3MB 的城堡主题不在首屏拉:真正进到城堡场景时再由 extEnsureSrc/extPlay 取。 */
+      const lazySrc=k==="castleBgm"||k==="rainforest"||k==="meadowBirds"||k==="meadowCrickets"||k==="meadowWind"||EXT_BOOT_KEYS.indexOf(k)>=0||GAMEPLAY_SFX_KEYS.indexOf(k)>=0;
       if(!lazySrc)a.src=u;
       a.volume=EXT_DEFAULT_VOLUME[k]||0.85;
       a.onerror=()=>{delete extA[k];};
@@ -687,7 +700,7 @@ function applyExternalMediaMix(){
   const pd=pauseDuck?PAUSE_DUCK:1;
   const set=(k,v)=>{if(extA[k]&&!extFade[k])extA[k].volume=Math.max(0,Math.min(1,v));};
   set("bgm",EXT_DEFAULT_VOLUME.bgm*(duck?0.58:1)*pd);
-  set("castleBgm",EXT_DEFAULT_VOLUME.castleBgm*(duck?0.58:1)*pd);
+  set("castleBgm",castleBgmLevel()*(duck?0.58:1)*pd);
   set("crowd",cp.arena?(G.finalRun?0.34:EXT_DEFAULT_VOLUME.crowd)*(1+heat*.42)*(duck?0.72:1)*pd:0);
   set("crowdCheer",cp.arena?(G.finalRun?.19:.075)*(1+heat*1.5)*(duck?.69:1)*pd:0);
   const mw=meadowWeatherAudioState();
@@ -719,10 +732,18 @@ function setCrowdHeat(level){
 function meadowRainLevel(){
   return environmentRoot.userData.placeState?.meadow?.uniforms.meadowSky.value.z||0;
 }
+function syncCastleBgmBed(ready){
+  const a=extA.castleBgm;if(!a)return;
+  /* extStop 会先取消正在跑的淡出并把音量还原,所以淡出途中别重复调用。 */
+  if(currentScenePreset!=="walkingCastle"){if(!a.paused&&!extFade.castleBgm)extStop("castleBgm",420);return;}
+  if(!ready||!a.paused)return;
+  extPlay("castleBgm");
+}
 function syncSceneAmbience(){
   const arenaLike=sceneAudioArenaLike(),allowed=G.state==="diff"||arenaLike;
   const space=sceneVoiceSpace(),ready=AC?.state==="running"&&!MUTED;
   selectVenueVoice?.(space);
+  syncCastleBgmBed(ready);
   if(AC&&!MUTED&&(allowed||arenaTimer))window.AIBACourtAudio?.prepare(AC,currentScenePreset);
   if(space!=="arena"&&arenaTimer)arenaMusic(false);
   if(ready&&(arenaLike||arenaTimer)&&sceneCrowdProfile().arena){
@@ -1287,8 +1308,12 @@ function primeAudio(force){
 function audioState(){
   const court=window.AIBACourtAudio?.debug(AC);
   return {hasContext:!!AC,state:AC?AC.state:"none",ready:AUDIO_READY,primed:AUDIO_PRIMED,muted:MUTED,
-    menuMusic:!!musicTimer||!!(extA.bgm&&!extA.bgm.paused),arenaMusic:!!arenaTimer,crowd:!!crowdBus,
-    bgmExternal:!!extA.bgm,bgmPlaying:!!(extA.bgm&&!extA.bgm.paused),crowdExternal:!!(extA.crowd||extA.crowdCheer),
+    menuMusic:menuMusicPlaying(),arenaMusic:!!arenaTimer,crowd:!!crowdBus,
+    bgmExternal:!!extA.bgm,bgmPlaying:!!(extA.bgm&&!extA.bgm.paused),
+    /* 城堡主题的实况:换场景后要能从外面确认"该响的那首在响、音量是多少"。 */
+    castleBgmPlaying:!!(extA.castleBgm&&!extA.castleBgm.paused),castleBgmVol:extA.castleBgm?+extA.castleBgm.volume.toFixed(4):null,
+    castleBgmTime:extA.castleBgm?+extA.castleBgm.currentTime.toFixed(2):null,
+    crowdExternal:!!(extA.crowd||extA.crowdCheer),
     crowdPlaying:!!(extA.crowd&&!extA.crowd.paused),crowdCheerPlaying:!!(extA.crowdCheer&&!extA.crowdCheer.paused),
     rainPlaying:!!(extA.rain&&!extA.rain.paused),oceanPlaying:!!(court?.loops.includes("coast-surf")||extA.ocean&&!extA.ocean.paused),
     rainforestPlaying:!!(court?.loops.some(k=>k.startsWith("forest-"))||extA.rainforest&&!extA.rainforest.paused),gullReady:!!extA.gull,
@@ -1303,9 +1328,25 @@ function audioState(){
 }
 try{window.__aibaAudioState=audioState;}catch(e){}
 try{window.AIBAAudioCaptureStream=()=>ensureAudioCaptureDestination();}catch(e){}
+/* 菜单曲跟着场景走:哈尔的移动城堡放 castleBgm,其余赛场放 bgm。 */
+function menuTrackKey(){return currentScenePreset==="walkingCastle"&&extA.castleBgm?"castleBgm":"bgm";}
+function menuMusicPlaying(){
+  return !!musicTimer||!!(extA.bgm&&!extA.bgm.paused)||!!(extA.castleBgm&&!extA.castleBgm.paused);
+}
+/* 保证"当前场景该放的那首"在放、另一首不在。切场景后旧曲还会响,这里负责换曲;
+   以前只看"有没有音乐在响",于是城堡场景永远轮不到自己的主题。 */
+function syncMenuMusic(){
+  if(G.state!=="menu"&&G.state!=="diff")return false;
+  const want=menuTrackKey(),other=want==="castleBgm"?"bgm":"castleBgm";
+  const wantPlaying=!!(extA[want]&&!extA[want].paused),strayPlaying=!!(extA[other]&&!extA[other].paused);
+  if(wantPlaying&&!strayPlaying)return false;
+  music(true,false);
+  return true;
+}
 function ensureAudio(menuMusic,forcePrime){
   if(MUTED)return false;
-  if(menuMusic&&extA.bgm&&extA.bgm.paused)extPlay("bgm");
+  /* 城堡场景别先起 bgm 再被 castleBgm 打断,一次起对。 */
+  if(menuMusic&&!menuMusicPlaying()&&menuTrackKey()==="bgm"&&extA.bgm&&extA.bgm.paused)extPlay("bgm");
   audioInit();
   if(!AC)return false;
   prewarmGameplaySfx();
@@ -1313,13 +1354,13 @@ function ensureAudio(menuMusic,forcePrime){
   const startMenu=()=>{
     AUDIO_READY=AC&&AC.state==="running";
     if(AUDIO_READY)for(const k in extA)routeExternalMediaElement(k,extA[k]);
-    if(menuMusic&&!audioState().menuMusic&&(G.state==="menu"||G.state==="diff"))music(true,false);
+    if(menuMusic)syncMenuMusic();
     syncSceneAmbience();
     syncAudioDebug();
   };
   try{
     if(AC.state==="suspended"){
-      if(menuMusic&&extA.bgm&&extA.bgm.paused)extPlay("bgm");
+      if(menuMusic&&!menuMusicPlaying()&&menuTrackKey()==="bgm"&&extA.bgm&&extA.bgm.paused)extPlay("bgm");
       const r=AC.resume();
       if(r&&r.then)r.then(()=>{delete document.documentElement.dataset.audioIssue;startMenu();}).catch(e=>{noteAudioIssue("resume",e);syncAudioDebug();});
       else startMenu();
@@ -1867,9 +1908,16 @@ function music(on,fast){
   arenaMusic(false);
   const track=(currentScenePreset==="walkingCastle"&&extA.castleBgm)?"castleBgm":"bgm";
   if(extA[track]){
-    if(track==="castleBgm"&&extA.bgm)extStop("bgm");
-    if(track==="bgm"&&extA.castleBgm)extStop("castleBgm");
-    on?extPlay(track):extStop(track);
+    if(track==="castleBgm"){
+      /* 城堡主题是场景底乐:on=false(开赛/换到比赛)只压低音量,不停播,
+         免得"开赛消失 → 回菜单又从头响"两截断层。停播只发生在离开城堡场景时
+         （syncCastleBgmBed）。 */
+      if(extA.bgm)extStop("bgm");
+      if(extA.castleBgm.paused)extPlay("castleBgm");
+    }else{
+      if(extA.castleBgm)extStop("castleBgm");
+      on?extPlay(track):extStop(track);
+    }
     syncAudioDebug();
     return;
   }
@@ -2008,7 +2056,7 @@ function toggleMute(){
       if(AC)AC.suspend();
       if(window.speechSynthesis)speechSynthesis.cancel();
       clearTimeout(SPK.timer);SPK.queue.length=0;SPK.speaking=false;
-      extStop("bgm");extStop("crowd");extStop("crowdCheer");extStop("rain");extStop("ocean");extStop("rainforest",0);extStop("meadowWind",0);extStop("meadowBirds",0);extStop("meadowCrickets",0);extStop("gull");
+      extStop("bgm");extStop("castleBgm");extStop("crowd");extStop("crowdCheer");extStop("rain");extStop("ocean");extStop("rainforest",0);extStop("meadowWind",0);extStop("meadowBirds",0);extStop("meadowCrickets",0);extStop("gull");
       syncAudioDebug();
       return;
     }
