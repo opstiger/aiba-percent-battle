@@ -1,5 +1,11 @@
 # Workspace Rules (aiBA)
 
+## Before the First Edit (Mandatory)
+
+1. **Read the development rules for every change.** Read this file and [the developer notes](docs/DEVELOPMENT.zh-CN.md). Read the latest handoff in [PROJECT_STATE.md](docs/PROJECT_STATE.md) when it is available in the checkout. Confirm the intended entry point, check the working tree for existing edits, and choose how to verify the change before touching project files.
+2. **Read the design guide before any change that may affect the player-facing visuals.** Read [the aesthetics and craft guide](docs/AESTHETICS_AND_CRAFT_GUIDE.md) before editing courts, venues, lighting, materials, cameras, character animation, or UI/HUD. This also applies to shared code that changes what the player sees. Identify the existing assets or conventions to reuse and the viewpoints to review. For substantial visual changes, capture muted baseline screenshots before editing so the result can be compared under the same conditions.
+3. **State the scope and verification in one line before editing.** Then proceed with the authorized work. For example, “Update the castle deck material and compare muted before/after shots from the top of the key and the corner.”
+
 ## Silent Browser Testing (Mandatory Default)
 
 Unless the user explicitly asks to test or debug audio/BGM/SFX/voice:
@@ -10,8 +16,7 @@ Unless the user explicitly asks to test or debug audio/BGM/SFX/voice:
 
 ## Aesthetics, Scene & 3D Craft Reference (Read Before Visual/Animation Work)
 
-Before creating or modifying any court, venue, lighting, material, camera presentation, or character animation, read [docs/AESTHETICS_AND_CRAFT_GUIDE.md](docs/AESTHETICS_AND_CRAFT_GUIDE.md).
-It is a living reference (not a rigid blocker — bold new explorations may intentionally depart from it), capturing hard-won project standards such as:
+The craft guide is a living reference. Intentional visual explorations may depart from its defaults. It documents project standards such as:
 - **No "vacuum bubble" fog**: Keep continuous atmospheric fog/haze across court & players on all Earth venues (`fog.near` close to camera) so foreground and environment share the same air.
 - **Authentic materials & wear**: Reuse `src/rendering/court.js` (`makeCourtTexture`) for NBA staggered maple strips; use organic weathered PBR & subtle seams rather than clean/uniform/grid-like surfaces.
 - **Respect curated assets**: Keep T-stage poses (e.g. `dunk_air_jordan`) and unified Mixamo locomotion (`common_run.json`, `common_backstep.json`) as authoritative defaults.

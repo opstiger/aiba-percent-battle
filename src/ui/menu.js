@@ -83,6 +83,7 @@
       global.showPanel(`<h1 class="title" style="font-size:22px">全景投篮 · 云台环绕</h1>
         <div class="card">将手机夹在<b>水平自动跟踪云台</b>上，绕着起始点走动时云台会带动手机旋转；游戏内<b>球场与篮筐保持不动</b>，你的球员与视角会沿三分线同步环绕换位。</div>
         <div class="card">支持 iOS Chrome / Safari 陀螺仪（需 HTTPS 并授予方向权限）；出手蓄力与滞空期间自动锁定站位。无云台时可在「游戏设置」中开启<b>全景模拟滑块</b>体验。</div>
+        <div class="card">体感模式可先自由走位。停稳后<b>单手举到脸侧稍停一下</b>叫队友传球，接稳后双手合到腰前蓄力，再抬手出手。</div>
         <button class="btn green" onclick="ensureAudio(true,true);goDiff('panoramic')">进入全景投篮</button>
         <button class="btn sm" onclick="showMenu()">返回封面</button>`);
       return;

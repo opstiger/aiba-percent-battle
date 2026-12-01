@@ -10,7 +10,7 @@
   const runtime=global.AIBA&&global.AIBA.runtime,ctx=runtime&&runtime.service("legacy");
   if(!runtime||!ctx)throw new Error("Panoramic mode requires AIBA runtime legacy adapter");
   const {
-    $,G,HOOP,scene,balls,P,rig,V3,ensureAudio,enterArenaAudio,leaveArenaAudio,hidePanel,music,
+    $,G,PAUSE,VISION,HOOP,scene,balls,P,rig,V3,ensureAudio,enterArenaAudio,leaveArenaAudio,hidePanel,music,
     resetProgressiveSceneForRun,resetRackBalls,faceTo,glideTo,shotEye,applyCamMode,readyBall,toast
   }=ctx;
 
@@ -20,6 +20,7 @@
   const MAX_ARC_RAD=MAX_ARC_DEG*DEG2RAD;
   const MAX_ANGULAR_SPEED=72*DEG2RAD; // 最大环绕角速度 72°/s（约 3.8~4.2 m/s 自然小跑，不瞬移不鬼畜）
   const DEADZONE_RAD=1.2*DEG2RAD; // 1.2° 静止死区，过滤云台轻微电机抖动
+  const GESTURE_SETTLE_SECONDS=.16;
   const GAIN_OPTIONS=[1.0,1.5,2.0];
   const GAIN_LS_KEY="aiba_pano_gain_v1";
   const DIR_LS_KEY="aiba_pano_dir_v1";
@@ -40,7 +41,9 @@
     currentAngle:0,
     simAngleRad:0,
     simActive:false,
-    locked:false,
+    stillTime:0,
+    awaitingPass:false,
+    lastGuide:null,
     makes:0,
     attempts:0,
     bestStreak:0,
@@ -359,7 +362,54 @@
     const pct=ST.attempts?Math.round((ST.makes/ST.attempts)*100):0;
     const sc=$("scoreNum");if(sc)sc.textContent=String(ST.makes);
     const tm=$("hudTimer");if(tm){tm.style.display="block";tm.textContent=ST.attempts?(ST.makes+"/"+ST.attempts+" · "+pct+"%"):"全景自由投";tm.className="";}
-    const rd=$("hudRound");if(rd)rd.innerHTML="全景投篮<br><span style='color:#7ee7ff'>云台环绕 · 场景固定</span>";
+    const rd=$("hudRound");if(rd)rd.innerHTML="全景投篮<br><span style='color:#7ee7ff'></span>";
+    ST.lastGuide=null;
+    syncControlGuide();
+  }
+
+  function motionControlSelected(){
+    return VISION.enabled||VISION.desired||VISION.loading||visionPreferenceQueued;
+  }
+
+  function visionStationary(){
+    return ST.active&&G.state==="panoramic"&&G.running&&!PAUSE.on&&!G.moving&&
+      !P.walking&&ST.stillTime>=GESTURE_SETTLE_SECONDS;
+  }
+
+  function waitingForCall(){
+    return ST.active&&G.state==="panoramic"&&ST.awaitingPass&&motionControlSelected();
+  }
+
+  function syncControlGuide(){
+    let label="云台环绕 · 场景固定";
+    if(motionControlSelected()){
+      if(ST.awaitingPass)label=VISION.enabled?"停稳 · 单手举到脸侧要球":"正在启动体感";
+      else if(ctx.getPassing()||G.passCatch?.active)label="接球中";
+      else if(G.canShoot&&!G.charging)label="停稳 · 双手合到腰前蓄力";
+    }
+    if(ST.lastGuide===label)return;
+    ST.lastGuide=label;
+    const guide=$("hudRound")?.querySelector("span");
+    if(guide)guide.textContent=label;
+  }
+
+  function serveNextBall(){
+    ST.awaitingPass=false;
+    readyBall();
+    syncControlGuide();
+  }
+
+  function queueNextBall(){
+    if(!ST.active||G.state!=="panoramic")return;
+    ST.awaitingPass=true;
+    if(!motionControlSelected()&&!PAUSE.on)serveNextBall();
+    else syncControlGuide();
+  }
+
+  function requestPass(){
+    if(!waitingForCall()||!visionStationary()||!VISION.enabled||VISION.orientationBlocked)return false;
+    serveNextBall();
+    return true;
   }
 
   function syncAngleHud(force){
@@ -402,6 +452,7 @@
     G.shotIdx=0;G.shots=[];G.score=0;G.streak=0;G.missRun=0;
     G.timer=0;G.running=true;G.buzzed=false;
     G.canShoot=false;G.charging=false;G.blindToasted=false;G.cutQ=[];
+    G.passCatch=null;
     G.stats={best:0,moneyM:0,moneyT:0,deepM:0,deepT:0};
 
     balls.slice().forEach(ball=>{scene.remove(ball.mesh);scene.remove(ball.blob);});balls.length=0;
@@ -414,6 +465,8 @@
     ST.currentAngle=0;
     ST.simAngleRad=0;
     ST.simActive=false;
+    ST.awaitingPass=false;
+    ST.stillTime=0;
     ST.makes=0;ST.attempts=0;ST.bestStreak=0;
     ST.lastHudAngleDeg=null;ST.lastHudZone="";ST.lastHudLock=null;
 
@@ -448,15 +501,16 @@
       if(!ST.active)return;
       G.state="panoramic";
       applyCamMode();
-      readyBall();
-      toast("全景投篮 · 绕云台走动即可环绕三分线出手","#7ee7ff");
+      if(document.documentElement.dataset.visionControl!=="error")restoreVisionControlPreference();
+      queueNextBall();
+      toast(waitingForCall()?"自由走位 · 停稳后单手举到脸侧要球":"全景投篮 · 绕云台走动即可环绕三分线出手","#7ee7ff");
     };
     const introEnd=V3(startPos.x,2.55,startPos.z+4.4);
     glideTo(introEnd,HOOP.clone().add(V3(0,-0.25,0)),0.95,enterLive);
   }
 
   function updatePanoramic(dt){
-    if(!ST.active||G.state!=="panoramic")return;
+    if(!ST.active||G.state!=="panoramic"||PAUSE.on)return;
     const step=Math.min(0.05,Math.max(0,Number(dt)||0));
     const locked=isShotLocked();
 
@@ -495,6 +549,9 @@
       }
     }
 
+    ST.stillTime=P.walking||G.moving?0:Math.min(GESTURE_SETTLE_SECONDS,ST.stillTime+step);
+    if(ST.awaitingPass&&!motionControlSelected())serveNextBall();
+    syncControlGuide();
     syncAngleHud(false);
   }
 
@@ -527,10 +584,12 @@
 
   function exitPanoramic(){
     ST.active=false;
+    ST.awaitingPass=false;
     unbindSensor();
     if(ST.hudEl)ST.hudEl.style.display="none";
     P.walking=false;
     G.running=false;G.canShoot=false;
+    global.AIBAVisionAim?.updateArc();
   }
 
   function stats(){
@@ -553,6 +612,10 @@
     panoramicShot,
     onShotReleased,
     onShotResult,
+    queueNextBall,
+    waitingForCall,
+    requestPass,
+    visionStationary,
     calibrateOrigin,
     cycleGain,
     setSimAngleDeg,
