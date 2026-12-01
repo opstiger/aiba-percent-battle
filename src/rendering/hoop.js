@@ -32,12 +32,25 @@ function buildVenueChainBasket(near){
     if(!links.visible)return;
     const sim=near&&netMesh?.name==="clothNet"&&window.AIBAHoopDynamics?AIBAHoopDynamics.state.net:null;
     const pulse=near?netPulse:0;
-    if(!initial&&(sim?sim.asleep&&links.userData.sleeping:pulse===lastPulse))return;
+    const pState=near&&typeof currentScenePreset!=="undefined"&&currentScenePreset==="rainforest"&&window.AIBARainforest?.phantomState?window.AIBARainforest.phantomState():null;
+    const pActive=!!(pState&&pState.active);
+    if(!initial&&!pActive&&(sim?sim.asleep&&links.userData.sleeping:pulse===lastPulse))return;
     initial=false;links.userData.sleeping=sim?.asleep;lastPulse=pulse;
+    const tNow=performance.now()*0.001;
+    const wx=pActive?(pState.wx||0):0,wy=pActive?(pState.wy||0):0;
     const point=(out,i)=>{
-      if(sim?.ready)return out.fromArray(sim.pos,i*3);
-      out.copy(nodes[i]);const f=Math.floor(i/cols)/rows;
-      out.y-=pulse*.095*f*f;out.x+=pulse*.037*f*netPulseDir;return out;
+      if(sim?.ready)out.fromArray(sim.pos,i*3);
+      else{
+        out.copy(nodes[i]);const f0=Math.floor(i/cols)/rows;
+        out.y-=pulse*.095*f0*f0;out.x+=pulse*.037*f0*netPulseDir;
+      }
+      if(pActive){
+        const f=Math.floor(i/cols)/rows;
+        const flutter=Math.sin(tNow*3.4+i*0.55)*0.018*f;
+        out.x+=wx*0.085*f*f+flutter;
+        out.y+=wy*0.032*f*f;
+      }
+      return out;
     };
     for(let i=0;i<spans.length;i++){
       const [start,end]=spans[i];

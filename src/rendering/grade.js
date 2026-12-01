@@ -280,6 +280,7 @@
       tVenueAir:{value:null},useVenueAir:{value:0},airStart:{value:15},airEnd:{value:30},
       tFoliage:{value:null},forestGrade:{value:0},meadowGrade:{value:0},meadowGold:{value:0},
       lunarGrade:{value:0},arenaGrade:{value:0},castleVenue:{value:0},castleGrade:{value:0},hasSceneDepth:{value:0},gradeTime:{value:0},
+      phantomGlitch:{value:0},
       texelSize:{value:new THREE.Vector2(1/1280,1/720)},sunScreen:{value:new THREE.Vector3(.5,.2,0)},
       useDepth:{value:0},camNear:{value:0.1},camFar:{value:120},
       exposure:{value:1},contrast:{value:1},saturation:{value:1},lift:{value:0},
@@ -292,7 +293,7 @@
     vertexShader:VERT,
     fragmentShader:`
       uniform sampler2D tScene,tBlur,tDepth,tFocus,tVenueAir,tFoliage;
-      uniform float forestGrade,meadowGrade,meadowGold,lunarGrade,arenaGrade,castleVenue,castleGrade,hasSceneDepth,gradeTime;
+      uniform float forestGrade,meadowGrade,meadowGold,lunarGrade,arenaGrade,castleVenue,castleGrade,hasSceneDepth,gradeTime,phantomGlitch;
       uniform vec2 texelSize;
       uniform vec3 sunScreen;
       uniform float useDepth,useVenueAir,airStart,airEnd,camNear,camFar;
@@ -308,18 +309,50 @@
         float z=texture2D(tDepth,uv).x*2.0-1.0;
         return 2.0*camNear*camFar/(camFar+camNear-z*(camFar-camNear));
       }
+      float gHash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){
-        // Subtle 35mm cinema lens radial chromatic aberration at outer frame edges.
-        vec2 fromCenter=vUv-0.5;
+        // Gengar Haunted Phone Glitch: intermittent CRT scanline tears, macroblock pixel stutter, & Confuse Ray screen sway!
+        vec2 uv=vUv;
+        float pg=clamp(phantomGlitch,0.0,1.0);
+        float pgBurst=0.0,pgBlock=0.0,pgSnow=0.0;
+        if(pg>0.01){
+          float tick=floor(gradeTime*12.0);
+          float pulseGate=smoothstep(0.58,0.88,sin(gradeTime*1.75)*0.5+0.5*sin(gradeTime*3.9+1.1));
+          pgBurst=pg*(0.28+0.72*pulseGate);
+          // Confuse Ray gentle horizontal sway (interferes with hoop alignment)
+          uv.x+=sin(gradeTime*2.15)*0.009*pg+sin(gradeTime*5.4)*0.0025*pgBurst;
+          uv.y+=cos(gradeTime*1.65)*0.0035*pg;
+          // Horizontal scanline tear bands
+          float row=floor(uv.y*34.0+sin(gradeTime*4.0)*2.0);
+          float rRand=gHash2(vec2(row,tick));
+          float tear=step(0.87-0.12*pgBurst,rRand);
+          uv.x+=(rRand-0.5)*0.055*tear*pgBurst;
+          // Old TV macroblock pixelation stutter
+          vec2 blk=floor(uv*vec2(26.0,16.0));
+          float bRand=gHash2(blk+tick*0.17);
+          pgBlock=step(0.91-0.14*pgBurst,bRand)*pgBurst;
+          if(pgBlock>0.01){
+            uv=mix(uv,floor(uv*vec2(44.0,26.0))/vec2(44.0,26.0),pgBlock*0.85);
+            pgSnow=gHash2(floor(uv*180.0)+tick)*pgBlock;
+          }
+          uv=clamp(uv,vec2(0.001),vec2(0.999));
+        }
+        // Subtle 35mm cinema lens radial chromatic aberration + haunted RGB split.
+        vec2 fromCenter=uv-0.5;
         float edgeDist=length(fromCenter);
         float caMult=(forestGrade>.5||meadowGrade>.5||lunarGrade>.5)?1.0:(arenaGrade>.5?.55:.35);
-        vec2 caOffset=fromCenter*smoothstep(.32,.72,edgeDist)*texelSize*1.35*caMult;
+        vec2 caOffset=fromCenter*smoothstep(.32,.72,edgeDist)*texelSize*1.35*caMult+vec2(0.0045*pgBurst,0.0);
         vec3 base=vec3(
-          texture2D(tScene,vUv+caOffset).r,
-          texture2D(tScene,vUv).g,
-          texture2D(tScene,vUv-caOffset).b
+          texture2D(tScene,uv+caOffset).r,
+          texture2D(tScene,uv).g,
+          texture2D(tScene,uv-caOffset).b
         );
-        vec4 blurSample=texture2D(tBlur,vUv);
+        if(pg>0.02){
+          // Confuse Ray double-image ghosting on the court & hoop
+          vec3 ghost=texture2D(tScene,clamp(uv+vec2(0.012*sin(gradeTime*3.1)*pg,0.004*cos(gradeTime*2.3)*pg),0.001,0.999)).rgb;
+          base=mix(base,ghost,0.24*pgBurst);
+        }
+        vec4 blurSample=texture2D(tBlur,uv);
         vec3 blur=blurSample.rgb;
 
         /* 背景柔化:按真实深度,不是按半径 —— 按半径糊会把边角的主角也糊掉 */
@@ -560,6 +593,13 @@
         #endif
         vec2 d=(vUv-0.5)*vec2(aspect,1.0);
         col*=1.0-vigStrength*smoothstep(vigInner,vigOuter,length(d)/0.72);
+        if(pg>0.01){
+          // Suffocating grey-purple haze across the entire frame + CRT snow & pulsing dark-violet vignette
+          col=mix(col,vec3(0.24,0.19,0.29),pg*0.24);
+          col+=vec3(0.55,0.42,0.72)*pgSnow*0.28;
+          float pVig=smoothstep(0.32,0.96,length(d)/0.72);
+          col=mix(col,vec3(0.08,0.04,0.13),pVig*pg*(0.42+0.18*sin(gradeTime*2.6)));
+        }
 
         gl_FragColor=vec4(clamp(col,0.0,1.0),1.0);
       }`,
@@ -734,6 +774,7 @@
     const preset=(typeof currentScenePreset==="string"&&currentScenePreset)||document.documentElement.dataset.scenePreset||"indoor";
     u.tVenueAir.value=air;u.useVenueAir.value=air?1:0;
     u.forestGrade.value=forest&&!lookLocked?1:0;
+    u.phantomGlitch.value=(forest&&forest.phantom&&forest.phantom.active)?(forest.phantom.glitch||0):0;
     u.meadowGrade.value=weather&&!lookLocked?1:0;
     u.lunarGrade.value=preset==="lunarCrater"&&!lookLocked?1:0;
     u.castleVenue.value=preset==="walkingCastle"?1:0;

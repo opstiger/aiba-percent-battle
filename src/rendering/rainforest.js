@@ -127,7 +127,10 @@
       const fade=nearLeaves?"varying float vLeafOpacity;\n":"";
       const barkVarying=bark?"varying float vBarkForm;\nvarying vec2 vBarkUV;\n":"";
       const shared="varying vec3 vForestWorld;\n"+fade+barkVarying;
-      shader.vertexShader=shared+(plant||bark?"uniform vec4 forestPressure;\n":"")+(plant?"uniform float forestTime;\nattribute float leafSway;\n":"")+
+      if(plant){
+        shader.uniforms.phantomWind=uniforms.phantomWind;
+      }
+      shader.vertexShader=shared+(plant||bark?"uniform vec4 forestPressure;\n":"")+(plant?"uniform float forestTime;\nuniform vec3 phantomWind;\nattribute float leafSway;\n":"")+
         (nearLeaves?"attribute vec4 leafBounds;\n":"")+(bark?"attribute float barkForm;\n":"")+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
           ${bark?"vBarkForm=barkForm;vBarkUV=uv;":""}
@@ -135,9 +138,10 @@
             float gust=.48+.38*sin(forestTime*.64-position.z*.26+position.x*.13)
               +.20*sin(forestTime*.32+position.z*.11+position.x*.29);
             float flutter=sin(forestTime*(2.2+.13*sin(position.z))+position.x*1.3+position.y*3.1);
-            transformed.x+=(gust*.83+flutter*.19)*leafSway;
+            float pGust=phantomWind.z*(0.48+0.28*sin(forestTime*2.3+position.x*.42+position.z*.38));
+            transformed.x+=(gust*.83+flutter*.19+phantomWind.x*pGust)*leafSway;
             transformed.z+=(.55*sin(forestTime*.88+position.x*.31-position.z*.22)+.34*gust)*leafSway;
-            transformed.y+=flutter*gust*leafSway*.13;
+            transformed.y+=(flutter*gust*.13+phantomWind.y*pGust*.58)*leafSway;
           `:""}
           vec4 forestVertex=vec4(transformed,1.0);
           #ifdef USE_INSTANCING
@@ -1931,17 +1935,19 @@
     }
   }
 
-  function updateFalling(state,t){
+  function updateFalling(state,t,wind){
+    if(!state)return;
     const {mesh,items,dummy}=state;
+    const wx=wind?wind.wx*wind.env:0,wy=wind?wind.wy*wind.env:0;
     let count=0;
     for(const d of items){
       const age=(t+d.phase)%d.period;
       if(age>=d.duration)continue;
       const step=age/d.duration,swirl=age*1.67+d.phase;
-      const x=d.x+.12*age+.66*Math.sin(swirl),z=d.z+.19*age+.52*Math.cos(swirl*.72);
-      const y=elevation(x,z)+.10+d.drop*(1-Math.pow(step,1.21));
+      const x=d.x+.12*age+.66*Math.sin(swirl)+wx*age*1.45,z=d.z+.19*age+.52*Math.cos(swirl*.72);
+      const y=Math.max(elevation(x,z)+.08,elevation(x,z)+.10+d.drop*(1-Math.pow(step,1.21))+wy*age*0.65);
       dummy.position.set(x,y,z);
-      dummy.rotation.set(.42+Math.sin(swirl*1.52)*1.29,age*d.spin+d.phase,.64*Math.sin(swirl*.92));
+      dummy.rotation.set(.42+Math.sin(swirl*1.52)*1.29,age*d.spin+d.phase,.64*Math.sin(swirl*.92)+wx*0.45);
       const scale=d.size*(1-smoothstep(step,.88,1)*.76);
       dummy.scale.setScalar(scale);dummy.updateMatrix();
       mesh.setMatrixAt(count,dummy.matrix);mesh.setColorAt(count++,d.tint);
@@ -2470,41 +2476,57 @@
         if(uAuraOpacity<.005&&uFaceOpacity<.005)discard;
         vec2 p=(vUv-0.5)*4.6;
         float r=length(p);
-        if(r>2.3)discard;
+        if(r>2.35)discard;
+
+        // Haunted signal tear & pixel-block glitch on the spirit itself
+        float gTick=floor(uTime*11.0);
+        float tearRow=floor(vUv.y*26.0+sin(uTime*3.2)*2.0);
+        float rowRand=h21(vec2(tearRow,gTick));
+        float tearMask=step(0.84,rowRand);
+        float tearShift=(rowRand-0.5)*0.42*tearMask;
+        vec2 blockUv=floor(vUv*18.0+vec2(sin(uTime*4.0),0.0))/18.0;
+        float blockRand=h21(blockUv+gTick*0.13);
+        float blockGlitch=step(0.88,blockRand);
+        vec2 gp=p+vec2(tearShift+(blockGlitch*(blockRand-0.9)*1.4),0.0);
 
         // Billowing dark smoky purple mist curling off the soft semi-solid silhouette
-        float ang=atan(p.y,p.x);
-        vec2 swirl=p*0.95+vec2(cos(ang+uTime*0.34)*0.30-uGust.x*uTime*0.22,sin(ang-uTime*0.42)*0.30-uTime*0.48-uGust.y*uTime*0.18);
+        float ang=atan(gp.y,gp.x);
+        vec2 swirl=gp*0.95+vec2(cos(ang+uTime*0.34)*0.30-uGust.x*uTime*0.22,sin(ang-uTime*0.42)*0.30-uTime*0.48-uGust.y*uTime*0.18);
         float smoke1=fbm(swirl);
-        float smoke2=fbm(p*2.15-vec2(uGust.x*uTime*0.35,uTime*0.86)+smoke1*1.25);
+        float smoke2=fbm(gp*2.15-vec2(uGust.x*uTime*0.35,uTime*0.86)+smoke1*1.25);
+        float speck=h21(floor(vUv*68.0)+floor(uTime*16.0)*0.07);
 
-        vec2 warpP;
-        float dRaw=sdPhantom(p,warpP);
-        // Stronger smoky edge turbulence so the form feels genuinely vaporous & semi-solid, never hard plastic!
-        float baseDissolve=smoothstep(0.05,-1.05,warpP.y);
-        float d=dRaw+(smoke2-0.46)*(0.11+0.15*baseDissolve)+(smoke1-0.5)*0.07;
+        // 4-tap Gaussian-style soft boundary blur + particle edge dissolution (never crisp/solid!)
+        vec2 warpP,w1,w2,w3,w4;
+        float d0=sdPhantom(gp,warpP);
+        float bRad=0.075+0.045*smoke1;
+        float dBlur=(d0*2.0+sdPhantom(gp+vec2(bRad,0.0),w1)+sdPhantom(gp-vec2(bRad,0.0),w2)+sdPhantom(gp+vec2(0.0,bRad),w3)+sdPhantom(gp-vec2(0.0,bRad),w4))/6.0;
+        float baseDissolve=smoothstep(0.15,-1.05,warpP.y);
+        float d=dBlur+(smoke2-0.46)*(0.18+0.20*baseDissolve)+(smoke1-0.5)*0.12;
 
-        // Dim, ominous deep-indigo/violet smoky miasma (restrained light for real horror mood!)
-        float radialFade=smoothstep(2.25,0.42,r);
-        float auraField=exp(-max(dRaw,0.0)*1.55)*radialFade;
-        float tendrils=auraField*(0.36+0.84*smoke1)*(0.44+0.68*smoke2);
-        vec3 abyssViolet=vec3(0.12,0.015,0.28);
-        vec3 smokyPurple=vec3(0.32,0.06,0.62);
-        vec3 dimLavender=vec3(0.56,0.18,0.82);
+        // Dim, ominous deep-indigo/violet smoky miasma (translucent, uneven, ephemeral)
+        float radialFade=smoothstep(2.30,0.35,r);
+        float auraField=exp(-max(d0,0.0)*1.35)*radialFade;
+        float tendrils=auraField*(0.32+0.88*smoke1)*(0.40+0.72*smoke2);
+        vec3 abyssViolet=vec3(0.14,0.04,0.26);
+        vec3 smokyPurple=vec3(0.30,0.12,0.48);
+        vec3 dimLavender=vec3(0.54,0.26,0.74);
         vec3 auraCol=mix(abyssViolet,smokyPurple,clamp(smoke1*1.15,0.0,1.0));
-        auraCol=mix(auraCol,dimLavender,clamp(exp(-max(dRaw,0.0)*3.4)*smoke2*(0.40+0.25*uPulse),0.0,1.0));
-        float auraA=clamp(tendrils*0.56*uAuraOpacity,0.0,0.52);
+        auraCol=mix(auraCol,dimLavender,clamp(exp(-max(d0,0.0)*3.0)*smoke2*(0.36+0.22*uPulse),0.0,1.0));
+        float auraA=clamp(tendrils*0.44*uAuraOpacity,0.0,0.42);
 
-        // Translucent smoky semi-solid body (fades naturally into vapor at edges & bottom)
-        float inside=smoothstep(0.08,-0.08,d);
-        float edgeRim=exp(-abs(d)*8.5)*smoothstep(0.20,-0.04,d);
-        float innerDepth=clamp(-dRaw*1.35,0.0,1.0);
-        vec3 bodyCore=mix(vec3(0.18,0.03,0.34),vec3(0.06,0.01,0.14),innerDepth)*(0.68+0.48*smoke2);
-        vec3 bodyRimCol=mix(vec3(0.42,0.10,0.74),vec3(0.68,0.28,0.92),0.35+0.25*uPulse);
-        vec3 bodyCol=mix(bodyCore,bodyRimCol,clamp(edgeRim*0.72+smoke1*0.16,0.0,1.0));
-        float bodyAlpha=clamp(inside*(0.34+0.24*(1.0-innerDepth)+0.22*edgeRim)*(1.0-baseDissolve*0.58)*(0.72+0.34*smoke2)*uOpacity,0.0,0.66);
+        // Semi-transparent spectral spirit body with ragged particle-dissolved edges & uneven voids
+        float inside=smoothstep(0.14,-0.16,d);
+        float edgeZone=smoothstep(0.18,-0.06,d)*smoothstep(-0.28,0.06,d);
+        float particleEdge=smoothstep(0.38,0.85,speck)*edgeZone;
+        float innerDepth=clamp(-d0*1.2,0.0,1.0);
+        float spiritVoid=0.52+0.48*smoke1; // uneven ghostly density
+        vec3 bodyCore=mix(vec3(0.20,0.06,0.34),vec3(0.08,0.03,0.16),innerDepth)*(0.62+0.45*smoke2);
+        vec3 bodyRimCol=mix(vec3(0.42,0.16,0.68),vec3(0.68,0.34,0.88),0.32+0.25*uPulse);
+        vec3 bodyCol=mix(bodyCore,bodyRimCol,clamp(edgeZone*0.65+smoke1*0.22,0.0,1.0));
+        float bodyAlpha=clamp((inside*0.28*spiritVoid+particleEdge*0.26)*(1.0-baseDissolve*0.62)*uOpacity,0.0,0.42);
 
-        // Expressive, living crimson eyes & animated mischievous grin (tracks body deformation warpP!)
+        // Expressive, living crimson eyes & animated mischievous grin (tracks body deformation warpP + chromatic tear!)
         float blink=uExpr.x;
         float squint=uExpr.y;
         float grinOpen=uExpr.z;
@@ -2512,37 +2534,33 @@
 
         vec2 fp=warpP-vec2(0.0,0.04);
         vec2 ep=vec2(abs(fp.x)-0.30,fp.y-0.18);
-        // Blink closes upper & lower lid smoothly; squint narrows eyes into sneaky mischievous crescents
         float lidScale=max(0.06,1.0-blink*0.92);
         float topSlope=0.56+squint*0.18;
-        float topEdge=smoothstep(0.035,-0.015,(ep.y-0.01)/lidScale-ep.x*topSlope);
+        float topEdge=smoothstep(0.045,-0.025,(ep.y-0.01)/lidScale-ep.x*topSlope);
         float botCurve=-0.16+squint*0.055+pow(ep.x*2.2,2.0)*0.03*squint;
-        float botEdge=smoothstep(botCurve-0.05,botCurve+0.01,(ep.y)/lidScale+ep.x*0.12);
-        float outEdge=smoothstep(0.24,0.16,ep.x);
-        float inEdge=smoothstep(-0.22,-0.15,ep.x);
+        float botEdge=smoothstep(botCurve-0.06,botCurve+0.02,(ep.y)/lidScale+ep.x*0.12);
+        float outEdge=smoothstep(0.26,0.15,ep.x);
+        float inEdge=smoothstep(-0.24,-0.14,ep.x);
         float eyeMask=topEdge*botEdge*outEdge*inEdge*(1.0-smoothstep(0.86,1.0,blink));
 
-        // Glancing pinpoint pupil (shifts left/right with glance!)
         float pupilX=fp.x>=0.0?(0.025+glance*0.07):(-0.025+glance*0.07);
         float pupilDist=length((ep-vec2(pupilX,-0.045))*vec2(1.45,1.0));
         float pupilDark=smoothstep(0.038,0.068,pupilDist);
-        float eyeHalo=exp(-dot(ep-vec2(0.0,-0.035),ep-vec2(0.0,-0.035))*30.0)*0.34*(1.0-blink*0.7);
+        float eyeHalo=exp(-dot(ep-vec2(0.0,-0.035),ep-vec2(0.0,-0.035))*24.0)*0.32*(1.0-blink*0.7);
 
-        // Expressive animated crescent grin: widens & opens into a sinister cackle, narrows into a sly smirk!
         float grinW=0.52+grinOpen*0.11;
         float gx=fp.x/grinW;
         float cornerLift=0.22+grinOpen*0.09;
         float grinTop=-0.07+gx*gx*cornerLift;
         float grinBot=(-0.18-grinOpen*0.15)+gx*gx*(0.30+grinOpen*0.18);
-        float inX=smoothstep(1.03,0.88,abs(gx));
-        float inGrin=smoothstep(grinTop+0.015,grinTop-0.010,fp.y)*smoothstep(grinBot-0.015,grinBot+0.010,fp.y)*inX;
-        float grinOutline=smoothstep(grinTop+0.042,grinTop+0.008,fp.y)*smoothstep(grinBot-0.042,grinBot-0.008,fp.y)*smoothstep(1.08,0.93,abs(gx));
+        float inX=smoothstep(1.04,0.86,abs(gx));
+        float inGrin=smoothstep(grinTop+0.02,grinTop-0.015,fp.y)*smoothstep(grinBot-0.02,grinBot+0.015,fp.y)*inX;
+        float grinOutline=smoothstep(grinTop+0.048,grinTop+0.008,fp.y)*smoothstep(grinBot-0.048,grinBot-0.008,fp.y)*smoothstep(1.09,0.91,abs(gx));
         float toothGap=smoothstep(0.055,0.125,abs(fract(gx*2.5+0.5)-0.5));
-        float grinGlow=exp(-pow((fp.y-(grinTop+grinBot)*0.5)*8.0,2.0))*inX*0.16;
+        float grinGlow=exp(-pow((fp.y-(grinTop+grinBot)*0.5)*7.0,2.0))*inX*0.18;
 
-        // Restrained eerie crimson & dim misty-bone teeth (chilling, NOT neon-bright!)
-        vec3 crimson=mix(vec3(0.76,0.02,0.12),vec3(0.95,0.16,0.26),uPulse*0.25)*mix(0.14,1.10,pupilDark);
-        vec3 teethCol=mix(vec3(0.07,0.01,0.12),vec3(0.76,0.70,0.84),toothGap);
+        vec3 crimson=mix(vec3(0.78,0.03,0.14),vec3(0.95,0.16,0.28),uPulse*0.25)*mix(0.14,1.05,pupilDark);
+        vec3 teethCol=mix(vec3(0.07,0.01,0.12),vec3(0.74,0.68,0.82),toothGap);
 
         vec3 col=auraCol;
         float a=auraA;
@@ -2550,21 +2568,26 @@
           col=mix(col,bodyCol,clamp(bodyAlpha/(max(a,0.001)+bodyAlpha*0.45),0.0,1.0));
           a=max(a,bodyAlpha);
         }
-        float faceGlowA=clamp((eyeHalo*0.42+grinGlow*0.30)*uFaceOpacity,0.0,0.55);
+        float faceGlowA=clamp((eyeHalo*0.38+grinGlow*0.28)*uFaceOpacity,0.0,0.48);
         col+=vec3(0.72,0.04,0.16)*eyeHalo*uFaceOpacity+vec3(0.42,0.14,0.68)*grinGlow*uFaceOpacity;
         a=max(a,faceGlowA);
         if(grinOutline>0.01){
           vec3 mouthCol=mix(vec3(0.05,0.008,0.10),teethCol,inGrin);
-          float mA=grinOutline*0.86*uFaceOpacity;
+          float mA=grinOutline*0.72*uFaceOpacity*(0.75+0.25*smoke2);
           col=mix(col,mouthCol,clamp(mA,0.0,1.0));
           a=max(a,mA);
         }
         if(eyeMask>0.01){
-          float eA=eyeMask*0.92*uFaceOpacity;
+          float eA=eyeMask*0.80*uFaceOpacity*(0.78+0.22*smoke1);
           col=mix(col,crimson,clamp(eA,0.0,1.0));
           a=max(a,eA);
         }
-        a=clamp(a,0.0,0.88);
+        // Subtle RGB chromatic split & signal dropout scanline
+        if(tearMask>0.5||blockGlitch>0.5){
+          col.r*=1.25;col.b*=1.35;
+          a*=0.55+0.45*speck;
+        }
+        a=clamp(a,0.0,0.68);
         if(a<.005)discard;
         gl_FragColor=vec4(col,a);
       }
@@ -2778,13 +2801,56 @@
     }
     s.root.add(mistGroup);
 
+    // 5) Backboard Gengar Sigil Easter Egg (stamped onto the wooden backboard when Gengar shrinks & vanishes into it!)
+    const sigilUniforms={uSigil:{value:0},uTime:uniforms.forestTime};
+    const sigilMat=new THREE.ShaderMaterial({
+      uniforms:sigilUniforms,transparent:true,depthWrite:false,depthTest:true,polygonOffset:true,polygonOffsetFactor:-2,fog:false,
+      vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader:`
+        uniform float uSigil,uTime;
+        varying vec2 vUv;
+        void main(){
+          if(uSigil<0.005)discard;
+          vec2 p=(vUv-0.5)*2.5;
+          // Spiked Gengar silhouette emblem + glowing crimson eyes & jagged grin etched into wood
+          float body=length(vec2(p.x*1.05,p.y*1.12))-0.72;
+          vec2 q=vec2(abs(p.x),p.y);
+          float ear=length((q-vec2(0.55,0.58))*vec2(1.4,0.85))-0.26;
+          float spike=length((p-vec2(0.0,0.72))*vec2(1.9,0.75))-0.22;
+          float sil=smoothstep(0.08,-0.06,min(body,min(ear,spike)));
+          vec2 ep=vec2(abs(p.x)-0.24,p.y-0.12);
+          float eye=smoothstep(0.02,-0.02,ep.y-ep.x*0.55)*smoothstep(0.02,-0.02,-ep.y-0.12-ep.x*0.1)*smoothstep(0.20,0.12,ep.x)*smoothstep(-0.14,-0.08,ep.x);
+          float gx=p.x/0.46;
+          float grin=smoothstep(0.03,-0.02,p.y+0.08-gx*gx*0.18)*smoothstep(0.03,-0.02,-p.y-0.28+gx*gx*0.26)*smoothstep(1.0,0.82,abs(gx));
+          float tooth=smoothstep(0.07,0.14,abs(fract(gx*2.5+0.5)-0.5));
+          float pulse=0.72+0.28*sin(uTime*3.2);
+          vec3 col=mix(vec3(0.09,0.03,0.16),vec3(0.55,0.12,0.85),sil*0.42);
+          col=mix(col,vec3(0.86,0.12,0.24)*pulse,eye);
+          col=mix(col,mix(vec3(0.04,0.01,0.08),vec3(0.76,0.68,0.86),tooth),grin);
+          float a=max(sil*0.62,max(eye*0.92,grin*0.85))*uSigil;
+          if(a<0.005)discard;
+          gl_FragColor=vec4(col,a);
+        }`
+    });
+    const sigilMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.12,0.88),sigilMat);
+    sigilMesh.name="rainforestPhantomBoardSigil";
+    sigilMesh.position.set(0,3.46,-8.44);
+    sigilMesh.renderOrder=9;
+    sigilMesh.visible=true; // pre-warmed at 0 alpha, hidden after warmFrames
+    s.root.add(sigilMesh);
+
+    // Pre-warm all phantom shaders for 2 frames at 0 opacity during scene load so 3rd miss has 0ms compile stutter!
+    root.visible=true;
+    mistGroup.visible=true;
     s.root.add(root);
     return {
       root,uniforms:pUniforms,light:pLight,
       mistGroup,mistUniforms,mistVeils,
-      active:false,dismissing:false,t:0,dur:44,dismissK:1,
+      sigilMesh,sigilUniforms,sigilAlpha:0,
+      warmFrames:2,
+      active:false,dismissing:false,t:0,dur:44,dismissT:0,dismissStartPos:new THREE.Vector3(),dismissStartScale:2,
       nextLaughAt:0.35,laughIdx:0,laughPulse:0,
-      scale:1,opacity:0,auraOpacity:0,faceOpacity:0,
+      scale:1,opacity:0,auraOpacity:0,faceOpacity:0,glitch:0,
       gustIdx:0,gustTimer:0,wx:0,wy:0,wxTarget:0,wyTarget:-1,allowLateral:false,
       windOverride:null,toasted:false
     };
@@ -2793,25 +2859,33 @@
   function triggerShadowPhantom(rf){
     if(!rf||!rf.phantom)return false;
     const ph=rf.phantom;
-    ph.active=true;ph.dismissing=false;ph.t=0;ph.dur=44;ph.dismissK=1;
-    ph.nextLaughAt=0.32;ph.laughIdx=0;ph.laughPulse=0;
-    ph.gustIdx=0;ph.gustTimer=0;
+    ph.active=true;ph.dismissing=false;ph.t=0;ph.dur=46;ph.dismissT=0;
+    ph.nextLaughAt=1.45;ph.laughIdx=0;ph.laughPulse=0;
+    ph.gustIdx=0;ph.gustTimer=0;ph.glitch=0;
     ph.allowLateral=!!(global.AIBAVisionAim&&typeof global.AIBAVisionAim.active==="function"&&global.AIBAVisionAim.active());
     // Start with a clear downward purple draft (-1), plus leftward (-1) ONLY in 3rd motion-aim mode
     ph.wyTarget=-1;
     ph.wxTarget=ph.allowLateral?-1:0;
-    ph.wx=ph.wxTarget*0.4;ph.wy=ph.wyTarget*0.4;
+    ph.wx=ph.wxTarget*0.3;ph.wy=ph.wyTarget*0.3;
     ph.toasted=false;
     ph.root.visible=true;
     if(ph.mistGroup)ph.mistGroup.visible=true;
     return true;
   }
 
+  function startPhantomDismiss(ph){
+    if(!ph||!ph.active||ph.dismissing)return;
+    ph.dismissing=true;
+    ph.dismissT=0;
+    ph.dismissStartPos.copy(ph.root.position);
+    ph.dismissStartScale=ph.scale||2.2;
+  }
+
   function advancePhantomGust(ph){
     ph.gustIdx=(ph.gustIdx||0)+1;
     ph.gustTimer=0;
-    // Deterministic mischievous gust sequence: alternates vertical (down/up) and, in 3rd mode only, left/right!
-    const vSeq=[-1,1,-1,1,-0.85,0.95];
+    // Sustained, clearly legible wind sequence (holds ~11.5s per direction)
+    const vSeq=[-1,1,-1,1,-0.9,0.95];
     const hSeq=[-1,1,1,-1,-0.9,0.9];
     ph.wyTarget=vSeq[ph.gustIdx%vSeq.length];
     ph.wxTarget=ph.allowLateral?hSeq[ph.gustIdx%hSeq.length]:0;
@@ -2820,47 +2894,94 @@
   function updateShadowPhantom(rf,t,dt,firefly){
     const ph=rf?.phantom;
     if(!ph)return;
+    const step=Math.min(.05,Math.max(0,dt||0));
+    if(ph.warmFrames>0){
+      ph.warmFrames--;
+      ph.root.visible=true;
+      if(ph.mistGroup)ph.mistGroup.visible=true;
+      if(ph.sigilMesh)ph.sigilMesh.visible=true;
+      ph.uniforms.uOpacity.value=0;ph.uniforms.uFaceOpacity.value=0;ph.uniforms.uAuraOpacity.value=0;
+      ph.mistUniforms.uMistAlpha.value=0;ph.sigilUniforms.uSigil.value=0;
+      if(ph.warmFrames===0&&!ph.active){
+        ph.root.visible=false;
+        if(ph.mistGroup)ph.mistGroup.visible=false;
+        if(ph.sigilMesh)ph.sigilMesh.visible=false;
+      }
+      return;
+    }
+    if(ph.sigilAlpha>0&&ph.sigilMesh){
+      ph.sigilAlpha=Math.max(0,ph.sigilAlpha-step*0.055);
+      ph.sigilUniforms.uSigil.value=ph.sigilAlpha;
+      ph.sigilMesh.visible=ph.sigilAlpha>0.008;
+    }
     if(!ph.active){
       ph.root.visible=false;
       if(ph.mistGroup)ph.mistGroup.visible=false;
       ph.light.intensity=0;
-      ph.opacity=ph.auraOpacity=ph.faceOpacity=0;
+      ph.opacity=ph.auraOpacity=ph.faceOpacity=ph.glitch=0;
       ph.wx=0;ph.wy=0;
       return;
     }
-    const step=Math.min(.05,Math.max(0,dt||0));
     ph.t+=step;
     const pt=ph.t;
-    if(firefly>.58||pt>ph.dur)ph.dismissing=true;
+    if(!ph.dismissing&&(firefly>.58||pt>ph.dur))startPhantomDismiss(ph);
 
     // One-time subtle atmospheric toast explaining the purple mischief mist
-    if(!ph.toasted&&pt>0.9&&typeof toast==="function"){
+    if(!ph.toasted&&pt>1.5&&typeof toast==="function"){
       ph.toasted=true;
-      toast(ph.allowLateral?"👻 深林紫气袭来 · 留意紫雾上下左右飘向，微调角度与蓄力":"👻 深林紫气袭来 · 留意紫雾上下飘向，调整蓄力","#b788ff");
+      toast(ph.allowLateral?"👻 深林紫气袭来 · 观察紫雾、落叶与铁链风向，投进一球即可驱散":"👻 深林紫气袭来 · 观察紫雾与铁链风向，投进一球即可驱散","#b788ff");
     }
 
-    // Master envelope: ominous emergence (0 -> 1.9s), long haunting presence, smooth dismissal fade
-    const riseEnv=smoothstep(pt,0.0,1.9);
+    // Dismissal Easter Egg: Gengar suddenly darts to the hoop, then spirals & shrinks into a Gengar sigil on the wooden backboard!
     if(ph.dismissing){
-      ph.dismissK=(ph.dismissK==null?1:ph.dismissK)-step*.35;
-      if(ph.dismissK<=0.01){
-        ph.active=false;ph.dismissing=false;ph.dismissK=1;
+      ph.dismissT+=step;
+      const dtProg=ph.dismissT;
+      if(dtProg<0.48){
+        const k=smoothstep(dtProg,0.0,0.48);
+        ph.root.position.lerpVectors(ph.dismissStartPos,new THREE.Vector3(0,3.25,-7.35),k);
+        ph.scale=lerp(ph.dismissStartScale,1.15,k);
+        ph.root.scale.setScalar(ph.scale);
+        ph.root.rotation.z=Math.sin(dtProg*18.0)*0.18;
+        ph.uniforms.uExpr.value.set(0,0.1,1.0,0);
+        ph.uniforms.uOpacity.value=0.72;ph.uniforms.uFaceOpacity.value=0.95;ph.uniforms.uAuraOpacity.value=0.65;
+      }else if(dtProg<1.42){
+        const k=smoothstep(dtProg,0.48,1.42);
+        ph.root.position.lerpVectors(new THREE.Vector3(0,3.25,-7.35),new THREE.Vector3(0,3.46,-8.40),k);
+        ph.scale=lerp(1.15,0.16,k);
+        ph.root.scale.setScalar(ph.scale);
+        ph.root.rotation.z=k*Math.PI*3.0;
+        const fadeOut=1-smoothstep(dtProg,1.05,1.42);
+        ph.uniforms.uOpacity.value=0.72*fadeOut;ph.uniforms.uFaceOpacity.value=0.95*fadeOut;ph.uniforms.uAuraOpacity.value=0.65*fadeOut;
+        if(dtProg>1.12){
+          ph.sigilAlpha=Math.max(ph.sigilAlpha,smoothstep(dtProg,1.12,1.40));
+          if(ph.sigilMesh){ph.sigilMesh.visible=true;ph.sigilUniforms.uSigil.value=ph.sigilAlpha;}
+        }
+      }else{
+        ph.sigilAlpha=1.0;
+        if(ph.sigilMesh){ph.sigilMesh.visible=true;ph.sigilUniforms.uSigil.value=1.0;}
+        ph.active=false;ph.dismissing=false;ph.dismissT=0;
         ph.root.visible=false;if(ph.mistGroup)ph.mistGroup.visible=false;
-        ph.light.intensity=0;ph.wx=0;ph.wy=0;
+        ph.light.intensity=0;ph.wx=0;ph.wy=0;ph.glitch=0;
         return;
       }
-    }else{
-      ph.dismissK=1;
+      ph.glitch=Math.max(0,1-dtProg*1.1)*0.45;
+      if(ph.mistUniforms)ph.mistUniforms.uMistAlpha.value=Math.max(0,1-dtProg*1.2)*0.55;
+      ph.light.intensity=0.8*(1-smoothstep(dtProg,0.9,1.42));
+      return;
     }
-    const masterEnv=riseEnv*Math.max(0,Math.min(1,ph.dismissK));
 
-    // Mode-aware mischief wind update (horizontal ONLY in 3rd motion-aim mode!)
+    // Gradual ominous creep-in (0 -> 3.4s) so Gengar never pops abruptly right after a missed shot
+    const riseEnv=smoothstep(pt,0.6,3.4);
+    const masterEnv=riseEnv;
+    ph.glitch=smoothstep(pt,0.1,2.2);
+
+    // Sustained, clearly readable mischief wind (holds 11.5s per direction, smooth 1.4s transition)
     ph.allowLateral=!!(global.AIBAVisionAim&&typeof global.AIBAVisionAim.active==="function"&&global.AIBAVisionAim.active());
     ph.gustTimer+=step;
-    if(ph.gustTimer>=7.6)advancePhantomGust(ph);
+    if(ph.gustTimer>=11.5)advancePhantomGust(ph);
     const tgtWx=ph.windOverride?ph.windOverride.wx:(ph.allowLateral?ph.wxTarget:0);
     const tgtWy=ph.windOverride?ph.windOverride.wy:ph.wyTarget;
-    const wLerp=1-Math.exp(-step*2.6);
+    const wLerp=1-Math.exp(-step*1.35);
     ph.wx+=(tgtWx-ph.wx)*wLerp;
     ph.wy+=(tgtWy-ph.wy)*wLerp;
 
@@ -3005,11 +3126,13 @@
       hemi.intensity=lerp(lerp(.68,.38,dusk),.065+.045*firefly,night);
     }
     if(typeof scene!=="undefined"&&scene?.fog){
+      const phHaze=rf.phantom&&rf.phantom.active?(rf.phantom.glitch||0):0;
       _tmpCol.copy(DAY_FOG).lerp(DUSK_FOG,dusk).lerp(NIGHT_FOG,night).lerp(FIREFLY_FOG,firefly*.45);
+      if(phHaze>0.01)_tmpCol.lerp(new THREE.Color(0x362c40),phHaze*0.72);
       scene.fog.color.copy(_tmpCol);
       if(scene.background&&scene.background.isColor)scene.background.copy(_tmpCol);
-      scene.fog.near=lerp(28,16,night);
-      scene.fog.far=lerp(155,92,night);
+      scene.fog.near=lerp(lerp(28,16,night),7.5,phHaze*0.65);
+      scene.fog.far=lerp(lerp(155,92,night),54,phHaze*0.55);
     }
     if(rf.forestFireflies)rf.forestFireflies.visible=firefly>.01;
     // Daytime insects & birds quiet down as deep night settles
@@ -3078,7 +3201,8 @@
       forestSun:{value:light.clone()},
       forestTime:{value:0},
       forestCourtReveal:{value:0},forestPressure:{value:new THREE.Vector4()},
-      forestCycle:{value:new THREE.Vector4(0,0,0,0)}
+      forestCycle:{value:new THREE.Vector4(0,0,0,0)},
+      phantomWind:{value:new THREE.Vector3(0,0,0)}
     };
     const state={uniforms,foregroundLayer,progress:0,progressVel:0,targetProgress:0,stage:"afternoon",...air(s,uniforms)};
     s.rainforest=state;s.heightAt=elevation;s.menuOrbit=[13.1,17.5,5.6,2.2];
@@ -3108,7 +3232,9 @@
     const {night,firefly}=updateCycle(rf,dt,progress);
     const board=rf.boardMotion;
     if(board)board.panelRig.rotation.x=board.nearPivot.rotation.x;
-    updateFalling(rf.falling,s.time);
+    const pWind={wx:rf.phantom?rf.phantom.wx:0,wy:rf.phantom?rf.phantom.wy:0,env:rf.phantom&&rf.phantom.active?(rf.phantom.glitch||0):0};
+    if(rf.uniforms.phantomWind)rf.uniforms.phantomWind.value.set(pWind.wx,pWind.wy,pWind.env);
+    updateFalling(rf.falling,s.time,pWind);
     updatePerches(rf.perches,s.time);
     if(night<.82)updateDeepFlyers(rf.deepFlyers,s.time);
     else if(rf.deepFlyers)rf.deepFlyers.forEach(f=>{f.bird.visible=false;});
@@ -3130,12 +3256,12 @@
     if(typeof currentScenePreset!=="undefined"&&currentScenePreset!=="rainforest")return;
     const rf=activeRainforestState();
     if(!rf)return;
-    if(rf.phantom&&rf.phantom.active&&!rf.phantom.dismissing){
-      // Shift mischievous wind gently after each shot so the haunting stays playful!
-      advancePhantomGust(rf.phantom);
-    }
     if(made){
       rf.darkMissStreak=0;
+      if(rf.phantom&&rf.phantom.active&&!rf.phantom.dismissing){
+        // Making a shot breaks Gengar's curse -> triggers the backboard sigil dismissal easter egg!
+        startPhantomDismiss(rf.phantom);
+      }
       return;
     }
     if(isPitchDarkBlind()){
