@@ -151,11 +151,11 @@ function buildCourtZones(){
   /* 三秒区 4.9 × 5.79,贴着两侧底线 */
   face(new THREE.PlaneGeometry(4.9,5.79),zoneMat,COURT.nearBaseline+5.79/2);
   face(new THREE.PlaneGeometry(4.9,5.79),zoneMat,COURT.farBaseline-5.79/2);
-  /* 罚球圈(半径 1.8 的细环) */
-  face(new THREE.RingGeometry(1.70,1.88,40),lineMat,COURT.nearBaseline+5.79);
-  face(new THREE.RingGeometry(1.70,1.88,40),lineMat,COURT.farBaseline-5.79);
-  /* 中圈外环（紧贴中心徽标外缘，不压住字母） */
-  face(new THREE.RingGeometry(2.36,2.48,48),lineMat,COURT.midZ);
+  /* 罚球圈(半径 1.8 的细环；NBA 规则线宽 5.08cm，环宽取 5cm) */
+  face(new THREE.RingGeometry(1.775,1.825,40),lineMat,COURT.nearBaseline+5.79);
+  face(new THREE.RingGeometry(1.775,1.825,40),lineMat,COURT.farBaseline-5.79);
+  /* 中圈外环（紧贴中心徽标外缘，不压住字母；环宽取 5cm) */
+  face(new THREE.RingGeometry(2.395,2.445,48),lineMat,COURT.midZ);
 }
 
 function makeCourtTexture(theme){
@@ -239,10 +239,10 @@ function makeCourtTexture(theme){
       g.restore();
     }
 
-    // 边线与底线主白框
-    g.lineWidth=8;g.strokeStyle="#f4f4f6";
+    // 边线与底线主白框（NBA 规则线宽 5.08cm；贴图 48px/m，取 3px ≈ 6.25cm，留 1px 显示余量）
+    g.lineWidth=3;g.strokeStyle="#f4f4f6";
     g.strokeRect(u(-COURT.halfWidth),v(COURT.nearBaseline),COURT.width*PXM,COURT.length*PXM);
-    g.strokeStyle="rgba(244,244,246,.85)";g.lineWidth=7;g.lineCap="round";
+    g.strokeStyle="rgba(244,244,246,.85)";g.lineWidth=3;g.lineCap="round";
     g.beginPath();g.moveTo(u(-COURT.halfWidth),v(COURT.midZ));g.lineTo(u(COURT.halfWidth),v(COURT.midZ));g.stroke();
     g.beginPath();g.arc(u(0),v(COURT.midZ),1.8*PXM,0,Math.PI*2);g.stroke();
 
@@ -252,10 +252,10 @@ function makeCourtTexture(theme){
     g.fillStyle=outdoor?"rgba(23,92,88,.26)":(theater?"rgba(138,32,44,.76)":"rgba(52,22,90,.46)");
     g.fillRect(u(-2.45),v(COURT.nearBaseline),4.9*PXM,5.79*PXM);
     if(!outdoor&&!theater){
-      g.strokeStyle="rgba(253,185,39,0.82)";g.lineWidth=9;
+      g.strokeStyle="rgba(253,185,39,0.82)";g.lineWidth=3;
       g.strokeRect(u(-2.33),v(COURT.nearBaseline+.12),4.66*PXM,5.55*PXM);
     }
-    g.strokeStyle="rgba(242,242,242,.88)";g.lineWidth=7;
+    g.strokeStyle="rgba(242,242,242,.88)";g.lineWidth=3;
     g.strokeRect(u(-2.45),v(COURT.nearBaseline),4.9*PXM,5.79*PXM);
     // 罚球圈下半虚线 + 上半实线
     g.beginPath();g.arc(u(0),v(nearFreeThrowZ),1.8*PXM,0,Math.PI);g.stroke();
@@ -275,7 +275,7 @@ function makeCourtTexture(theme){
     g.beginPath();g.arc(u(0),v(HOOP.z),1.22*PXM,0,Math.PI);g.stroke();
 
     // 近端三分线
-    g.strokeStyle="#dce2e8";g.lineWidth=10;g.lineCap="round";
+    g.strokeStyle="#dce2e8";g.lineWidth=3;g.lineCap="round";
     const arcR=7.24,cx=0,cz=HOOP.z,sideX=6.71;
     const zJoin=cz+Math.sqrt(arcR*arcR-sideX*sideX);
     g.beginPath();g.moveTo(u(-sideX),v(COURT.nearBaseline));g.lineTo(u(-sideX),v(zJoin));g.stroke();
@@ -291,7 +291,7 @@ function makeCourtTexture(theme){
     g.stroke();
 
     // 远端三秒区与三分线
-    g.strokeStyle="rgba(216,221,226,.65)";g.lineWidth=7;g.lineCap="round";
+    g.strokeStyle="rgba(216,221,226,.65)";g.lineWidth=3;g.lineCap="round";
     g.strokeRect(u(-2.45),v(farFreeThrowZ),4.9*PXM,5.79*PXM);
     g.beginPath();g.arc(u(0),v(farFreeThrowZ),1.8*PXM,0,Math.PI*2);g.stroke();
     for(const sx of [-1,1]){
