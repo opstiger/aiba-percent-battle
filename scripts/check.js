@@ -8,10 +8,9 @@ const childProcess=require("child_process");
 
 const root=path.resolve(__dirname,"..");
 const entry="index.html";
-const snapshot="block-3pt-kingv2.47.19-modular.html";
+const {MIRRORS, VERSION_FILE, readVersion}=require("./release");
 const requiredFiles=[
   entry,
-  snapshot,
   "styles.css",
   "assets/meadow/alpine-rock.jpg",
   "assets/meadow/leafy-grass.jpg",
@@ -114,8 +113,13 @@ for(const file of requiredFiles){
 }
 
 const rawEntryHtml=read(entry);
-const snapshotHtml=read(snapshot);
-if(rawEntryHtml!==snapshotHtml)fail(entry+" and "+snapshot+" differ");
+const version=readVersion(read(VERSION_FILE));
+for(const [file, markersFor] of Object.entries(MIRRORS)){
+  const source=read(file);
+  for(const marker of markersFor(version)){
+    if(!source.includes(marker))fail(file+" missing version marker "+marker);
+  }
+}
 /* ?v= 由 scripts/stamp-versions.js 按内容 hash 生成，这里只校验"每个本地脚本都带 v 且没过期"；
    后面的结构断言一律对去掉 ?v= 的 html 做，不再写死版本串。 */
 {
@@ -504,9 +508,6 @@ for(const pair of [["state","spots"],["spots","opponent"],["opponent","results"]
 if(!entryHtml.includes('<script src="src/modes/percent-battle/opponent.js"></script>'))fail("Percent Battle opponent cache version missing");
 if(entryHtml.indexOf('<script src="src/modes/percent-battle/index.js"></script>')>entryHtml.indexOf('<script src="src/game-flow.js"></script>'))fail("Percent Battle module must load before late hooks");
 if(/^(<<<<<<<|=======|>>>>>>>)$/m.test(entryHtml))fail("conflict marker in html");
-for(const token of ["v2.47.19 MODULAR","MODULAR / v2.47.19"])
-  if(!entryHtml.includes(token))fail("visible version token missing "+token);
-if(!read("src/data/game-config.js").includes('const GAME_VERSION="v2.47.19"'))fail("GAME_VERSION must be v2.47.19");
 /* GAME_VERSION 会随成绩上报(见 percent-battle/state.js 的 version 字段)。以前靠手工让
    game-config.js 的 ?v= 跟着发版号走；现在 v 是内容 hash，改常量就会换 v，上面已校验不过期。 */
 const playerMeterGradient='<linearGradient id="ppGrad" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2e8bff"/><stop offset="55%" stop-color="#39d3ff"/><stop offset="78%" stop-color="#ffd23f"/><stop offset="100%" stop-color="#ff4040"/></linearGradient>';

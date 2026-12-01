@@ -1,19 +1,17 @@
 # aiBA Architecture
 
-This document describes the current runtime contract before modularization. It is intentionally descriptive: changing a boundary requires updating this file and the verification checks in the same commit.
+Start with the [current project state](CURRENT_STATE.md) and the [collaboration guide](COLLABORATION.md). Update this document and the affected verification checks when a runtime boundary changes.
 
 ## Current Shape
 
-- `index.html` is both the application shell and the owner of most game logic.
-- The page contains about 5,500 lines of inline JavaScript.
-- `/next/index.html` is generated as a 192-line application shell; gameplay ownership lives under `src/`.
-- Files under `src/` are classic browser scripts. They publish APIs through `window.AIBA*` and depend on load order rather than imports.
-- There is no bundler or framework. The production build is served as static files.
-- `scripts/check.js` is the regression gate and freezes growth of inline JavaScript.
+- `index.html` is the production application shell. It loads the modules in order. The earlier `/next/` migration shell is a historical route.
+- Files under `src/` are classic browser scripts. They publish APIs through `window.AIBA*` and depend on load order. The production build is served as static files.
+- The shared state and loop are under `src/core/`. Game rules live in `src/gameplay/` and `src/modes/`. Scene and frame presentation live in `src/rendering/` and `src/presentation/`.
+- `scripts/check.js` verifies the entry and module contracts. See the [HTML inventory](HTML_ENTRIES.md) for development and experimental pages.
 
 ## Boot Order
 
-The production page currently boots in five phases. This order is a compatibility contract.
+The five phases below document the modularization design. Use the live script order in `index.html` when editing a bootstrap dependency.
 
 1. **Engine and data**
    - local Three.js, then CDN fallbacks
@@ -33,7 +31,7 @@ The production page currently boots in five phases. This order is a compatibilit
 
 Late hooks load after `animate()` is declared because several modules wrap or patch functions owned by the inline core.
 
-## Current Ownership
+## Ownership Before Modularization
 
 | Area | Current owner | Public/implicit contract |
 |---|---|---|
@@ -81,7 +79,7 @@ app shell
 6. Production and experimental entries use different storage namespaces.
 7. Behavior migration and behavior redesign are separate commits.
 
-## Experimental Migration Status
+## Historical Migration Notes
 
 - `src/modes/rack-rush.js` owns Rack Rush setup, timers, rules, records and results under `/next/`.
 - `src/modes/contest.js` owns contest drawing order, rounds, bracket, finals, tiebreak and championship results under `/next/`.

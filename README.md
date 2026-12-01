@@ -11,7 +11,7 @@ A cyberpunk voxel 3D basketball game that runs entirely in your browser — shoo
 - Vercel (auto-deployed): https://aiba-percent-battle.vercel.app/
 - GitHub Pages (mirror): https://opstiger.github.io/aiba-percent-battle/
 
-Current version: `v2.47.19`
+Current version: `v2.47.20`
 
 | Home | Percent Battle | Locker room | Motion control |
 |---|---|---|---|
@@ -66,6 +66,8 @@ node scripts/check.js
 
 ## Contributing
 
+Start with the [current project state](docs/CURRENT_STATE.md) and [collaboration guide](docs/COLLABORATION.md).
+
 Developer notes — muting audio in tests, the appearance viewer, motion-control debugging, replaying a seeded game, per-mode smoke checks — live in [`docs/DEVELOPMENT.zh-CN.md`](docs/DEVELOPMENT.zh-CN.md) (written in Chinese).
 
 ## Project layout
@@ -73,7 +75,7 @@ Developer notes — muting audio in tests, the appearance viewer, motion-control
 - `viewer.html` — inspect a single player or gear item on a neutral backdrop, with no game logic loaded (see [developer notes](docs/DEVELOPMENT.zh-CN.md)).
 - `tools/capture.mjs` — fixed-camera screenshot rig; output lands in `captures/` (not tracked).
 - `index.html` — the playable entry: a ~200-line modular shell that loads the game from `src/` (cutover completed in v2.0).
-- `block-3pt-kingv2.47.19-modular.html` — current versioned snapshot, kept identical to `index.html`. Older snapshots live in git history and tags, not in the tree.
+- [HTML entry inventory](docs/HTML_ENTRIES.md) lists the game and development pages. Versions are recorded in the [changelog](CHANGELOG.md) and identified by release tags or source commits.
 - `styles.css` — HUD, home screen, panels and mobile styles.
 - `src/` — the game itself, fully modular:
   - `core/` runtime, state and the migration bridge · `modes/` Percent Battle, Rack Rush, contest, practice · `rendering/` Three.js scene core · `ui/` menus, panels, pre-game flow · `gameplay/`, `presentation/`, `services/`, `data/` supporting layers
@@ -84,7 +86,7 @@ Developer notes — muting audio in tests, the appearance viewer, motion-control
 
 ## Notes
 
-The project iterates quickly, so the README keeps only stable information — no changelog is maintained here; git history is the source of truth.
+See the [changelog](CHANGELOG.md) for release changes.
 
 Three.js is used under its MIT license. Sources and licenses for third-party audio, vision models and the Orbitron font: [`assets/aiba-audio/SOURCE.md`](assets/aiba-audio/SOURCE.md), [`assets/aiba-vision/SOURCE.md`](assets/aiba-vision/SOURCE.md), [`assets/fonts/orbitron/SOURCE.md`](assets/fonts/orbitron/SOURCE.md).
 
