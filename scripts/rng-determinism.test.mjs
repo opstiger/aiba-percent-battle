@@ -74,6 +74,18 @@ try {
   await page.waitForFunction(() => typeof renderer !== "undefined" && typeof G !== "undefined"
     && typeof goDiff === "function" && typeof pickDiff === "function", undefined, {timeout:60_000});
   console.log("正式入口已初始化");
+  if(process.argv.includes("--reduced-rendering")){
+    // Keep a real gameplay frame in each state while avoiding software-GPU backpressure.
+    await page.evaluate(()=>{
+      const draw=renderer.render;
+      let drawnState;
+      renderer.render=function(world,view){
+        if(world!==scene||view!==camera||this.getRenderTarget()!==null||drawnState===G.state)return;
+        draw.call(this,world,view);
+        drawnState=G.state;
+      };
+    });
+  }
   await page.evaluate(()=>{
     const bl=document.getElementById("bootLoad");if(bl)bl.style.display="none";
     dispatchEvent(new KeyboardEvent("keydown",{code:"Space",bubbles:true}));
@@ -93,6 +105,7 @@ try {
   const probe=seed=>page.evaluate(async seedVal=>{
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     AIBARandom.reseed(seedVal);
+    G.timer=RACK_RUSH_LEVELS[G.rush.level].time;
     /* 精力必须一起复位:playerSweetZone() 里乘了 fatigueFactor(),
        上一轮投完 8 球精力掉了,下一轮甜区就变窄,结果自然对不上 ——
        那不是随机数不确定,是游戏状态带过来的。要测随机数就得把状态钉死。 */
