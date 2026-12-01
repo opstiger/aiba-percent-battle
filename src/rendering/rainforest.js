@@ -3364,7 +3364,7 @@
       const g=lerp(lerp(0.82,0.96,firefly),0.48,phK);
       const b=lerp(lerp(0.68,0.44,firefly),1.0,phK);
       matBall.sheenColor.setRGB(r,g,b);
-      matBall.envMapIntensity=lerp(0.52,0.34,night)+firefly*0.18+phK*0.16;
+      matBall.envMapIntensity=lerp(0.22,0.14,night)+firefly*0.08+phK*0.08;
     }
   }
 

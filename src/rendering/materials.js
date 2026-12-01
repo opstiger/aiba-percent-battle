@@ -443,13 +443,13 @@ let texFlowerBall=null;
 const texGold=triBallTex();
 const texDeep=realBallTex("#54e05a","#1f7a26",false);
 const texBallRelief=ballReliefTex();
-// r187 Physical Pebbled Leather Basketballs: matte pebble grain + subtle worn-leather clearcoat + warm grazing sheen
+// r187 Physical Pebbled Leather Basketballs: rich matte pebble grain + restrained clearcoat & warm sheen (no outdoor blow-out)
 const _ballPhysOpts=(map,sheenHex)=>({
   map,bumpMap:texBallRelief,bumpScale:0.0042,
-  roughness:0.56,metalness:0.0,
-  clearcoat:0.16,clearcoatRoughness:0.44,
-  sheen:0.32,sheenRoughness:0.68,sheenColor:new THREE.Color(sheenHex),
-  envMapIntensity:0.52
+  roughness:0.68,metalness:0.0,
+  clearcoat:0.07,clearcoatRoughness:0.48,
+  sheen:0.14,sheenRoughness:0.74,sheenColor:new THREE.Color(sheenHex),
+  envMapIntensity:0.22
 });
 const matBall=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texBall,0xffd2ad));
 const matGold=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texGold,0xffe8d6));
@@ -495,7 +495,7 @@ function syncBallVenue(name){
   const target=wantLunar?texLunarBall:(wantFlower?texFlowerBall:texBall);
   if(matBall.sheenColor){
     matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
-    matBall.envMapIntensity=0.52;
+    matBall.envMapIntensity=0.22;
   }
   if(matBall.map!==target){
     matBall.map=target;

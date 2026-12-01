@@ -2578,7 +2578,7 @@
     if(typeof matBall!=="undefined"&&matBall&&matBall.sheenColor){
       castle._cA.setHex(0xffd2ad).lerp(castle._cB.setHex(0xffa458),goldGlow*0.78).lerp(castle._cC.setHex(0x88b4e8),nightMix*0.86);
       matBall.sheenColor.copy(castle._cA);
-      matBall.envMapIntensity=Math.max(0.28,(0.54+goldGlow*0.14)*(1-nightMix*0.38)*(1-overcast*0.18));
+      matBall.envMapIntensity=Math.max(0.10,(0.18+goldGlow*0.06)*(1-nightMix*0.35)*(1-overcast*0.18));
     }
     if(castle.snowPeaks&&castle.snowPeaks.update)castle.snowPeaks.update(nightMix,goldGlow);
     if(castle.lakes)castle.lakes.update(t,seasonCfg.snow,skyU.uSkyZenith.value);
