@@ -74,9 +74,9 @@
       grad.addColorStop(0,"rgba(96,58,34,.75)");grad.addColorStop(1,"rgba(81,48,29,0)");
       g.fillStyle=grad;g.fillRect(x-3,y,6,45);
     }
-    const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
     map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    const bump=new THREE.CanvasTexture(canvas);bump.encoding=THREE.LinearEncoding;
+    const bump=new THREE.CanvasTexture(canvas);bump.colorSpace=THREE.NoColorSpace;
     return {map,bump};
   }
 
@@ -94,7 +94,7 @@
     const moss=g.createLinearGradient(0,410,0,512);
     moss.addColorStop(0,"rgba(58,78,42,0)");moss.addColorStop(1,"rgba(52,70,36,.58)");
     g.fillStyle=moss;g.fillRect(0,410,192,102);
-    const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;
+    const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;
     return tex;
   }
@@ -110,7 +110,7 @@
       rg.addColorStop(1,"rgba(0,0,0,0)");
       g.fillStyle=rg;g.fillRect(x-rad,y-rad,rad*2,rad*2);
     }
-    const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;
+    const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;
   }
 
@@ -416,7 +416,7 @@
               float shade=(.82+.18*sin(vUv.x*18.0))*(1.0-meadowSky.w*.22);
               gl_FragColor=vec4(ribbonColor*shade,1.0);
               #include <tonemapping_fragment>
-              #include <encodings_fragment>
+              #include <colorspace_fragment>
             }`
         });
         const rMesh=new THREE.Mesh(ribbonGeo,mat);

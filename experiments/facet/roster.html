@@ -18,7 +18,7 @@
 </style>
 <body data-hud="1">
 <div id="stage"></div><div id="bar"></div><div id="stat"></div>
-<script src="../../vendor/three.min.r128.js"></script>
+<script src="../../vendor/three.r187.aiba.js"></script>
 <script>
 window.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
 window.V3=function(x,y,z){return new THREE.Vector3(x,y,z);};
@@ -42,9 +42,9 @@ window.G=window.G||{};
   const QS=new URLSearchParams(location.search),F=AIBAFacet;
   if(QS.get("nohud")==="1")document.body.dataset.hud="0";
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
-  renderer.outputEncoding=THREE.sRGBEncoding;
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.AgXToneMapping;renderer.toneMappingExposure=1.08;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   document.getElementById("stage").appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x14161b);
   const camera=new THREE.PerspectiveCamera(26,1,.1,200);

@@ -17,8 +17,8 @@ const crypto=require("crypto");
 
 const root=path.resolve(__dirname,"..");
 const ENTRY="index.html";
-/* 需要带 v 的本地资源：游戏自己的脚本和样式。vendor/ 文件名里已带版本，字体不走 v。 */
-const STAMPED=/^(src\/.+\.js|styles\.css)$/;
+/* 需要带 v 的本地资源：游戏脚本、样式和带 aiBA 兼容补丁的引擎包。 */
+const STAMPED=/^(src\/.+\.js|styles\.css|vendor\/three\.r187\.aiba\.js)$/;
 const REF=/(<(?:script|link)\b[^>]*?\b(?:src|href)=")([^"?#]+)(?:\?v=[^"]*)?(")/g;
 
 function hashFor(rel){

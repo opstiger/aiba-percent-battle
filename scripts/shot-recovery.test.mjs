@@ -63,7 +63,10 @@ async function boot(browser,port,star){
   await page.evaluate(()=>{goDiff("normal",true);pickDiff("normal");G.posted=[];hidePanel();startRound();});
   await page.waitForFunction("G.state==='round'&&G.canShoot===true",{timeout:30000});
   await page.waitForFunction("!G.passCatch||!G.passCatch.active",{timeout:30000});
-  if(star==="nvidia23")await page.waitForFunction("window.AIBATripo&&AIBATripo.ready&&AIBATripo.modelId==='nvidia23'&&AIBATripo.shotClipReady",{timeout:60000});
+  if(star==="nvidia23"){
+    await page.waitForFunction(()=>window.AIBATripo?.ready&&AIBATripo.modelId==="nvidia23"&&AIBATripo.shotClipReady
+      &&performance.getEntriesByType("resource").some(entry=>entry.name.endsWith("/common_backstep.json")),null,{timeout:60000});
+  }
   return {page,context,errors};
 }
 
@@ -244,7 +247,10 @@ function inspectProbe(result,label){
     assert(visual.every(row=>row.tripo?.recovery&&row.tripo.direction===-1),`${label} Tripo 收到明确倒步信号`);
     assert(visual.every(row=>row.tripo.pelvisDrop===0&&!row.tripo.stanceLocked),`${label} 回位期间禁止锁脚和骨盆补偿`);
     assert(visual.every(row=>row.tripo.shotW===0),`${label} 回位期间不再叠加科比投篮收势`);
-    assert(last.tripo.phase<first.tripo.phase-.1,`${label} Tripo run clip 按实际位移倒放`);
+    const phaseDelta=last.tripo.phase-first.tripo.phase;
+    const distanceDelta=last.traveled-first.traveled;
+    assert(phaseDelta>.1&&Math.abs(phaseDelta-distanceDelta/1.15)<.025,
+      `${label} Tripo 倒步动捕按实际位移正向播放`);
     const torsoRows=visual.filter(row=>row.tripo?.torso?.every(Boolean));
     const minHeadLift=Math.min(...torsoRows.map(row=>row.tripo.torso[2].y-row.tripo.torso[0].y));
     const maxHeadReach=Math.max(...torsoRows.map(row=>Math.hypot(row.tripo.torso[2].x-row.tripo.torso[0].x,row.tripo.torso[2].z-row.tripo.torso[0].z)));

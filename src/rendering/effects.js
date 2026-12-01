@@ -102,7 +102,7 @@ const cosmicGroundFX=(()=>{
   const count=48,pose=new THREE.Object3D();
   function layer(file,ring=false){
     const map=new THREE.TextureLoader().load("assets/effects/"+file);
-    map.encoding=THREE.sRGBEncoding;
+    map.colorSpace=THREE.SRGBColorSpace;
     const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,
       polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
     const geo=ring?new THREE.RingGeometry(.47,1,72,6):new THREE.PlaneGeometry(1,1);

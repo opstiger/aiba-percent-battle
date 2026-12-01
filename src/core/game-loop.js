@@ -167,7 +167,10 @@ function animate(){
     const coarse=typeof AA_COARSE_POINTER!=="undefined"&&AA_COARSE_POINTER;
     renderer.shadowMap.autoUpdate=!coarse||((++_shadowTick&1)===0);
   }
-  renderGameScene();
+  const castlePlay=currentScenePreset==="walkingCastle"&&cameraOwner==="play"&&CAM.mode!==CAM_CASTLE&&
+    G.state!=="panoramic"&&G.state!=="resultbeat"&&!G.charging&&!balls.some(ball=>!ball.opp);
+  if(castlePlay)AIBAWalkingCastle.renderWithDeckMotion(environmentRoot.userData.placeState,camera,renderGameScene);
+  else renderGameScene();
   if(window.AIBASpine)AIBASpine.restore();
   if(window.AIBARecorder)AIBARecorder.tick({canvas:renderer.domElement});
   updSpotDots();

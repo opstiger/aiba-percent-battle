@@ -45,7 +45,7 @@ const curryPreviewPose = (() => {
     shoeMesh.updateMatrixWorld(true);
     shoeMesh.skeleton.update();
     let y=Infinity;
-    for(const i of shoeVertices)y=Math.min(y,shoeMesh.boneTransform(i,shoePoint).applyMatrix4(shoeMesh.matrixWorld).y);
+    for(const i of shoeVertices)y=Math.min(y,shoeMesh.getVertexPosition(i,shoePoint).applyMatrix4(shoeMesh.matrixWorld).y);
     return y;
   }
   const position = bone => bone.getWorldPosition(new THREE.Vector3());

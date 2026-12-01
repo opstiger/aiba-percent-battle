@@ -8,7 +8,7 @@ const childProcess=require("child_process");
 
 const root=path.resolve(__dirname,"..");
 const entry="index.html";
-const snapshot="block-3pt-kingv2.47.19-modular.html";
+const snapshot="block-3pt-kingv2.48.0-modular.html";
 const requiredFiles=[
   entry,
   snapshot,
@@ -93,7 +93,7 @@ const requiredFiles=[
   "assets/aiba-brand/aiba-percent-battle-logo-v3.webp",
   "docs/ARCHITECTURE.md",
   "docs/MODULAR_REFACTOR_PLAN.md",
-  "vendor/three.min.r128.js",
+  "vendor/three.r187.aiba.js",
   "assets/aiba-vision/pose_landmarker_lite.task"
 ];
 
@@ -127,6 +127,9 @@ if(rawEntryHtml!==snapshotHtml)fail(entry+" and "+snapshot+" differ");
   if(/src="src\/[^"?]+\.js"/.test(rawEntryHtml))fail("every src/*.js script must carry ?v=");
 }
 const entryHtml=rawEntryHtml.replace(/\?v=[^"]*"/g,'"');
+if(!entryHtml.includes('<script src="vendor/three.r187.aiba.js"></script>')||
+   /three\.min\.r128|three@0\.128/.test(entryHtml))
+  fail("the main entry must use the pinned local Three.js r187 runtime");
 if(entryHtml.includes('<base href='))fail("entry must not use base href");
 if(entryHtml.includes("__AIBA_NEXT__")||entryHtml.includes("__AIBA_DISABLE_PRODUCTION_WRITES__"))fail("entry must not carry experimental flags");
 if(!entryHtml.includes('<meta name="aiba-entry" content="main">'))fail("entry marker meta missing");
@@ -504,9 +507,9 @@ for(const pair of [["state","spots"],["spots","opponent"],["opponent","results"]
 if(!entryHtml.includes('<script src="src/modes/percent-battle/opponent.js"></script>'))fail("Percent Battle opponent cache version missing");
 if(entryHtml.indexOf('<script src="src/modes/percent-battle/index.js"></script>')>entryHtml.indexOf('<script src="src/game-flow.js"></script>'))fail("Percent Battle module must load before late hooks");
 if(/^(<<<<<<<|=======|>>>>>>>)$/m.test(entryHtml))fail("conflict marker in html");
-for(const token of ["v2.47.19 MODULAR","MODULAR / v2.47.19"])
+for(const token of ["v2.48.0 MODULAR","MODULAR / v2.48.0"])
   if(!entryHtml.includes(token))fail("visible version token missing "+token);
-if(!read("src/data/game-config.js").includes('const GAME_VERSION="v2.47.19"'))fail("GAME_VERSION must be v2.47.19");
+if(!read("src/data/game-config.js").includes('const GAME_VERSION="v2.48.0"'))fail("GAME_VERSION must be v2.48.0");
 /* GAME_VERSION 会随成绩上报(见 percent-battle/state.js 的 version 字段)。以前靠手工让
    game-config.js 的 ?v= 跟着发版号走；现在 v 是内容 hash，改常量就会换 v，上面已校验不过期。 */
 const playerMeterGradient='<linearGradient id="ppGrad" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2e8bff"/><stop offset="55%" stop-color="#39d3ff"/><stop offset="78%" stop-color="#ffd23f"/><stop offset="100%" stop-color="#ff4040"/></linearGradient>';
@@ -1173,7 +1176,8 @@ if(!read("src/shot-motion.js").includes("const parent=player.ballGrips&&player.b
 if(/parent===player\.elbows\[0\]|pBall\.position\.set\(\.01,-\.105,\.065\)/.test(read("src/shot-motion.js")))
   fail("legacy elbow ball anchor fallback remains");
 try{
-  const THREE=require(path.join(root,"vendor/three.min.r128.js"));
+  const THREE=require(path.join(root,"vendor/three.r187.aiba.js"));
+  if(THREE.REVISION!=="187"||!THREE.GTAOPass||!THREE.GLTFLoader)fail("the pinned r187 runtime must include the game renderer addons");
   let motionApi=null;
   const motionSandbox={
     THREE,

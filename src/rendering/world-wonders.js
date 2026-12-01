@@ -57,7 +57,7 @@
             vec3 color=mix(tint,vec3(.24,.13,.29),smoothstep(.25,.95,vUv.y));
             gl_FragColor=vec4(color*1.35,edge*veil*fibers*pulse*.75);
             #include <tonemapping_fragment>
-            #include <encodings_fragment>
+            #include <colorspace_fragment>
           }`});
       const mesh=new THREE.Mesh(geo,mat);mesh.position.set(i?12:-7,22+i*9,-61-i*12);mesh.name="auroraCurtain";mesh.frustumCulled=false;s.root.add(mesh);auroras.push(mesh);
     }
@@ -476,7 +476,7 @@
     // 真实月球风化层反照率与凹凸法线感贴图（无缝平铺，消除塑料感）
     const regAlbedo=loadVenueTexture("assets/lunar/regolith_albedo.jpg");
     regAlbedo.wrapS=regAlbedo.wrapT=THREE.RepeatWrapping;regAlbedo.repeat.set(14,14);
-    if(THREE.sRGBEncoding)regAlbedo.encoding=THREE.sRGBEncoding;
+    regAlbedo.colorSpace=THREE.SRGBColorSpace;
     const regBump=loadVenueTexture("assets/lunar/regolith_bump.jpg");
     regBump.wrapS=regBump.wrapT=THREE.RepeatWrapping;regBump.repeat.set(14,14);
     const anisotropy=Math.min(s.mobile?4:8,renderer.capabilities.getMaxAnisotropy());
@@ -591,7 +591,7 @@
       `+shader.fragmentShader.replace("#include <map_fragment>",`
         #include <map_fragment>
         vec2 markUV = vec2((vLunarGround.x - lunarMarkingBounds.x) / lunarMarkingBounds.z, 1.0 - (vLunarGround.y - lunarMarkingBounds.y) / lunarMarkingBounds.w);
-        vec4 paint = mapTexelToLinear(texture2D(lunarMarkings, markUV));
+        vec4 paint = texture2D(lunarMarkings, markUV);
         diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
       `).replace("#include <normal_fragment_maps>",`
         #ifdef USE_BUMPMAP
@@ -643,7 +643,7 @@
     // 4. 远处挂在漆黑宇宙中的蓝色地球（支持真实「月面日全食 · 地球红环」演进：地球遮住太阳时，大气折射出炽热红金光环！）
     const earthTex=loadVenueTexture("assets/lunar/earth.jpg");
     earthTex.wrapS=THREE.RepeatWrapping;
-    if(THREE.sRGBEncoding)earthTex.encoding=THREE.sRGBEncoding;
+    earthTex.colorSpace=THREE.SRGBColorSpace;
     const earthMat=new THREE.ShaderMaterial({
       transparent:true,
       depthWrite:false,
@@ -719,7 +719,7 @@
           vec3 col=mix(limbEdgeCol,surface,edgeFade);
           gl_FragColor=vec4(col,1.0);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     earthMat.map=earthTex;
@@ -1020,7 +1020,7 @@
     const sbCv=document.createElement("canvas");sbCv.width=768;sbCv.height=256;
     const sbCtx=sbCv.getContext("2d");
     const sbTex=new THREE.CanvasTexture(sbCv);
-    sbTex.encoding=THREE.sRGBEncoding;
+    sbTex.colorSpace=THREE.SRGBColorSpace;
     const sbMat=new THREE.MeshBasicMaterial({map:sbTex,fog:false});
     const sbMesh=new THREE.Mesh(new THREE.PlaneGeometry(sbW,sbH),sbMat);
     sbMesh.position.set(0,-1.85,0.44);sbMesh.name="lunarOrbitalScoreboard";
@@ -1714,7 +1714,7 @@
       const tex=new THREE.CanvasTexture(cv);
       tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;
       tex.anisotropy=4;
-      if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+      tex.colorSpace=THREE.SRGBColorSpace;
       return tex;
     };
     const matOffice=new THREE.MeshBasicMaterial({map:makeNaturalFacade("office",10931)});
@@ -2095,14 +2095,14 @@
         }
       }
       const map=new THREE.CanvasTexture(canvas);map.name="placeSurface:flowerCourt";
-      map.encoding=THREE.sRGBEncoding;map.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
+      map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
       return map;
     }
 
     function terrainTexture(file){
       const map=loadVenueTexture("assets/meadow/"+file);
       map.wrapS=map.wrapT=THREE.RepeatWrapping;
-      map.encoding=THREE.sRGBEncoding;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
       return map;
     }
 
@@ -2288,7 +2288,7 @@
         shader.fragmentShader=AIBAMeadowWeather.cloudGLSL+AIBAMeadowCourt.waterGLSL+spruceShadowGLSL+meadowPaletteGLSL+varyings+"uniform sampler2D grassDetail;\nuniform sampler2D flowerCover;\nuniform float fieldProgress;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
           vec2 m = vMeadowPos.xz;
           vec2 uvMarks = vec2(m.x/32.0+0.5, 1.0-(m.y+13.0)/36.0);
-          vec4 chalk = mapTexelToLinear(texture2D(map, uvMarks));
+          vec4 chalk = texture2D(map, uvMarks);
           // Domain-warped anti-tiling UV + 2-layer parallax micro-fur offset for velvety turf pile depth (zero grid repetition).
           vec2 uvWarp = vec2(meadowNoise2D(m*0.14+vec2(3.7,-6.2))-0.5, meadowNoise2D(m*0.14+vec2(-11.4,8.9))-0.5)*2.6;
           vec2 mOrg = m + uvWarp;
@@ -2296,11 +2296,11 @@
           mat2 rotB = mat2(0.588,0.809,-0.809,0.588);
           vec3 viewRay = normalize(cameraPosition - vMeadowPos);
           vec2 furOffset = (viewRay.xz / max(0.32, viewRay.y)) * 0.042;
-          vec3 microRoot = mapTexelToLinear(texture2D(grassDetail, (rotA*mOrg)*1.55)).rgb;
-          vec3 microTip = mapTexelToLinear(texture2D(grassDetail, (rotB*(mOrg + furOffset))*2.35 + vec2(0.37,0.71))).rgb;
-          vec3 blades = mapTexelToLinear(texture2D(grassDetail, (rotA*mOrg)*0.48 + vec2(0.19,0.43))).rgb;
-          vec3 patches = mapTexelToLinear(texture2D(grassDetail, mOrg*0.088 + vec2(0.26,0.31))).rgb;
-          vec3 macroTex = mapTexelToLinear(texture2D(grassDetail, (rotB*m)*0.024 + vec2(0.61,0.17))).rgb;
+          vec3 microRoot = texture2D(grassDetail, (rotA*mOrg)*1.55).rgb;
+          vec3 microTip = texture2D(grassDetail, (rotB*(mOrg + furOffset))*2.35 + vec2(0.37,0.71)).rgb;
+          vec3 blades = texture2D(grassDetail, (rotA*mOrg)*0.48 + vec2(0.19,0.43)).rgb;
+          vec3 patches = texture2D(grassDetail, mOrg*0.088 + vec2(0.26,0.31)).rgb;
+          vec3 macroTex = texture2D(grassDetail, (rotB*m)*0.024 + vec2(0.61,0.17)).rgb;
           float rootGrain = dot(microRoot,vec3(0.22,0.70,0.08));
           float tipGrain = dot(microTip,vec3(0.22,0.70,0.08));
           float micro = mix(rootGrain, tipGrain, 0.58);
@@ -2346,7 +2346,7 @@
 
           vec2 fromCenter=m-vec2(0.0,4.745);
           vec2 flowersUV=vec2(fromCenter.x,-fromCenter.y)/232.0+0.5;
-          vec4 drift=mapTexelToLinear(texture2D(flowerCover,flowersUV));
+          vec4 drift=texture2D(flowerCover,flowersUV);
           float wake=clamp(.095+(length(fromCenter)-16.0)/121.0,.07,.84);
           float flowering=smoothstep(wake+.025,wake+.15,fieldProgress);
           float farCover=smoothstep(6.0,24.0,camDist);
@@ -2541,15 +2541,15 @@
           varying vec4 vPeakMeta;
           varying vec3 vPeakNormal,vPeakWorld;
         `+shader.fragmentShader.replace("#include <map_fragment>",`
-          vec3 rockCoarse=mapTexelToLinear(texture2D(map,vUv*0.65)).rgb;
-          vec3 rockDetail=mapTexelToLinear(texture2D(map,vUv*1.95+vec2(vUv.y*0.28,0.0))).rgb;
-          vec3 rockStrata=mapTexelToLinear(texture2D(map,vec2(vUv.x*2.6,vUv.y*0.72))).rgb;
+          vec3 rockCoarse=texture2D(map,vMapUv*0.65).rgb;
+          vec3 rockDetail=texture2D(map,vMapUv*1.95+vec2(vMapUv.y*0.28,0.0)).rgb;
+          vec3 rockStrata=texture2D(map,vec2(vMapUv.x*2.6,vMapUv.y*0.72)).rgb;
           vec3 lum=vec3(.22,.70,.08);
           float macroG=dot(rockCoarse,lum),fineG=dot(rockDetail,lum),strataG=dot(rockStrata,lum);
           // Sculpted rock-face micro-normal perturbation creates crisp photographic crags and faceted cliff ridges.
           float hC=macroG*0.55+fineG*0.30+strataG*0.15;
-          float hX=dot(mapTexelToLinear(texture2D(map,vUv*1.95+vec2(0.014,0.0))).rgb,lum);
-          float hY=dot(mapTexelToLinear(texture2D(map,vUv*1.95+vec2(0.0,0.014))).rgb,lum);
+          float hX=dot(texture2D(map,vMapUv*1.95+vec2(0.014,0.0)).rgb,lum);
+          float hY=dot(texture2D(map,vMapUv*1.95+vec2(0.0,0.014)).rgb,lum);
           vec3 nrm=normalize(vPeakNormal+vec3((fineG-hX)*1.65,(fineG-hY)*1.15,(macroG-0.30)*0.45));
 
           // Authentic Tian Shan rock-and-glacier balance: dark slate/granite cliff strata cutting through luminous alpine snow!
@@ -2745,7 +2745,7 @@
         g.strokeStyle=`rgba(${shade},${shade-4},${shade-8},.50)`;g.lineWidth=.6+r()*2.4;
         g.beginPath();g.moveTo(x,y);g.lineTo(x+(r()-.5)*3,y+h*.68);g.lineTo(x+(r()-.5)*4,y+h);g.stroke();
       }
-      const map=new THREE.CanvasTexture(atlas);map.encoding=THREE.sRGBEncoding;
+      const map=new THREE.CanvasTexture(atlas);map.colorSpace=THREE.SRGBColorSpace;
       map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return map;
     }
 
@@ -3038,9 +3038,9 @@
 
             vec2 uvWarp=vec2(meadowNoise2D(m*0.14+vec2(3.7,-6.2))-0.5,meadowNoise2D(m*0.14+vec2(-11.4,8.9))-0.5)*2.6;
             vec2 mOrg=m+uvWarp;
-            vec3 bladesTex=sRGBToLinear(texture2D(grassDetail,(rotA*mOrg)*0.48+vec2(0.19,0.43))).rgb;
-            vec3 patches=sRGBToLinear(texture2D(grassDetail,mOrg*0.088+vec2(0.26,0.31))).rgb;
-            vec3 macroTex=sRGBToLinear(texture2D(grassDetail,(rotB*m)*0.024+vec2(0.61,0.17))).rgb;
+            vec3 bladesTex=texture2D(grassDetail,(rotA*mOrg)*0.48+vec2(0.19,0.43)).rgb;
+            vec3 patches=texture2D(grassDetail,mOrg*0.088+vec2(0.26,0.31)).rgb;
+            vec3 macroTex=texture2D(grassDetail,(rotB*m)*0.024+vec2(0.61,0.17)).rgb;
             float fine=dot(bladesTex,vec3(0.22,0.70,0.08));
             float coarse=dot(patches,vec3(0.22,0.70,0.08));
             float macro=dot(macroTex,vec3(0.22,0.70,0.08));
@@ -3077,7 +3077,7 @@
             // Soft hand-dusted lime chalk sits naturally across the dense short velvet fur (zero white shark teeth!).
             if(abs(m.x)<15.5&&m.y>-12.5&&m.y<22.5){
               vec2 uvMarks=vec2(m.x/32.0+0.5,1.0-(m.y+13.0)/36.0);
-              vec4 chalk=sRGBToLinear(texture2D(courtChalk,uvMarks));
+              vec4 chalk=texture2D(courtChalk,uvMarks);
               float chalkDust=chalk.a*(1.0-meadowSky.w*.29)*(0.55+0.45*vShellFrac)*(1.0-worn*0.24)*0.78;
               litCol=mix(litCol,chalk.rgb,chalkDust);
             }
@@ -3244,9 +3244,9 @@
             vec2 mOrg=m+uvWarp;
             mat2 rotA=mat2(0.866,-0.500,0.500,0.866);
             mat2 rotB=mat2(0.588,0.809,-0.809,0.588);
-            vec3 bladesTex=sRGBToLinear(texture2D(grassDetail,(rotA*mOrg)*0.48+vec2(0.19,0.43))).rgb;
-            vec3 patches=sRGBToLinear(texture2D(grassDetail,mOrg*0.088+vec2(0.26,0.31))).rgb;
-            vec3 macroTex=sRGBToLinear(texture2D(grassDetail,(rotB*m)*0.024+vec2(0.61,0.17))).rgb;
+            vec3 bladesTex=texture2D(grassDetail,(rotA*mOrg)*0.48+vec2(0.19,0.43)).rgb;
+            vec3 patches=texture2D(grassDetail,mOrg*0.088+vec2(0.26,0.31)).rgb;
+            vec3 macroTex=texture2D(grassDetail,(rotB*m)*0.024+vec2(0.61,0.17)).rgb;
             float fine=dot(bladesTex,vec3(0.22,0.70,0.08));
             float coarse=dot(patches,vec3(0.22,0.70,0.08));
             float macro=dot(macroTex,vec3(0.22,0.70,0.08));
@@ -3564,7 +3564,7 @@
         const spread=(.92+item.size*.61)*density;
         paint.drawImage(brush,u-spread,v-spread*.64,spread*2,spread*1.28);
       }
-      const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;
+      const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
       return map;
     }
 
@@ -4039,10 +4039,10 @@
           uniform vec3 peakRock,peakSnow,peakShade,peakAmber;
           varying vec3 vRockExposure,vRockNormal,vRockWorld;
         `+shader.fragmentShader.replace("#include <map_fragment>",`
-          vec3 coarse=mapTexelToLinear(texture2D(map,vUv*.46)).rgb;
-          vec2 tilted=mat2(.91,-.41,.41,.91)*vUv;
-          vec3 surface=mapTexelToLinear(texture2D(map,tilted*1.29)).rgb;
-          vec3 flutes=mapTexelToLinear(texture2D(map,vec2(vUv.x*1.63+vUv.y*.26,vUv.y*.35))).rgb;
+          vec3 coarse=texture2D(map,vMapUv*.46).rgb;
+          vec2 tilted=mat2(.91,-.41,.41,.91)*vMapUv;
+          vec3 surface=texture2D(map,tilted*1.29).rgb;
+          vec3 flutes=texture2D(map,vec2(vMapUv.x*1.63+vMapUv.y*.26,vMapUv.y*.35)).rgb;
           vec3 lum=vec3(.22,.70,.08);
           float weathering=dot(coarse,lum),grain=dot(surface,lum),streak=dot(flutes,lum);
           float ice=smoothstep(.31,.53,vRockExposure.x+(weathering-.28)*.42+(streak-.28)*.38+(grain-.28)*.15);

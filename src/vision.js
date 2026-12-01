@@ -1043,7 +1043,7 @@ function makePanoramicAimGuide(){
         vec3 ink=vec3(0.019,0.042,0.063), ice=vec3(0.65,0.91,0.99);
         float alpha=max(edge*0.75,core*0.98);
         gl_FragColor=vec4(mix(ink,ice,core),alpha*vOpacity*(vTarget>0.5?1.0:0.58));
-        #include <encodings_fragment>
+        #include <colorspace_fragment>
       }`
   });
   const mesh=new THREE.Mesh(geometry,material);

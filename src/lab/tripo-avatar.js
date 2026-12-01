@@ -70,7 +70,6 @@
     }
     return true;
   }
-  const URL_LOADER=new URL("../../vendor/GLTFLoader.r128.js",SELF).href;
   /* 热身舞蹈(presentation/dance.js)的 22 根主骨骼,顺序和 dances.json 的 q 一致(父在前) */
   const DANCE_BONES=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
   const HEIGHT=1.84;                 // 游戏单位。AIBA 方块人约 1.8
@@ -125,9 +124,7 @@
       if(state.loading||state.root||state.failed)return;
       state.loading=true;state.loadId=id;
       const fail=e=>{state.failed=true;state.loading=false;state.lastError=e;console.warn("[tripo] 模型加载失败",e);};
-      const go=()=>new T.GLTFLoader().load(urlOf(id),g=>{try{build(g,id);}catch(e){fail(e);}state.loading=false;},undefined,fail);
-      if(T.GLTFLoader)return go();
-      const s=document.createElement("script");s.src=URL_LOADER;s.onload=go;s.onerror=fail;document.head.appendChild(s);
+      new T.GLTFLoader().load(urlOf(id),g=>{try{build(g,id);}catch(e){fail(e);}state.loading=false;},undefined,fail);
     }
 
     /* ---------- 2. 骨架工具 ----------
@@ -256,7 +253,7 @@
       let lift=0;
       const r2=(radius+.001)**2;
       for(const index of state.shootingFingerVertices){
-        mesh.boneTransform(index,_fv).applyMatrix4(mesh.matrixWorld).sub(center);
+        mesh.getVertexPosition(index,_fv).applyMatrix4(mesh.matrixWorld).sub(center);
         const depth=_fv.dot(normal);
         const across=_fv.lengthSq()-depth*depth;
         if(across<r2)lift=Math.max(lift,depth+Math.sqrt(r2-across));
@@ -294,7 +291,7 @@
          直接取几何包围盒会把身高当成厚度。静止姿势下蒙皮顶点 = 原顶点,star8 这条路算出来和以前一样 */
       const skinBox=()=>{
         const bx=new T.Box3(),v=new T.Vector3(),pos=mesh.geometry.attributes.position;mesh.updateMatrixWorld(true);
-        for(let i=0;i<pos.count;i++){mesh.boneTransform(i,v);v.applyMatrix4(mesh.matrixWorld);bx.expandByPoint(v);}
+        for(let i=0;i<pos.count;i++){mesh.getVertexPosition(i,v);v.applyMatrix4(mesh.matrixWorld);bx.expandByPoint(v);}
         return bx;
       };
       let box=skinBox();const s=HEIGHT/(box.max.y-box.min.y);
@@ -332,7 +329,7 @@
         for(let k=0;k<4;k++){const w=sw.array[v*4+k];if(w>bw){bw=w;bi=si.array[v*4+k];}}
         keep[v]=/(ForeArm|Hand)/.test(names[bi]||"")?1:0;
         if(bi>=0&&bi<nb){
-          mesh.boneTransform(v,tv);tv.applyMatrix4(mesh.matrixWorld);
+          mesh.getVertexPosition(v,tv);tv.applyMatrix4(mesh.matrixWorld);
           if(tv.x<vMinX[bi]){vMinX[bi]=tv.x;bMinX[bi]=v;}
           if(tv.x>vMaxX[bi]){vMaxX[bi]=tv.x;bMaxX[bi]=v;}
           if(tv.y<vMinY[bi]){vMinY[bi]=tv.y;bMinY[bi]=v;}
@@ -493,7 +490,7 @@
     if(mesh.skeleton)mesh.skeleton.update();
     let minY=Infinity;
     for(let i=0;i<hv.length;i++){
-      mesh.boneTransform(hv[i],_v);
+      mesh.getVertexPosition(hv[i],_v);
       _v.applyMatrix4(mesh.matrixWorld);
       if(_v.y<minY)minY=_v.y;
     }
@@ -613,7 +610,7 @@
       const plane=Math.max(.02,contactGroundY(currentScenePreset))+.001;
       let bottom=Infinity;
       for(const index of groundedSole){
-        mesh.boneTransform(index,groundSample);
+        mesh.getVertexPosition(index,groundSample);
         groundSample.applyMatrix4(mesh.matrixWorld).applyMatrix4(plantFrame);
         bottom=Math.min(bottom,groundSample.y);
       }
@@ -1488,7 +1485,7 @@
       let lowest=Infinity;
       out.set(0,0,0);
       for(const index of indices){
-        mesh.boneTransform(index,soleSample);
+        mesh.getVertexPosition(index,soleSample);
         soleSample.applyMatrix4(mesh.matrixWorld);
         out.add(soleSample);
         lowest=Math.min(lowest,soleSample.y);

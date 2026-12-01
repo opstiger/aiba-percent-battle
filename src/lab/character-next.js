@@ -78,7 +78,7 @@
   /* ---------- 贴图 ---------- */
   function canvasTex(w,h,draw){
     const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);
-    const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t;
+    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
   }
   const hex=c=>"#"+("000000"+(c>>>0).toString(16)).slice(-6);
   function shade(c,k){
@@ -223,7 +223,7 @@
     /* r128 里十六进制颜色按线性值处理，输出又做 sRGB → 深肤色会被提成石膏白（首版实测）。
        和游戏里一样先转线性。 */
     m.color.convertSRGBToLinear();
-    if(m.map)m.map.encoding=T.sRGBEncoding;
+    if(m.map)m.map.colorSpace=T.SRGBColorSpace;
     return m;
   }
 

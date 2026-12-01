@@ -42,7 +42,7 @@ function pixTex(w,h,draw,opt){
   if(smooth&&renderer.capabilities&&renderer.capabilities.getMaxAnisotropy){
     t.anisotropy=Math.min((opt&&opt.anisotropy)||4,renderer.capabilities.getMaxAnisotropy());
   }
-  if(THREE.sRGBEncoding&&!(opt&&opt.linear))t.encoding=THREE.sRGBEncoding;
+  if(!(opt&&opt.linear))t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }
 

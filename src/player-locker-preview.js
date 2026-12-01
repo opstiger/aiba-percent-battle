@@ -21,24 +21,6 @@
   const DANCE_BONES=["Hips","Spine","Spine1","Spine2","Neck","Head","LeftShoulder","LeftArm","LeftForeArm","LeftHand","RightShoulder","RightArm","RightForeArm","RightHand","LeftUpLeg","LeftLeg","LeftFoot","LeftToeBase","RightUpLeg","RightLeg","RightFoot","RightToeBase"];
   const tripoRigCache=new Map();
   const tripoLoading=new Map();
-  let gltfLoaderLoading=false,gltfLoaderCallbacks=[];
-
-  function ensureGLTFLoader(cb){
-    if(global.THREE&&global.THREE.GLTFLoader){cb();return;}
-    gltfLoaderCallbacks.push(cb);
-    if(gltfLoaderLoading)return;
-    gltfLoaderLoading=true;
-    const s=document.createElement("script");
-    s.src=new URL("../vendor/GLTFLoader.r128.js",SELF_URL).href;
-    s.onload=()=>{
-      gltfLoaderLoading=false;
-      const list=gltfLoaderCallbacks.splice(0);
-      list.forEach(fn=>{try{fn();}catch(e){}});
-    };
-    s.onerror=()=>{gltfLoaderLoading=false;gltfLoaderCallbacks.length=0;};
-    document.head.appendChild(s);
-  }
-
   function buildTripoRig(gltf,id){
     const T=global.THREE,spec=TRIPO_MODELS[id];
     const root=new T.Group();root.name="lockerTripoAvatar";root.__keepCached=true;
@@ -56,7 +38,7 @@
       const bx=new T.Box3(),v=new T.Vector3(),pos=mesh.geometry.attributes.position;
       root.updateMatrixWorld(true);
       if(mesh.skeleton)mesh.skeleton.update();
-      for(let i=0;i<pos.count;i++){mesh.boneTransform(i,v);v.applyMatrix4(mesh.matrixWorld);bx.expandByPoint(v);}
+      for(let i=0;i<pos.count;i++){mesh.getVertexPosition(i,v);v.applyMatrix4(mesh.matrixWorld);bx.expandByPoint(v);}
       return bx;
     };
     let box=skinBox();
@@ -209,20 +191,18 @@
     if(tripoLoading.has(id)){if(cb)tripoLoading.get(id).push(cb);return;}
     const list=cb?[cb]:[];
     tripoLoading.set(id,list);
-    ensureGLTFLoader(()=>{
-      const url=new URL("../assets/models/"+TRIPO_MODELS[id].file,SELF_URL).href;
-      new global.THREE.GLTFLoader().load(url,gltf=>{
-        try{
-          const rig=buildTripoRig(gltf,id);
-          tripoRigCache.set(id,rig);
-          tripoLoading.delete(id);
-          list.forEach(fn=>{try{fn(rig);}catch(e){}});
-          refreshTripoSlots(id);
-        }catch(e){
-          tripoLoading.delete(id);
-        }
-      },undefined,()=>{tripoLoading.delete(id);});
-    });
+    const url=new URL("../assets/models/"+TRIPO_MODELS[id].file,SELF_URL).href;
+    new global.THREE.GLTFLoader().load(url,gltf=>{
+      try{
+        const rig=buildTripoRig(gltf,id);
+        tripoRigCache.set(id,rig);
+        tripoLoading.delete(id);
+        list.forEach(fn=>{try{fn(rig);}catch(e){}});
+        refreshTripoSlots(id);
+      }catch(e){
+        tripoLoading.delete(id);
+      }
+    },undefined,()=>{tripoLoading.delete(id);});
   }
   const LOCKER_ACTIONS=Object.freeze({
     wave:{duration:4000},

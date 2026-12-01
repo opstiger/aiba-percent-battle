@@ -484,7 +484,7 @@ function makeArenaEnvMap(){
   g.fillStyle=r1;g.fillRect(0,h*0.42,w,h*0.07);
   arenaEnvMap=new THREE.CanvasTexture(cv);
   arenaEnvMap.mapping=THREE.EquirectangularReflectionMapping;
-  if(THREE.sRGBEncoding)arenaEnvMap.encoding=THREE.sRGBEncoding;
+  arenaEnvMap.colorSpace=THREE.SRGBColorSpace;
   return arenaEnvMap;
 }
 
@@ -633,7 +633,7 @@ function _loadIndoorHdriPMREM(){
     },()=>{
       if(typeof THREE.TextureLoader==="function"){
         new THREE.TextureLoader().load("assets/hdri/indoor.webp",tex=>{
-          try{if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;_applyIndoorHdriTex(tex);}catch(e){}
+          try{tex.colorSpace=THREE.SRGBColorSpace;_applyIndoorHdriTex(tex);}catch(e){}
         },undefined,()=>{});
       }
     });

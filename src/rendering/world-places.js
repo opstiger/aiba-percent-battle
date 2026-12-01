@@ -147,7 +147,7 @@
     }
     const map=new THREE.CanvasTexture(cv);map.name="lunarCourtMarkings";
     map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    if(THREE.sRGBEncoding)map.encoding=THREE.sRGBEncoding;
+    map.colorSpace=THREE.SRGBColorSpace;
     return map;
   }
   function castleDeckTimber(g,r,z0,length){
@@ -473,7 +473,7 @@
       g.restore();
     }
     AIBAWorldLife.surface(g,name,p,r);
-    const tex=new THREE.CanvasTexture(cv);if(boards)tex.castleBoards=boards;tex.name=`placeSurface:${name}`;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;return tex;
+    const tex=new THREE.CanvasTexture(cv);if(boards)tex.castleBoards=boards;tex.name=`placeSurface:${name}`;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());tex.colorSpace=THREE.SRGBColorSpace;return tex;
   }
   function restore(){
     if(courtFloor?.userData.placeTexture){courtFloor.userData.placeTexture.dispose();delete courtFloor.userData.placeTexture;}
@@ -497,7 +497,7 @@
     }
     const brushedTex=new THREE.CanvasTexture(bCv);
     brushedTex.wrapS=brushedTex.wrapT=THREE.RepeatWrapping;
-    if(THREE.sRGBEncoding)brushedTex.encoding=THREE.sRGBEncoding;
+    brushedTex.colorSpace=THREE.SRGBColorSpace;
 
     // 2. 硬核工业黄黑斜纹警示涂装贴图 (Industrial Hazard Stripes)
     const hCv=document.createElement("canvas");hCv.width=256;hCv.height=128;
@@ -514,7 +514,7 @@
     }
     const hazardTex=new THREE.CanvasTexture(hCv);
     hazardTex.wrapS=hazardTex.wrapT=THREE.RepeatWrapping;
-    if(THREE.sRGBEncoding)hazardTex.encoding=THREE.sRGBEncoding;
+    hazardTex.colorSpace=THREE.SRGBColorSpace;
 
     // 3. 月球就地取材粗糙圆形玄武岩石板贴图 (1024×1024：月岩坑洼、裂纹、粗糙碎边 + 工业喷漆残缺靶框)
     const sCv=document.createElement("canvas");sCv.width=1024;sCv.height=1024;
@@ -570,7 +570,7 @@
     sg.fillStyle="rgba(226,142,44,0.78)";sg.font="bold 20px Orbitron, monospace";
     sg.fillText("LOCAL REGOLITH SLAB · 0.166G",SW*.5,SH*.31);
     const stoneFaceTex=new THREE.CanvasTexture(sCv);
-    if(THREE.sRGBEncoding)stoneFaceTex.encoding=THREE.sRGBEncoding;
+    stoneFaceTex.colorSpace=THREE.SRGBColorSpace;
 
     // 4. 材质定义：硬核工业拉丝钛灰、磨砂重装枪钢、警示斜纹钢板、粗糙月球玄武岩石板
     const tiMain=new THREE.MeshPhysicalMaterial({
@@ -835,7 +835,7 @@
     baseGrime.addColorStop(0,"rgba(24,22,20,0)");baseGrime.addColorStop(1,"rgba(22,20,18,.68)");
     g.fillStyle=baseGrime;g.fillRect(0,435,256,77);
     const tex=new THREE.CanvasTexture(cv);
-    tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding;
+    tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;
     return tex;
   }
   function buildAngelsGateHoops(s,root){
@@ -857,7 +857,7 @@
     }
     bg.fillStyle="rgba(22,26,30,0.82)";bg.font="bold 14px sans-serif";bg.fillText("PARK PROUD",26,232);
     bg.font="bold 24px sans-serif";bg.fillText("LA",56,258);
-    const boardTex=new THREE.CanvasTexture(bCv);boardTex.encoding=THREE.sRGBEncoding;
+    const boardTex=new THREE.CanvasTexture(bCv);boardTex.colorSpace=THREE.SRGBColorSpace;
     const glassMat=new THREE.MeshStandardMaterial({map:boardTex,roughness:.24,metalness:.06,transparent:true,opacity:.92,depthWrite:false,side:THREE.DoubleSide});
     const markMat=new THREE.MeshStandardMaterial({color:0xf0f3f6,roughness:.42,metalness:.12});
     const redMountMat=new THREE.MeshStandardMaterial({color:0xc8241b,roughness:.36,metalness:.28});
@@ -1205,7 +1205,7 @@
     mwg.fillStyle="#161b26";mwg.beginPath();mwg.arc(390,115,58,0,Math.PI*2);mwg.fillStyle="#ffcf56";mwg.fill();
     mwg.fillStyle="#ffffff";mwg.font="900 50px sans-serif";mwg.textAlign="center";mwg.fillText("VICE CITY",240,104);
     mwg.fillStyle="#28f0ff";mwg.font="bold 26px sans-serif";mwg.fillText("LEONIDA 86 // WYNWOOD",240,150);
-    const mwTex=new THREE.CanvasTexture(mwCv);if(THREE.sRGBEncoding)mwTex.encoding=THREE.sRGBEncoding;
+    const mwTex=new THREE.CanvasTexture(mwCv);mwTex.colorSpace=THREE.SRGBColorSpace;
     const mwMesh=new THREE.Mesh(new THREE.BoxGeometry(3.8,2.1,.14),new THREE.MeshLambertMaterial({map:mwTex}));
     mwMesh.position.set(-15.2,2.55,-14.2);mwMesh.rotation.y=Math.PI*.25;mwMesh.name="wynwoodMuralBoard";s.root.add(mwMesh);
 
@@ -2020,7 +2020,7 @@
     b.box(0x6e7379,0,-.13,15,150,.12,62);
     const grassTex=new THREE.TextureLoader().load("assets/meadow/leafy-grass.jpg");
     grassTex.wrapS=grassTex.wrapT=THREE.RepeatWrapping;grassTex.repeat.set(22,5);
-    grassTex.encoding=THREE.sRGBEncoding;
+    grassTex.colorSpace=THREE.SRGBColorSpace;
     grassTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const bermGeo=new THREE.PlaneGeometry(176,30,72,16);
     bermGeo.rotateX(-Math.PI/2);
@@ -2298,7 +2298,7 @@
           col=mix(col,mix(vec3(.96,.90,.86),vec3(.52,.64,.82),uProgress),foam*.75);
           gl_FragColor=vec4(col,1.0);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     const ocean=new THREE.Mesh(oceanGeo,oceanMat);

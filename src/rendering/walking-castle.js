@@ -189,7 +189,7 @@
           diffuseColor.rgb*=1.0-cShade*(1.-cloudSh*.56);
         `).replace("#include <fog_fragment>",`
           #ifdef USE_FOG
-            float gFog=smoothstep(14.,465.,fogDepth);
+            float gFog=smoothstep(14.,465.,vFogDepth);
             gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,gFog*.92);
           #endif
         `);
@@ -298,7 +298,7 @@
           diffuseColor.rgb*=mix(vec3(1.0),vec3(0.56,0.72,0.80),cSh*0.78);
         `).replace("#include <fog_fragment>",`
           #ifdef USE_FOG
-            float dFog=smoothstep(14.,465.,fogDepth);
+            float dFog=smoothstep(14.,465.,vFogDepth);
             gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,dFog*.92);
           #endif
         `);
@@ -332,7 +332,7 @@
       norm.setXYZ(i,n.x,n.y,n.z);
     }
     const turf=new THREE.TextureLoader().load("assets/meadow/leafy-grass.jpg");
-    turf.wrapS=turf.wrapT=THREE.RepeatWrapping;turf.encoding=THREE.sRGBEncoding;
+    turf.wrapS=turf.wrapT=THREE.RepeatWrapping;turf.colorSpace=THREE.SRGBColorSpace;
     turf.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:turf});
     const contacts=Array.from({length:4},()=>new THREE.Vector4());
@@ -363,8 +363,8 @@
           vec2 local=pastureLocal;
           vec2 groundXZ=vec2(pastureWorldPos.x,pastureWorldPos.z-pastureTravel);
           vec2 under=local*vec2(.106,.03125)+vec2(local.y*.025,-local.x*.066)+.31;
-          vec3 leaf=mapTexelToLinear(texture2D(map,vUv)).rgb;
-          vec3 earth=mapTexelToLinear(texture2D(map,under)).rgb;
+          vec3 leaf=texture2D(map,vMapUv).rgb;
+          vec3 earth=texture2D(map,under).rgb;
           float grit=dot(leaf,vec3(.35,.51,.14));
           float sod=dot(earth,vec3(.29,.56,.15));
           float soilMask=texture2D(map,vec2(local.x*.034,local.y*.01875)+.24).r;
@@ -418,7 +418,7 @@
           diffuseColor.rgb*=1.0-cGround.x*(1.-cloudSh*.56);
         `).replace("#include <fog_fragment>",`
           #ifdef USE_FOG
-            float falloff=smoothstep(15.,475.,fogDepth);
+            float falloff=smoothstep(15.,475.,vFogDepth);
             gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,falloff*.93);
           #endif
         `);
@@ -450,7 +450,7 @@
         ctx.fillStyle=grad;ctx.fillRect(-rad,-rad,rad*2,rad*2);ctx.restore();
       }
     }
-    const texture=new THREE.CanvasTexture(canvas);texture.encoding=THREE.sRGBEncoding;return texture;
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
   }
   function mountainSky(s){
     const panorama=new THREE.TextureLoader().load("assets/castle/highland-horizon.webp");
@@ -1793,7 +1793,7 @@
           vec3 soot=mix(exhaustColor,coalColor,sootLoad);
           gl_FragColor=vec4(soot,alpha);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     m.map=noise;
@@ -2335,6 +2335,37 @@
     }
     leg.foot.rotation.set(-lift*.17,-leg.side*.27,leg.side*lift*.051);
   }
+  const deckViewPosition=new THREE.Vector3(),deckViewRotation=new THREE.Quaternion();
+  const deckPitchAxis=new THREE.Vector3(1,0,0),deckRollAxis=new THREE.Vector3(0,0,1);
+  const reducedDeckMotion=global.matchMedia("(prefers-reduced-motion: reduce)");
+  function renderWithDeckMotion(s,view,render){
+    if(!s?.castle||reducedDeckMotion.matches)return render();
+    let heave=0,pitch=0,roll=0;
+    for(const leg of s.castle.legs){
+      const age=wrap(s.time/stepTime+leg.phase,1)*stepTime;
+      if(age>=.46)continue;
+      // Attack at contact, then one smaller rebound before the next foot lands.
+      const pulse=smooth(age,0,.065)*(1-smooth(age,.30,.46))*Math.exp(-age*7)*Math.cos(age*15);
+      heave-=pulse*(leg.z<0?.16:.145);
+      pitch-=Math.sign(leg.z)*pulse*.004;
+      roll-=leg.side*pulse*.006;
+    }
+    if(!heave&&!pitch&&!roll)return render();
+    const firstPerson=view.userData.firstPerson;
+    deckViewPosition.copy(view.position);deckViewRotation.copy(view.quaternion);
+    try{
+      view.position.y+=heave*(firstPerson?.48:1);
+      if(!firstPerson){
+        view.rotateOnWorldAxis(deckPitchAxis,pitch);
+        view.rotateOnWorldAxis(deckRollAxis,roll);
+      }
+      view.updateMatrixWorld();
+      return render();
+    }finally{
+      view.position.copy(deckViewPosition);view.quaternion.copy(deckViewRotation);
+      view.updateMatrixWorld();
+    }
+  }
   function deckCloth(s,c,kit){
     const palette=[0xbd765c,0x758a82,0xc7ad7f,0xa28556,0x837d89,0x925d51,0x9e9b81].map(linear);
     const positions=[],colors=[],indices=[],vertices=[];
@@ -2490,7 +2521,8 @@
     const seasonCfg=SEASONS[castle.season]||SEASONS.spring;
     const rainAmt=seasonCfg.name==="winter"?0:showerCore*(1-nightMix*0.45);
     const overcast=Math.max(cloudBuild*0.72,rainAmt);
-    const birdEclipse=castle.giantBird?castle.giantBird.update(t,travelled):0;
+    const birdShadowStrength=smooth(sunElev,.02,.25)*(1-overcast*.78);
+    castle.giantBird.update(t,travelled,birdShadowStrength);
     castle.skyGold=goldGlow;
 
     // Update sky dome, fog, lights & volumetric air pass in harmony
@@ -2518,7 +2550,7 @@
       .lerp(castle._cB.setRGB(0.70,0.74,0.78),overcast*0.42)
       .lerp(castle._cC.setRGB(0.26,0.34,0.48),nightMix*0.85);
 
-    const sunDay=1.27*(1-overcast*0.28)*(1-birdEclipse*0.34);
+    const sunDay=1.27*(1-overcast*0.28);
     sun.intensity=Math.max(0.26,sunDay*(1-nightMix*0.78)+nightMix*0.34);
     sun.color.setHex(0xffdeb7).lerp(castle._cA.setHex(0xffa45b),goldGlow*0.75).lerp(castle._cB.setHex(0x8eb4e6),nightMix*0.92);
     ambient.intensity=0.14*(1-nightMix*0.45)+nightMix*0.09;
@@ -2588,7 +2620,59 @@
     }
     castle.distance=travelled;
   }
-  function makeCourtDeck(s,texture){
+  let birdShadowMask;
+  function deckBirdShadowMaterial(mat,shadow){
+    if(!birdShadowMask){
+      const canvas=document.createElement("canvas");
+      canvas.width=512;canvas.height=256;
+      const ctx=canvas.getContext("2d");
+      ctx.scale(canvas.width,canvas.height);
+      ctx.filter="blur(7px)";
+      ctx.beginPath();
+      ctx.moveTo(.50,.10);
+      ctx.bezierCurveTo(.54,.12,.54,.22,.55,.28);
+      ctx.bezierCurveTo(.65,.23,.76,.28,.95,.49);
+      ctx.bezierCurveTo(.95,.57,.87,.63,.78,.63);
+      ctx.lineTo(.79,.60);
+      ctx.bezierCurveTo(.68,.65,.62,.67,.555,.59);
+      ctx.bezierCurveTo(.552,.67,.562,.77,.57,.89);
+      ctx.quadraticCurveTo(.50,.94,.43,.89);
+      ctx.bezierCurveTo(.438,.77,.448,.67,.445,.59);
+      ctx.bezierCurveTo(.38,.67,.32,.65,.21,.60);
+      ctx.lineTo(.22,.63);
+      ctx.bezierCurveTo(.13,.63,.05,.57,.05,.49);
+      ctx.bezierCurveTo(.24,.28,.35,.23,.45,.28);
+      ctx.bezierCurveTo(.46,.22,.46,.12,.50,.10);
+      ctx.fill();
+      birdShadowMask=new THREE.CanvasTexture(canvas);
+    }
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.castleBirdFootprint=shadow.footprint;
+      shader.uniforms.castleBirdDirection=shadow.direction;
+      shader.uniforms.castleBirdShadowMask={value:birdShadowMask};
+      shader.vertexShader="varying vec2 castleDeckXZ;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+        #include <begin_vertex>
+        castleDeckXZ=transformed.xz;
+      `);
+      shader.fragmentShader=`
+        varying vec2 castleDeckXZ;
+        uniform vec4 castleBirdFootprint;
+        uniform vec3 castleBirdDirection;
+        uniform sampler2D castleBirdShadowMask;
+      `+shader.fragmentShader.replace("#include <opaque_fragment>",`
+        if(castleBirdDirection.z>0.0){
+          vec2 delta=castleDeckXZ-castleBirdFootprint.xy;
+          vec2 along=castleBirdDirection.xy;
+          vec2 across=vec2(along.y,-along.x);
+          vec2 uv=vec2(dot(delta,across),dot(delta,along))/castleBirdFootprint.zw+0.5;
+          float shade=texture2D(castleBirdShadowMask,uv).a*castleBirdDirection.z;
+          outgoingLight*=mix(vec3(1.0),vec3(0.40,0.48,0.57),shade);
+        }
+        #include <opaque_fragment>
+      `);
+    };
+  }
+  function makeCourtDeck(s,texture,shadow){
     const {half,low,high}=roofBounds;
     // Splintered ends follow the weather edge. The continuous playing surface reaches
     // well past the painted lines before the first opening over the beams.
@@ -2606,6 +2690,7 @@
     const p=geo.attributes.position,uv=geo.attributes.uv;
     for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+16)/32,1-(p.getZ(i)-COURT.floorMinZ)/(COURT.floorMaxZ-COURT.floorMinZ));
     const mat=new THREE.MeshStandardMaterial({map:texture,bumpMap:texture,bumpScale:.011,roughness:.87,metalness:0});
+    deckBirdShadowMaterial(mat,shadow);
     const deck=mesh(s.root,geo,mat,"castleRoofCourt");deck.receiveShadow=true;deck.castShadow=true;
 
     // Share cut positions and UVs with the timber painter. Inside the sidelines, cups are millimetres deep.
@@ -2683,7 +2768,7 @@
     const g=ctx.createRadialGradient(16,16,1,16,16,15);
     g.addColorStop(0,"rgba(255,253,232,1)");g.addColorStop(.45,"rgba(242,248,206,.55)");g.addColorStop(1,"rgba(242,248,206,0)");
     ctx.fillStyle=g;ctx.fillRect(0,0,32,32);
-    const tex=new THREE.CanvasTexture(canvas);tex.encoding=THREE.sRGBEncoding;
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
     const mat=new THREE.PointsMaterial({map:tex,size:.23,transparent:true,opacity:.54,depthWrite:false,sizeAttenuation:true,color:0xe9e7ca});
     const pts=new THREE.Points(geo,mat);pts.name="castleMeadowDriftMotes";pts.frustumCulled=false;
     s.root.add(pts);
@@ -3218,7 +3303,7 @@
         ctx.beginPath();ctx.moveTo(24,24);ctx.lineTo(24+Math.cos(ang)*17,24+Math.sin(ang)*17);ctx.stroke();
       }
     }
-    const tex=new THREE.CanvasTexture(canvas);tex.encoding=THREE.sRGBEncoding;
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
     const mat=new THREE.PointsMaterial({
       map:tex,size:isSnow?0.34:(isLeaves?0.48:0.42),
       transparent:true,opacity:isSnow?0.82:0.78,depthWrite:false,sizeAttenuation:true,
@@ -3525,36 +3610,50 @@
     g.frustumCulled=false;g.visible=false;
     s.root.add(g);
     const cycleDur=58,passDur=18,firstAt=14;
+    const sweepX=460,sweepZ=120,heading=Math.atan2(sweepX,sweepZ);
+    const flightSeed=Math.floor(Math.random()*0x7fffffff);
+    const deckShadow={
+      footprint:{value:new THREE.Vector4(0,0,1,1)},
+      direction:{value:new THREE.Vector3(Math.sin(heading),Math.cos(heading),0)}
+    };
     return {
-      g,
-      update(t,travelled){
+      g,deckShadow,
+      update(t,travelled,sunStrength){
         const elapsed=t-firstAt;
-        if(elapsed<0){
-          g.visible=false;pastureShared.giantBirdShadow.value.set(0,0,1,0);return 0;
-        }
         const phase=wrap(elapsed,cycleDur);
-        if(phase>passDur){
-          g.visible=false;pastureShared.giantBirdShadow.value.set(0,0,1,0);return 0;
+        if(elapsed<0||phase>passDur){
+          g.visible=false;
+          deckShadow.direction.value.z=0;
+          pastureShared.giantBirdShadow.value.w=0;
+          return;
         }
         g.visible=true;
-        const u=phase/passDur; // 0..1 sweeping diagonally across the entire sky
+        const u=phase/passDur;
         const fade=Math.sin(u*Math.PI);
-        const bx=-210+u*420,bz=-195+u*360,by=66+Math.sin(u*Math.PI*2)*8;
+        // Sample once per pass index, independent of the gameplay random stream or frame rate.
+        const pass=Math.floor(elapsed/cycleDur);
+        const altitude=pastureNoise(pass,0,1024,flightSeed);
+        const crossingHeight=THREE.MathUtils.lerp(48,92,altitude);
+        const by=crossingHeight+Math.sin(u*tau)*7;
+        const sy=Math.max(12,sun.position.y);
+        const sunX=sun.position.x/sy,sunZ=sun.position.z/sy;
+        const centered=u-.5;
+        const crossing=centered*(.54+1.84*centered*centered);
+        const bx=crossing*sweepX+sunX*crossingHeight;
+        const bz=COURT.midZ+crossing*sweepZ+sunZ*crossingHeight;
         g.position.set(bx,by,bz);
-        g.rotation.y=Math.atan2(420,360);
+        g.rotation.y=heading;
         const flap=Math.sin(t*1.55)*0.28;
         lWing.rotation.z=flap;rWing.rotation.z=-flap;
-        // Project colossal bird shadow onto pasture ground along sun direction
-        const sy=Math.max(12,sun.position.y);
-        const drop=by-groundY;
-        const projX=bx-(sun.position.x/sy)*drop;
-        const projZ=bz-travelled-(sun.position.z/sy)*drop;
-        pastureShared.giantBirdShadow.value.set(projX,projZ,54,0.88*fade);
-        // Compute direct eclipse dimming over the castle deck (0..1)
-        const deckDrop=by-0;
-        const dx=bx-(sun.position.x/sy)*deckDrop,dz=bz-(sun.position.z/sy)*deckDrop;
-        const deckDist=Math.hypot(dx,dz);
-        return Math.max(0,1-deckDist/62)*fade;
+        const groundDrop=by-groundY;
+        const width=THREE.MathUtils.lerp(64,40,altitude)*Math.cos(flap);
+        const length=THREE.MathUtils.lerp(48,33,altitude);
+        pastureShared.giantBirdShadow.value.set(bx-sunX*groundDrop,bz-travelled-sunZ*groundDrop,width*.93,.88*fade*sunStrength);
+        const deckX=bx-sunX*by,deckZ=bz-sunZ*by;
+        const direction=deckShadow.direction.value;
+        const spanX=(width*Math.abs(direction.y)+length*Math.abs(direction.x))*.5;
+        deckShadow.footprint.value.set(deckX,deckZ,width,length);
+        direction.z=Math.abs(deckX)<roofBounds.half+spanX?fade*sunStrength:0;
       }
     };
   }
@@ -3589,7 +3688,7 @@
     s.atlas.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const stacks=makeHull(s,kit);upperWorks(s,kit);
     sternWing(s,kit,-1);sternWing(s,kit,1);
-    makeCourtDeck(s,deckTexture);const movingBoard=hoops(s,kit,supports);
+    makeCourtDeck(s,deckTexture,giantBird.deckShadow);const movingBoard=hoops(s,kit,supports);
     const legs=makeLegs(s,kit);
     for(const leg of legs){
       leg.dust=new THREE.Sprite(new THREE.SpriteMaterial({map:steamMap,color:0xc2ad6f,depthWrite:false,opacity:0}));
@@ -3665,5 +3764,5 @@
     }
     return false;
   }
-  global.AIBAWalkingCastle=Object.freeze({build,update,overview,intro,setSeason,setTimeOfDay});
+  global.AIBAWalkingCastle=Object.freeze({build,update,overview,intro,setSeason,setTimeOfDay,renderWithDeckMotion});
 })(window);

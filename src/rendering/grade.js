@@ -10,9 +10,7 @@
      4. 暗角   —— 四角压暗,视线自然收到画面中心的主角身上
 
    ── 三个必须知道的实现约束 ──
-   · 场景先渲进一张 encoding=sRGB 的离屏贴图。实测这样出来的像素和直接画到画布
-     完全一致(96.7/101.2/114.8 对 96.7/101.2/114.8),所以"不开效果"时是像素级无损的。
-     反过来如果用默认的线性 RT,暗部会被 8bit 量化压出色带 —— 这个场景很暗,不能这么做。
+   · 场景目标以显示空间 sRGB 写入。GTAO 从同一目标的深度重建近景接触遮蔽。
    · 合成用的是裸 ShaderMaterial,不 include <encodings_fragment>,three 就不会再做一次
      sRGB 编码。调色因此发生在显示空间(sRGB)里,这也是绝大多数游戏调色的做法。
    · 模糊图一张两用:减去阈值是泛光,按深度混合是景深。省掉一整条模糊链。
@@ -144,14 +142,26 @@
   const LOOK_FORCE=(()=>{
     try{return new URLSearchParams(location.search).get("look")||"";}catch(e){return "";}
   })();
+  const modernLook={
+    indoor:{ao:.48,saturation:1.08,contrast:1.018},
+    theater90s:{ao:.40,saturation:1.07,contrast:1.035},
+    walkingCastle:{ao:.42,saturation:1.06,contrast:1.02},
+    flowerCourt:{ao:.34,saturation:1.105,contrast:1.024}
+  };
   function applyLook(){
     if(LOOK_FORCE&&LOOKS[LOOK_FORCE]){Object.assign(P,LOOKS[LOOK_FORCE]);return;}
     if(lookLocked)return;
     const sceneLook=document.documentElement.dataset.scenePreset||"indoor";
-    Object.assign(P,LOOKS[sceneLook]||LOOKS.outdoor);
+    const look=LOOKS[sceneLook]||LOOKS.outdoor;
+    const edit=modernLook[sceneLook];
+    Object.assign(P,look);
+    if(edit){
+      P.contrast=look.contrast*edit.contrast;
+      P.saturation=look.saturation*edit.saturation;
+    }
   }
 
-  const hasDepth=!!(renderer.capabilities.isWebGL2||renderer.extensions.has("WEBGL_depth_texture"));
+  const hasDepth=renderer.capabilities.isWebGL2;
 
   const quadGeo=new THREE.PlaneGeometry(2,2);
   const fsCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -273,11 +283,15 @@
     depthTest:false,depthWrite:false
   });
 
+  const aoEnabled=FULL&&hasDepth&&!WEAK&&!COARSE&&renderer.extensions.has("EXT_color_buffer_float");
+  let gtao=null,gtaoDepth=null,gtaoForFrame=false,gtaoFailed=false;
+
   const compMat=new THREE.ShaderMaterial({
     defines:FULL&&!COARSE&&!WEAK?{DESKTOP_FILM:1}:{},
     uniforms:{
       tScene:{value:null},tBlur:{value:null},tDepth:{value:null},tFocus:{value:null},
       tVenueAir:{value:null},useVenueAir:{value:0},airStart:{value:15},airEnd:{value:30},
+      tAO:{value:null},aoStrength:{value:0},
       tFoliage:{value:null},forestGrade:{value:0},meadowGrade:{value:0},meadowGold:{value:0},
       lunarGrade:{value:0},arenaGrade:{value:0},castleVenue:{value:0},castleGrade:{value:0},hasSceneDepth:{value:0},gradeTime:{value:0},
       phantomGlitch:{value:0},
@@ -292,7 +306,8 @@
     },
     vertexShader:VERT,
     fragmentShader:`
-      uniform sampler2D tScene,tBlur,tDepth,tFocus,tVenueAir,tFoliage;
+      uniform sampler2D tScene,tBlur,tDepth,tFocus,tVenueAir,tFoliage,tAO;
+      uniform float aoStrength;
       uniform float forestGrade,meadowGrade,meadowGold,lunarGrade,arenaGrade,castleVenue,castleGrade,hasSceneDepth,gradeTime,phantomGlitch;
       uniform vec2 texelSize;
       uniform vec3 sunScreen;
@@ -366,6 +381,10 @@
           coc=mix(blurAmount,1.0-blurAmount,clamp(dofForeground,0.0,1.0))*dofStrength*useDepth;
         }
         vec3 col=base;
+        if(aoStrength>0.0){
+          float nearWeight=1.0-smoothstep(9.0,23.0,lin);
+          col*=1.0-(1.0-clamp(texture2D(tAO,vUv).r,0.0,1.0))*aoStrength*nearWeight;
+        }
         if(coc>.001||dofNearCoverage>.5){
           vec4 lens=texture2D(tFocus,vUv);
           float amount=coc;
@@ -622,7 +641,8 @@
       depthBuffer:!!(opts&&opts.depthBuffer),stencilBuffer:false
     });
     /* 关键:sRGB 编码的 RT,场景写进来的像素和写进画布时一模一样 */
-    if(THREE.sRGBEncoding)rt.texture.encoding=THREE.sRGBEncoding;
+    // Store display-space bytes for the existing grade. Leave the texture untagged so later passes sample the bytes as written.
+    if(wantDepthTex || opts?.depthBuffer) rt.aibaDisplayColorSpace=THREE.SRGBColorSpace;
     if(wantDepthTex&&hasDepth){
       rt.depthTexture=new THREE.DepthTexture(w,h);
       rt.depthTexture.type=THREE.UnsignedShortType;
@@ -661,7 +681,7 @@
       // Half-res air pass on desktop (1/4 on coarse mobile) keeps distant tree silhouettes crisp and free of blocky halos.
       const shift=COARSE?2:1;
       rtAir=makeRT(Math.max(2,rtW>>shift),Math.max(2,rtH>>shift),{depthBuffer:false});
-      rtAir.texture.encoding=THREE.LinearEncoding;
+      rtAir.texture.colorSpace=THREE.NoColorSpace;
     }
     const mat=weather.airMaterial,u=mat.uniforms;
     u.sceneDepth.value=rtScene.depthTexture;
@@ -720,7 +740,7 @@
     if(!rtFocus){
       const fShift=COARSE?2:1;
       rtFocus=makeRT(Math.max(2,rtW>>fShift),Math.max(2,rtH>>fShift),{depthBuffer:false});
-      rtFocus.texture.encoding=THREE.LinearEncoding;
+      rtFocus.texture.colorSpace=THREE.NoColorSpace;
     }
     const meadow=weather&&!lookLocked;
     const preset=(typeof currentScenePreset==="string"&&currentScenePreset)||document.documentElement.dataset.scenePreset||"indoor";
@@ -769,10 +789,41 @@
     return rtFocus.texture;
   }
 
-  function composite(air,lens,forest,foliage,weather){
+  function drawContactOcclusion(){
+    gtaoForFrame=false;
+    if(!aoEnabled||gtaoFailed||!rtScene.depthTexture)return null;
+    try{
+      const w=Math.max(2,rtW>>1),h=Math.max(2,rtH>>1);
+      if(!gtao){
+        gtao=new THREE.GTAOPass(scene,camera,w,h,{depthTexture:rtScene.depthTexture},
+          {radius:.36,thickness:.22,scale:1.25,samples:16},{radius:3,samples:12});
+        gtao.output=THREE.GTAOPass.OUTPUT.Off;
+        gtaoDepth=rtScene.depthTexture;
+      }
+      if(gtaoDepth!==rtScene.depthTexture){
+        gtaoDepth=rtScene.depthTexture;
+        gtao.setGBuffer(gtaoDepth);
+      }
+      if(gtao.width!==w||gtao.height!==h)gtao.setSize(w,h);
+      // Reconstruct normals from the existing scene depth. No second geometry pass.
+      gtao.render(renderer,null,null);
+    }
+    catch(error){
+      gtaoFailed=true;
+      gtao?.dispose();gtao=gtaoDepth=null;
+      console.warn("[AIBAGrade] contact occlusion disabled:",error);
+      return null;
+    }
+    gtaoForFrame=true;
+    return gtao.gtaoMap;
+  }
+
+  function composite(air,lens,forest,foliage,weather,ao){
     const u=compMat.uniforms;
     const preset=(typeof currentScenePreset==="string"&&currentScenePreset)||document.documentElement.dataset.scenePreset||"indoor";
     u.tVenueAir.value=air;u.useVenueAir.value=air?1:0;
+    const modern=modernLook[preset];
+    u.tAO.value=ao;u.aoStrength.value=ao?(modern?.ao??.30):0;
     u.forestGrade.value=forest&&!lookLocked?1:0;
     u.phantomGlitch.value=(forest&&forest.phantom&&forest.phantom.active)?(forest.phantom.glitch||0):0;
     u.meadowGrade.value=weather&&!lookLocked?1:0;
@@ -827,6 +878,7 @@
     const wantsFocus=hasDepth&&P.dof>.001&&(farLens||foreground>.001||!!camera.userData.heroFocus);
     focusActive=false;
     if(failed||!P.enabled||(!FULL&&!wantsFocus&&!(forest&&hasDepth))){
+      gtaoForFrame=false;
       if(atmosphere)atmosphere.fallback.visible=!atmosphere.fxDisabled;
       if(rtAir){disposeRT(rtAir);rtAir=null;}
       if(rtFoliage){disposeRT(rtFoliage);rtFoliage=null;}
@@ -856,11 +908,11 @@
       if(!foliage&&rtFoliage){disposeRT(rtFoliage);rtFoliage=null;}
       const lens=wantsFocus&&rtScene.depthTexture?drawFocus(weather,foreground,forest,foliage):null;
       focusActive=!!lens;
-      composite(air,lens,forest,foliage,weather);
+      composite(air,lens,forest,foliage,weather,drawContactOcclusion());
       renderer.setRenderTarget(null);
     }catch(e){
       /* 后期挂了不能连累游戏:退回直出,并且不再重试。 */
-      failed=true;focusActive=false;
+      failed=true;focusActive=false;gtaoForFrame=false;
       if(atmosphere)atmosphere.fallback.visible=true;
       try{renderer.setRenderTarget(null);}catch(e2){}
       if(window.console&&console.warn)console.warn("[AIBAGrade] post pass disabled:",e);
@@ -892,6 +944,7 @@
     isActive(){return P.enabled&&!failed&&(FULL||focusActive);},
     focusInfo(){return focusActive?{...focus,vegetationOnly:!!rtFoliage}:null;},
     hasDepth,coarse:COARSE,weak:WEAK,mode:FX_MODE,
+    contactOcclusionActive(){return gtaoForFrame;},
     /* 给回归测试用:场景 RT 到底有没有 Z-buffer。
        没有的话整场就没有遮挡判定 —— 这条只在 pointer:coarse 的 lite 档翻过车,
        桌面走 full 档永远是 true,所以断言必须在**手机上下文**里跑才有意义。 */

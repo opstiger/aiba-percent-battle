@@ -43,7 +43,7 @@
     g.fillStyle=bg;g.fillRect(0,0,512,256);g.strokeStyle=fg;g.lineWidth=8;
     for(let i=0;i<8;i++){g.globalAlpha=.14;g.beginPath();g.moveTo(0,i*36);g.lineTo(512,i*36-40);g.stroke();}
     g.globalAlpha=1;g.font="900 65px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle=fg;g.fillText(text,256,125,478);
-    const tex=new THREE.CanvasTexture(c);tex.encoding=THREE.sRGBEncoding;
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide}));
     mesh.position.set(x,y,z);mesh.rotation.y=rotation;mesh.name="localStreetArt";s.root.add(mesh);return mesh;
   }
@@ -59,7 +59,7 @@
     for(let i=0;i<1500;i++){g.fillStyle=i%3?'rgba(190,172,139,.35)':'rgba(65,61,44,.2)';g.fillRect(r()*768,r()*384,1+r()*9,1+r()*3);}
     for(let i=0;i<48;i++){g.fillStyle='#aa9678';g.beginPath();g.ellipse(r()*768,r()*384,3+r()*17,2+r()*8,r()*6.28,0,6.28);g.fill();}
     const grime=g.createLinearGradient(0,270,0,384);grime.addColorStop(0,'#35402b00');grime.addColorStop(1,'#35402b88');g.fillStyle=grime;g.fillRect(0,250,768,134);
-    const texture=new THREE.CanvasTexture(c);texture.encoding=THREE.sRGBEncoding;
+    const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:texture,side:THREE.DoubleSide}));mesh.position.set(x,y,z);mesh.rotation.y=rotation;mesh.name='weatheredBarrioMural';s.root.add(mesh);
   }
   function build(s,b,{batch,rng}){

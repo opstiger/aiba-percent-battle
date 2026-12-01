@@ -264,7 +264,7 @@
         },()=>{
           if(typeof THREE.TextureLoader==="function"){
             new THREE.TextureLoader().load(_venueHdriPaths[key].replace(/\.hdr$/,".webp"),tex=>{
-              try{if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;_commitVenueHdri(key,tex);}catch(e){}
+              try{tex.colorSpace=THREE.SRGBColorSpace;_commitVenueHdri(key,tex);}catch(e){}
             },undefined,()=>{});
           }
         });
@@ -335,7 +335,7 @@
         }
       }
       const srcTex=new THREE.CanvasTexture(c);
-      srcTex.encoding=THREE.sRGBEncoding;
+      srcTex.colorSpace=THREE.SRGBColorSpace;
       const envTex=_pmremGen.fromEquirectangular(srcTex).texture;
       srcTex.dispose();
       _venueEnvCache.set(key,envTex);

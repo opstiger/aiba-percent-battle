@@ -75,7 +75,7 @@
 <div id="busy">构建中…</div>
 <div id="court"><div id="cScore"></div><div id="cToast"></div><div id="cHint"></div>
   <div id="cBar"><div id="cZone"></div><div id="cSweet"></div><div id="cFill"></div></div></div>
-<script src="../../vendor/three.min.r128.js"></script>
+<script src="../../vendor/three.r187.aiba.js"></script>
 <script src="../../src/lab/kobe-core.js"></script>
 <script>
 "use strict";
@@ -116,8 +116,8 @@ function smoothShow(target,sm,mat,cast){
 const canvas=document.getElementById('c');
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
 renderer.setPixelRatio(Math.min(2,devicePixelRatio));
-renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.66;   // r128 的 ACES 内部还会 ÷0.6
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setClearColor(0,0);
+renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.66;   // r128 的 ACES 内部还会 ÷0.6
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.setClearColor(0,0);
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(24,1,.05,60);
 
 // 摄影棚环境（PMREM）：顶部柔光 + 两块柔光箱
@@ -361,7 +361,7 @@ const POOL=[],QUEUE=[];let POOL_OK=null,JOB_ID=1;
 function makePool(){
   if(POOL_OK!==null)return POOL_OK;
   try{
-    const three=new URL('../../vendor/three.min.r128.js',location.href).href;
+    const three=new URL('../../vendor/three.r187.aiba.js',location.href).href;
     const core=new URL('../../src/lab/kobe-core.js',location.href).href;
     const src=`importScripts(${JSON.stringify(three)},${JSON.stringify(core)});\nself.onmessage=e=>{const r=workerJob(e.data);self.postMessage(r.msg,r.transfer);};`;
     const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
@@ -489,7 +489,7 @@ function toonGeo(geo,hex,m){
   g.fillStyle='rgba(242,176,42,.55)';g.beginPath();g.arc(...px(0,0),.16*K,0,Math.PI*2);g.fill();   // 投篮站位点
   const tex=new T.CanvasTexture(cv);tex.anisotropy=8;
   const fg=new T.PlaneGeometry(S,S);fg.rotateX(-Math.PI/2);fg.translate(0,-.003,Z0+S/2);
-  const fm=new T.Mesh(fg,new T.MeshStandardMaterial({map:(()=>{const t=tex.clone();t.encoding=T.sRGBEncoding;t.needsUpdate=true;return t;})(),roughness:.85,metalness:0}));fm.receiveShadow=true;court.main.add(fm);
+  const fm=new T.Mesh(fg,new T.MeshStandardMaterial({map:(()=>{const t=tex.clone();t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;return t;})(),roughness:.85,metalness:0}));fm.receiveShadow=true;court.main.add(fm);
   court.pix.add(new T.Mesh(fg,new T.MeshBasicMaterial({map:tex})));
   // 篮架：篮筐、连接件、篮板（白板 + 黑边 + 红框）、横臂、立柱、底座、篮网
   const parts=[];
@@ -683,12 +683,12 @@ function drawCell(mode,x,y,w,h){ // CSS 像素，左上原点
   const wd=l=>l.getWorldPosition(new T.Vector3()).sub(l.target.getWorldPosition(new T.Vector3()));
   toonMat.uniforms.kD.value.copy(vd(wd(key)));toonMat.uniforms.fD.value.copy(vd(wd(fill)));toonMat.uniforms.rD.value.copy(vd(wd(rimA)));
   renderer.setScissorTest(false);renderer.setRenderTarget(pixRT);renderer.setClearColor(0,0);renderer.clear();
-  const tm=renderer.toneMapping,oe=renderer.outputEncoding;renderer.toneMapping=T.NoToneMapping;
+  const tm=renderer.toneMapping,oe=renderer.outputColorSpace;renderer.toneMapping=T.NoToneMapping;
   renderer.render(pixScene,camera);renderer.setRenderTarget(null);
   postMat.uniforms.tC.value=pixRT.texture;postMat.uniforms.tD.value=pixRT.depthTexture;postMat.uniforms.px.value.set(1/rw,1/rh);
   postMat.uniforms.cn.value=camera.near;postMat.uniforms.cf.value=camera.far;
   renderer.setViewport(x,H-y-h,w,h);renderer.setScissor(x,H-y-h,w,h);renderer.setScissorTest(true);
-  renderer.render(postScene,postCam);renderer.toneMapping=tm;renderer.outputEncoding=oe;
+  renderer.render(postScene,postCam);renderer.toneMapping=tm;renderer.outputColorSpace=oe;
 }
 function render(){
   {const mir=!LINEUP()&&ROSTER[OPT.char]&&ROSTER[OPT.char].mirror?-1:1;   // 左手球员（哈登）整身镜像，贴花已预翻

@@ -51,14 +51,13 @@
   <div id="sliders"></div>
 </div>
 <div id="info">加载中…</div>
-<script src="three.min.r128.js"></script>
-<script src="GLTFLoader.r128.js"></script>
+<script src="../../vendor/three.r187.aiba.js"></script>
 <script>
 "use strict";
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, preserveDrawingBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14161b);
 const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 100);

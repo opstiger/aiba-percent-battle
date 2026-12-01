@@ -263,7 +263,7 @@
     const y=word?170:136;
     g.lineWidth=16;g.strokeStyle=css(stroke);g.strokeText(String(num),128,y);
     g.fillStyle=css(fill);g.fillText(String(num),128,y);
-    const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return t;
+    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
   }
   /* 小徽章：圆角盾 + 一个字母。aiBA 自己的标，不仿任何真实联盟 / 品牌 */
   function patchTex(bg,ink,ch){
@@ -271,7 +271,7 @@
     g.fillStyle=css(bg);g.beginPath();g.moveTo(10,6);g.lineTo(54,6);g.lineTo(54,38);g.lineTo(32,60);g.lineTo(10,38);g.closePath();g.fill();
     g.lineWidth=3;g.strokeStyle="#f2efe6";g.stroke();
     g.fillStyle=css(ink);g.font="900 34px 'Arial Black',Impact,Arial,sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(ch,32,27);
-    const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t;
+    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
   }
   const zAtN=(r,x,n)=>r.df*Math.pow(Math.max(0,1-Math.pow(Math.abs(x)/(r.w/2),n)),1/n);
   function decal(tex,w,h){
@@ -388,7 +388,7 @@
     const ph=phaseOf(N)/(Math.PI*2);let u=((sd>0?0:.5)-ph)%1;if(u<0)u+=1;
     const fn=typeof art==="function"?art:TATTOO[art];
     if(fn)for(const off of [-W,0,W]){g.save();g.translate(off,0);fn(g,W,H,u*W);g.restore();}
-    const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.wrapS=T.RepeatWrapping;
+    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;
     const m=lift(MAT.clone());m.map=t;m.userData.own=true;return m;
   }
 
