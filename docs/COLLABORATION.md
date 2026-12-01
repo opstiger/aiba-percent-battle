@@ -28,7 +28,7 @@ Model: GPT-6
 1. `main` 是可发布主线。玩家能感知的玩法、UI、视觉、音效、性能或线上数据行为改动合入 `main` 时，必须同时递增游戏版本并补对应的 changelog 小节。希望几项改动一起上，就在同一发版 PR 集成并由一人定号。
 2. 小修和局部调整升补丁版本，新场地、新模式或重要可见功能升次版本。破坏兼容的改动先评审版本、迁移和回滚。纯协作文档、测试、工具及登记过的查看器、实验页和历史快照清理可以免升版，未知变更路径默认按发布处理。实际玩家体验取舍由评审确认。
 3. 在 `CHANGELOG.md` 增加 `## [vX.Y.Z] - YYYY-MM-DD` 小节及至少一条玩家可读的变化。日期采用北京时间。然后运行 `node scripts/release.js vX.Y.Z`，从 `src/data/game-config.js` 同步游戏入口标题和中英文 README，并更新 JS/CSS 内容哈希。平时改资源引用后也可单独执行 `node scripts/stamp-versions.js`。覆盖使用长期缓存的同路径素材时，验证实际 URL 版本或采用新文件名。
-4. 提交后运行 `node scripts/governance.js check origin/main HEAD`、`node scripts/stamp-versions.js --check`、`node scripts/check.js`。CI 在 PR 的预合并树上复核这些规则及正式入口的静音投篮机冒烟。另跑与改动对应的回归，记录实际设备、机位、画质、测试范围和已知缺口。iOS 摄像头、录像和移动端性能需要对应真机验收。
+4. 提交后运行 `node scripts/governance.js check origin/main HEAD`、`node scripts/stamp-versions.js --check`、`node scripts/check.js`。CI 在 PR 的预合并树上复核这些规则及正式入口的静音投篮机冒烟。冒烟走本地打包资源和低画质，线上接口另行验证。另跑与改动对应的回归，记录实际设备、机位、画质、测试范围和已知缺口。iOS 摄像头、录像和移动端性能需要对应真机验收。
 5. 合并并部署后，核对生产 URL、实际构建提交和版本。发版记录带版本、changelog、tag 指向的提交、部署状态和前一可回滚提交。若此前的开发提交已经部署但漏记，按可核实的提交范围补记。回滚优先恢复上一个可用构建或做新的 revert PR，保留发布和数据迁移记录。
 6. 规范 PR 的检查通过后，在下一次真实场地迭代试跑，再要求 `main` 合并必须通过 `PR 规范和静态检查` 及 `正式入口静音冒烟`。启用前确认 GitHub 能显示两个检查名，以及维护者仍可按流程发版。
 

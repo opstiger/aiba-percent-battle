@@ -54,18 +54,27 @@ async function launch(){
 
 const {s:server,port}=await serve();
 const browser=await launch();
+const origin=`http://127.0.0.1:${port}`;
+const errs=[];
 try {
   const context=await browser.newContext({viewport:{width:900,height:1000}});
   await context.addInitScript({path:path.join(ROOT,"scripts/silence-browser.js")});
+  // This smoke verifies the local build, independently of leaderboard and CDN availability.
+  await context.route(/^https?:/, route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
   const page=await context.newPage();
-  const errs=[];
   page.on("pageerror",e=>errs.push(e.message));
 
   /* 必须带 intro=0:首屏开场仪式会把 G.state 设成 "bootshot" 并收起面板,
      和下面的 goDiff/pickDiff 抢状态,测试会卡在难度页。
      这条测试关心的是"同一个 seed 结果可复现",开场演出与它无关。 */
-  await page.goto(`http://127.0.0.1:${port}/index.html?seed=2024&intro=0`,{waitUntil:"load"});
-  await page.evaluate(async()=>{
+  await page.goto(`${origin}/index.html?seed=2024&intro=0&quality=low`, {
+    waitUntil:"domcontentloaded",timeout:60_000
+  });
+  await page.waitForFunction(() => typeof renderer !== "undefined" && typeof G !== "undefined"
+    && typeof goDiff === "function" && typeof pickDiff === "function", undefined, {timeout:60_000});
+  console.log("正式入口已初始化");
+  await page.evaluate(()=>{
     const bl=document.getElementById("bootLoad");if(bl)bl.style.display="none";
     dispatchEvent(new KeyboardEvent("keydown",{code:"Space",bubbles:true}));
   });
@@ -144,6 +153,9 @@ try {
 
   console.log(fail?`\n${fail} 条失败`:"\n可复现性验证通过");
   process.exitCode=fail?1:0;
+} catch (error) {
+  if(errs.length)console.error("运行期异常:",errs.slice(0,5));
+  throw error;
 } finally {
   await browser.close();
   server.close();
