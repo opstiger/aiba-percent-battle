@@ -57,7 +57,7 @@ const browser=await launch();
 const origin=`http://127.0.0.1:${port}`;
 const errs=[];
 try {
-  const context=await browser.newContext({viewport:{width:900,height:1000}});
+  const context=await browser.newContext({viewport:{width:640,height:720},deviceScaleFactor:1});
   await context.addInitScript({path:path.join(ROOT,"scripts/silence-browser.js")});
   // This smoke verifies the local build, independently of leaderboard and CDN availability.
   await context.route(/^https?:/, route => new URL(route.request().url()).origin === origin
@@ -80,26 +80,13 @@ try {
   });
   await page.waitForTimeout(600);
 
-  /* 走真实入口进投篮机(goDiff+pickDiff),再把开场演出点过去 */
-  await page.evaluate(()=>{goDiff("rackrush");});
-  await page.waitForTimeout(400);
-  await page.evaluate(()=>{pickDiff("normal");});
-  for(let i=0;i<30;i++){
-    const ready=await page.evaluate(()=>G.state==="rackrush"&&G.canShoot);
-    if(ready)break;
-    await page.evaluate(()=>{
-      const b=[...document.querySelectorAll("button")].filter(x=>x.offsetParent)
-        .find(x=>/LEVEL RUN|Skip|跳过|开打|START|GO|开始/i.test(x.textContent));
-      if(b)b.click();
-    });
-    await page.waitForTimeout(500);
-  }
-  const ready=await page.evaluate(()=>G.state==="rackrush"&&G.canShoot);
-  if(!ready){
-    const st=await page.evaluate(()=>({state:G.state,canShoot:G.canShoot}));
-    console.error("进不到可投状态:",JSON.stringify(st));
-    throw new Error("Rack Rush did not reach a shooting state");
-  }
+  /* Use the real picker and skip button. The fixed-position skip button has no offsetParent. */
+  await page.evaluate(()=>{goDiff("rackrush");pickDiff("normal");});
+  await page.locator(".rushModeCard").first().dispatchEvent("click", {}, {timeout:30_000});
+  await page.locator("#pregameSkip").dispatchEvent("click", {}, {timeout:60_000});
+  await page.waitForFunction(() => G.state === "rackrush" && G.canShoot, undefined, {
+    polling:100,timeout:60_000
+  });
 
   /* 球不是同步生成的:releaseShot 里走 afterPlayerLands(...),
      要等球员落地才真正把球放出来。所以每投一球都得轮询等它出现。 */
@@ -119,7 +106,7 @@ try {
       G.power=ideal+d;
       doRelease();
       let b=null;
-      for(let i=0;i<40&&!b;i++){await sleep(50);if(balls.length>n0)b=balls[balls.length-1];}
+      for(let i=0;i<80&&!b;i++){await sleep(50);if(balls.length>n0)b=balls[balls.length-1];}
       out.push(b?b.outcome:"无球");
       while(balls.length>n0){const x=balls.pop();scene.remove(x.mesh);scene.remove(x.blob);}
       G.canShoot=true;G.charging=false;
@@ -145,7 +132,7 @@ try {
   console.log("种子 2024 第二遍:",b.join(","));
   console.log("种子 9999      :",c.join(","));
 
-  check(!a.every(x=>x==="无球"),"真的投出了球(全是无球说明这次测试无效)");
+  check([a,b,c].every(shots=>shots.length===8&&!shots.includes("无球")),"三轮各实际投出 8 球");
   check(JSON.stringify(a)===JSON.stringify(b),"同种子 + 同力度 -> 结果逐球一致");
   check(JSON.stringify(a)!==JSON.stringify(c),"换种子结果不同(说明随机数真的参与了判定)");
   check(new Set(a).size>1,"结果里有多种落点(力度确实打到了随机分支上)");
