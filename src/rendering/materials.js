@@ -443,9 +443,17 @@ let texFlowerBall=null;
 const texGold=triBallTex();
 const texDeep=realBallTex("#54e05a","#1f7a26",false);
 const texBallRelief=ballReliefTex();
-const matBall=new THREE.MeshPhongMaterial({map:texBall,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x191513});
-const matGold=new THREE.MeshPhongMaterial({map:texGold,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x222020});
-const matDeep=new THREE.MeshPhongMaterial({map:texDeep,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x142c16});
+// r187 Physical Pebbled Leather Basketballs: matte pebble grain + subtle worn-leather clearcoat + warm grazing sheen
+const _ballPhysOpts=(map,sheenHex)=>({
+  map,bumpMap:texBallRelief,bumpScale:0.0042,
+  roughness:0.56,metalness:0.0,
+  clearcoat:0.16,clearcoatRoughness:0.44,
+  sheen:0.32,sheenRoughness:0.68,sheenColor:new THREE.Color(sheenHex),
+  envMapIntensity:0.52
+});
+const matBall=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texBall,0xffd2ad));
+const matGold=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texGold,0xffe8d6));
+const matDeep=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texDeep,0xbff5c8));
 const ballGeo=(()=>{
   const geo=new THREE.SphereGeometry(0.16,64,48);
   const pos=geo.attributes.position,halfCore=0.0145,halfBevel=0.028;
@@ -487,7 +495,7 @@ function syncBallVenue(name){
   const target=wantLunar?texLunarBall:(wantFlower?texFlowerBall:texBall);
   if(matBall.map!==target){
     matBall.map=target;
-    matBall.specular.setHex(wantFlower?0x162028:0x191513);
+    if(matBall.sheenColor)matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
     matBall.needsUpdate=true;
   }
 }
@@ -514,8 +522,7 @@ function superBallMaterial(index){
     const tint=(color,local)=>"#"+new THREE.Color(color).lerp(new THREE.Color(local),.20).getHexString();
     const base=palette?tint(c.base,palette[0]):c.base;
     const dark=palette?tint(c.dark,palette[1]):c.dark;
-    superBallMats.set(key,new THREE.MeshPhongMaterial({map:realBallTex(base,dark,palette?.[2]),
-      bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:c.spec}));
+    superBallMats.set(key,new THREE.MeshPhysicalMaterial(_ballPhysOpts(realBallTex(base,dark,palette?.[2]),c.base)));
   }
   return superBallMats.get(key);
 }

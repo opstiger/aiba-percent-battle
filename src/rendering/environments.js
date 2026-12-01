@@ -820,11 +820,76 @@ function buildTheater90sAtmosphere(){
   environmentRoot.userData.theaterVeil=veilUniforms;
   environmentRoot.userData.theaterPuffs={points:puffPts,base:puffBase,seed:puffSeed};
   environmentRoot.userData.theaterMotes={points:motes,base:motePos.slice(),seed:moteSeed};
+  buildArenaVolumetricBeams("theater90s");
+}
+function buildArenaVolumetricBeams(mode){
+  // r187 WebGL2 + AgX soft Fresnel volumetric spotlight shafts (zero hard cone edges; skipped on coarse touch/low)
+  if(typeof AA_COARSE_POINTER!=="undefined"&&AA_COARSE_POINTER)return;
+  const isTheater=mode==="theater90s";
+  const beamUniforms={
+    uTime:{value:0},
+    uStrength:{value:isTheater?0.105:0.068}
+  };
+  const beamMat=new THREE.ShaderMaterial({
+    uniforms:beamUniforms,
+    transparent:true,depthWrite:false,side:THREE.FrontSide,
+    blending:THREE.AdditiveBlending,fog:false,
+    vertexShader:`
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main(){
+        vUv=uv;
+        vec4 mv=modelViewMatrix*vec4(position,1.0);
+        vNormalV=normalize(normalMatrix*normal);
+        vViewDir=normalize(-mv.xyz);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      uniform float uTime,uStrength;
+      void main(){
+        // Fresnel edge falloff to 0 at silhouettes: completely eliminates hard cone borders from every angle!
+        float fresnel=pow(max(0.0,abs(dot(normalize(vNormalV),normalize(vViewDir)))),2.85);
+        // Smooth vertical attenuation: brightest near upper rafters, softly dissipating above the maple floor
+        float vGrad=smoothstep(0.02,0.34,vUv.y)*smoothstep(1.0,0.16,vUv.y);
+        // Subtle slow-drifting dust wisps inside the light shaft
+        float wisp=0.82+0.18*sin(vUv.x*18.849+uTime*0.35+vUv.y*4.5)*cos(vUv.y*6.283-uTime*0.22);
+        vec3 col=mix(vec3(0.76,0.84,0.96),vec3(1.0,0.92,0.76),vUv.y*0.65);
+        float alpha=fresnel*vGrad*wisp*uStrength;
+        gl_FragColor=vec4(col,alpha);
+      }`
+  });
+  const specs=isTheater?[
+    {from:[0,16.5,-4.5],to:[0,0.5,-8.0],topR:1.4,botR:5.4},
+    {from:[-5.8,16.2,1.2],to:[-1.8,0.5,-3.6],topR:1.3,botR:5.2},
+    {from:[5.8,16.2,1.2],to:[1.8,0.5,-3.6],topR:1.3,botR:5.2}
+  ]:[
+    {from:[0,17.5,-4.2],to:[0,0.6,-8.0],topR:1.6,botR:6.0},
+    {from:[4.8,17.2,2.2],to:[0.6,0.6,-3.2],topR:1.5,botR:5.8}
+  ];
+  const up=new THREE.Vector3(0,1,0);
+  specs.forEach(sp=>{
+    const a=new THREE.Vector3(...sp.from),b=new THREE.Vector3(...sp.to);
+    const dir=b.clone().sub(a),len=dir.length();
+    const geo=new THREE.CylinderGeometry(sp.topR,sp.botR,len,32,1,true);
+    const m=new THREE.Mesh(geo,beamMat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(up,dir.clone().normalize().negate());
+    m.renderOrder=3;
+    m.frustumCulled=false;
+    environmentRoot.add(m);
+  });
+  environmentRoot.userData.arenaBeams=beamUniforms;
 }
 function updateTheater90s(dt){
   const t=(environmentRoot.userData.theaterClock=(environmentRoot.userData.theaterClock||0)+(dt||0));
   const veil=environmentRoot.userData.theaterVeil;
   if(veil)veil.uTime.value=t;
+  const beams=environmentRoot.userData.arenaBeams;
+  if(beams)beams.uTime.value=t;
   const pf=environmentRoot.userData.theaterPuffs;
   if(pf&&pf.points){
     const attr=pf.points.geometry.attributes.position,arr=attr.array,base=pf.base,seed=pf.seed;
@@ -1106,6 +1171,7 @@ function applyScenePreset(name,opts){
        灯光按相机 layers 收集,无 selective lighting),该方案已撤销。 */
     rim.intensity=0;rim.position.set(-5,4.5,-15);
     camFill.intensity=0.25;camFill.distance=12;camFill.position.set(0,-.15,1);
+    buildArenaVolumetricBeams("indoor");
     updJumbo();
   }
   document.documentElement.dataset.scenePreset=name;

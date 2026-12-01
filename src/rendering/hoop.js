@@ -309,22 +309,29 @@ function buildHoop(){
     drawUsaFlagDecal(g,w-92,238,56,36);
   },{smooth:true,mipmaps:true});
   const env=typeof makeArenaEnvPMREM==="function"?makeArenaEnvPMREM():null;
-  const boardMat=new THREE.MeshPhysicalMaterial({map:bTex,transparent:true,opacity:0.94,
-    roughness:0.05,metalness:0.0,clearcoat:0.95,clearcoatRoughness:0.04,
-    envMap:env,envMapIntensity:env?0.55:0,
+  const isCoarse=typeof AA_COARSE_POINTER!=="undefined"&&AA_COARSE_POINTER;
+  // r187 Physical Tempered Glass Backboard: realistic IOR (1.52), subtle optical iridescence under arena spots,
+  // crisp clearcoat reflection, and emerald-tinted thick glass cut edges visible from wing/corner angles.
+  const boardMat=new THREE.MeshPhysicalMaterial({map:bTex,transparent:true,opacity:0.95,
+    roughness:0.04,metalness:0.0,ior:1.52,reflectivity:0.94,specularIntensity:1.0,
+    clearcoat:1.0,clearcoatRoughness:0.025,
+    iridescence:isCoarse?0:0.18,iridescenceIOR:1.38,iridescenceThicknessRange:[160,360],
+    envMap:env,envMapIntensity:env?0.88:0,
     side:THREE.FrontSide,depthWrite:false});
-  const glassEdgeMat=new THREE.MeshPhysicalMaterial({color:0xdbe8f8,transparent:true,opacity:0.18,
-    roughness:0.05,metalness:0.0,clearcoat:0.95,clearcoatRoughness:0.04,
-    envMap:env,envMapIntensity:env?0.45:0,
+  const glassEdgeMat=new THREE.MeshPhysicalMaterial({color:0xaee0df,transparent:true,opacity:0.46,
+    roughness:0.06,metalness:0.0,ior:1.52,reflectivity:0.92,
+    clearcoat:1.0,clearcoatRoughness:0.03,
+    iridescence:isCoarse?0:0.24,iridescenceIOR:1.42,
+    envMap:env,envMapIntensity:env?0.95:0,
     side:THREE.FrontSide,depthWrite:false});
   const board=new THREE.Mesh(
     new THREE.BoxGeometry(1.9,1.1,0.06),
     [glassEdgeMat,glassEdgeMat,glassEdgeMat,glassEdgeMat,boardMat,glassEdgeMat]
   );
   board.position.set(0,3.5,-8.62);grp.add(board);
-  // 篮板外框：拉丝银铝金属窄边框（Brushed Silver Aluminum）
+  // 篮板外框：r187 各向异性拉丝银铝金属窄边框（Anisotropic Brushed Silver Aluminum）
   const bFrameM=detailOn
-    ?AIBAModelDetail.stdMat(0xe4eaf4,0.22,0.72,0.75)
+    ?new THREE.MeshPhysicalMaterial({color:0xe4eaf4,roughness:0.24,metalness:0.78,anisotropy:isCoarse?0:0.65,clearcoat:0.25,clearcoatRoughness:0.22,envMap:env,envMapIntensity:env?0.85:0})
     :new THREE.MeshLambertMaterial({color:0xe0e6f0});
   const boardParts=[board];
   [[1.94,0.06],[1.94,-0.06]].forEach(o=>{
@@ -334,8 +341,9 @@ function buildHoop(){
     v.position.set(o[1]>=0?0.95:-0.95,3.5,-8.62);grp.add(v);
     boardParts.push(h,v);
   });
+  // NBA 橙色烤漆钢圈（r187 Clearcoat Powder-Coated Steel Rim）
   const rimM=hoopDynamicsOn()
-    ?new THREE.MeshStandardMaterial({color:0xe04819,roughness:.30,metalness:.26,envMap:env,envMapIntensity:env?.55:0})
+    ?new THREE.MeshPhysicalMaterial({color:0xe04819,roughness:0.28,metalness:0.32,clearcoat:0.72,clearcoatRoughness:0.16,envMap:env,envMapIntensity:env?0.72:0})
     :new THREE.MeshLambertMaterial({color:0xe04819});
   hoopRimMat=rimM;
   if(window.AIBAModelDetail?.enabled)AIBAModelDetail.hoopHardware(grp,BOARD_Z,BASE_Z,1,rimM,boardParts);
