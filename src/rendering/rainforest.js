@@ -2760,19 +2760,20 @@
     const veilGeo=new THREE.PlaneGeometry(11.0,4.2,1,1);
     const veilMat=new THREE.ShaderMaterial({
       uniforms:mistUniforms,transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
-      vertexShader:`varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      vertexShader:`varying vec2 vUv;varying float vSoft;void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.0);vec4 mv=viewMatrix*wp;float gSoft=smoothstep(0.18,1.35,wp.y);float cSoft=smoothstep(1.2,3.8,-mv.z);vSoft=gSoft*cSoft;gl_Position=projectionMatrix*mv;}`,
       fragmentShader:`
         uniform float uTime,uMistAlpha;
         uniform vec3 uFlow;
         varying vec2 vUv;
+        varying float vSoft;
         float h21(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
         float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
         float fbm(vec2 p){float v=0.0,a=0.52;for(int i=0;i<3;i++){v+=a*n2(p);p=mat2(.8,-.6,.6,.8)*p*2.05+vec2(3.1,-2.7);a*=0.5;}return v;}
         void main(){
-          if(uMistAlpha<.005)discard;
+          if(uMistAlpha<.005||vSoft<.005)discard;
           vec2 edge=smoothstep(0.0,0.22,vUv)*smoothstep(1.0,0.78,vUv);
-          float mask=edge.x*edge.y;
+          float mask=edge.x*edge.y*vSoft;
           // Domain-warped organic volumetric mist clouds (zero regular stripes or grids)
           vec2 dir=vec2(uFlow.x,uFlow.y);
           float dLen=length(dir);
@@ -3356,6 +3357,15 @@
     if(night<.75)updateForestInsects(rf.insects,s.time);
     updateHoopFireflies(rf.hoopFireflies,s.time,dt,firefly);
     updateShadowPhantom(rf,s.time,dt,firefly);
+    // Dynamic r187 physical sheen/IBL response on basketball leather: bioluminescent green with fireflies, spectral violet with Gengar
+    if(typeof matBall!=="undefined"&&matBall&&matBall.sheenColor){
+      const phK=rf.phantom&&rf.phantom.active?Math.min(1,(rf.phantom.glitch||0)*2.5):0;
+      const r=lerp(lerp(1.0,0.72,firefly),0.72,phK);
+      const g=lerp(lerp(0.82,0.96,firefly),0.48,phK);
+      const b=lerp(lerp(0.68,0.44,firefly),1.0,phK);
+      matBall.sheenColor.setRGB(r,g,b);
+      matBall.envMapIntensity=lerp(0.52,0.34,night)+firefly*0.18+phK*0.16;
+    }
   }
 
   function isPitchDarkBlind(){

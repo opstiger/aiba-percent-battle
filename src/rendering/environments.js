@@ -731,10 +731,12 @@ function buildTheater90sAtmosphere(){
       uniform float uPr;
       varying float vFade;
       void main(){
-        vec4 mv=modelViewMatrix*vec4(position,1.0);
+        vec4 wp=modelMatrix*vec4(position,1.0);
+        vec4 mv=viewMatrix*wp;
         float dist=-mv.z;
-        // Fade out gently when close to camera so smoke never pops or blocks vision
-        vFade=smoothstep(4.5,11.5,dist)*(1.0-smoothstep(24.0,38.0,dist));
+        // Soft-particle proximity & floor feathering so smoke dissolves seamlessly near ground and camera
+        float groundSoft=smoothstep(0.35,2.2,wp.y);
+        vFade=groundSoft*smoothstep(4.5,11.5,dist)*(1.0-smoothstep(24.0,38.0,dist));
         gl_PointSize=clamp((190.0*aSize*uPr)/max(3.5,dist),12.0,220.0);
         gl_Position=projectionMatrix*mv;
       }`,

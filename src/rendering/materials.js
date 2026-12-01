@@ -493,9 +493,12 @@ function syncBallVenue(name){
   if(wantLunar&&!texLunarBall)texLunarBall=realBallTex("#c95a2e","#77351c","lunar");
   if(wantFlower&&!texFlowerBall)texFlowerBall=realBallTex("#5b6f7d","#2e3b45","flower");
   const target=wantLunar?texLunarBall:(wantFlower?texFlowerBall:texBall);
+  if(matBall.sheenColor){
+    matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
+    matBall.envMapIntensity=0.52;
+  }
   if(matBall.map!==target){
     matBall.map=target;
-    if(matBall.sheenColor)matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
     matBall.needsUpdate=true;
   }
 }

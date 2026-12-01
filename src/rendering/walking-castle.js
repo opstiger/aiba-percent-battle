@@ -2574,6 +2574,12 @@
       const ffGlow=Math.min(1,nightMix*0.96+duskWarm*0.48);
       castle.fireflies.update(t,dt,ffGlow);
     }
+    // Dynamic r187 physical sheen/IBL response on basketball leather following castle day -> alpenglow -> moonlit night
+    if(typeof matBall!=="undefined"&&matBall&&matBall.sheenColor){
+      castle._cA.setHex(0xffd2ad).lerp(castle._cB.setHex(0xffa458),goldGlow*0.78).lerp(castle._cC.setHex(0x88b4e8),nightMix*0.86);
+      matBall.sheenColor.copy(castle._cA);
+      matBall.envMapIntensity=Math.max(0.28,(0.54+goldGlow*0.14)*(1-nightMix*0.38)*(1-overcast*0.18));
+    }
     if(castle.snowPeaks&&castle.snowPeaks.update)castle.snowPeaks.update(nightMix,goldGlow);
     if(castle.lakes)castle.lakes.update(t,seasonCfg.snow,skyU.uSkyZenith.value);
     if(castle.yurts)castle.yurts.update(t,nightMix);

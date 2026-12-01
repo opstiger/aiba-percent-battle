@@ -302,7 +302,8 @@
       bloomThreshold:{value:.7},bloomStrength:{value:.35},highlightsOnly:{value:0},
       shadowKeep:{value:.32},toeEnd:{value:.26},
       vigStrength:{value:.3},vigInner:{value:.45},vigOuter:{value:1.1},aspect:{value:1},
-      dofStrength:{value:.4},dofNear:{value:16},dofFar:{value:46},dofForeground:{value:0},dofNearCoverage:{value:0}
+      dofStrength:{value:.4},dofNear:{value:16},dofFar:{value:46},dofForeground:{value:0},dofNearCoverage:{value:0},
+      cinematicBokeh:{value:0}
     },
     vertexShader:VERT,
     fragmentShader:`
@@ -317,7 +318,7 @@
       uniform float bloomThreshold,bloomStrength,highlightsOnly;
       uniform float shadowKeep,toeEnd;
       uniform float vigStrength,vigInner,vigOuter,aspect;
-      uniform float dofStrength,dofNear,dofFar,dofForeground,dofNearCoverage;
+      uniform float dofStrength,dofNear,dofFar,dofForeground,dofNearCoverage,cinematicBokeh;
       varying vec2 vUv;
       float luma(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
       float linearDepthAt(vec2 uv){
@@ -434,43 +435,53 @@
           // 3) Far-Field Optical Bokeh (> 20.5m): progressive depth-guarded Golden-Angle disc blur + specular bokeh highlight boost.
           // From the castle replay camera the armor is still the subject at 100m and beyond.
           float farStart=castleVenue>.5?96.0:(meadowGrade>.5?23.0:(forestGrade>.5?18.5:(lunarGrade>.5?22.0:20.0)));
+          farStart=mix(farStart,farStart*0.72,cinematicBokeh);
           float farSpan=castleVenue>.5?95.0:(meadowGrade>.5?52.0:(forestGrade>.5?34.0:(lunarGrade>.5?54.0:44.0)));
           float farCoC=smoothstep(farStart,farStart+farSpan,lin)*(1.0-coc*0.75);
           float farStrength=castleVenue>.5?.42:(meadowGrade>.5?.52:(forestGrade>.5?.56:.44));
-          float sysCoC=clamp(max(nearPeripheral*.48,farCoC*farStrength),0.0,.75);
+          farStrength=min(0.84,farStrength+cinematicBokeh*0.28);
+          float sysCoC=clamp(max(nearPeripheral*.48,farCoC*farStrength),0.0,.82);
           if(sysCoC>0.015){
-            vec2 bRad=texelSize*mix(2.2,9.5,sysCoC);
-            vec3 bSum=col*0.45;
-            float bW=0.45;
-            for(int k=0;k<8;k++){
+            vec2 bRad=texelSize*mix(2.4,11.2+cinematicBokeh*3.8,sysCoC);
+            vec3 bSum=col*0.42;
+            float bW=0.42;
+            #ifdef DESKTOP_FILM
+            const int BOK_TAPS=12;
+            #else
+            const int BOK_TAPS=8;
+            #endif
+            for(int k=0;k<BOK_TAPS;k++){
               float a=float(k)*2.399963;
-              float r=sqrt((float(k)+0.5)/8.0);
+              float r=sqrt((float(k)+0.5)/float(BOK_TAPS));
               vec2 suv=vUv+vec2(cos(a),sin(a))*bRad*r;
               float sLin=linearDepthAt(suv);
               // Depth guard: never bleed a sharp foreground player/hoop (< farStart-3m) into the far bokeh!
               float dGuard=nearPeripheral>0.05?1.0:smoothstep(farStart-4.0,farStart+1.0,sLin);
               vec3 sCol=texture2D(tScene,suv).rgb;
               float sLum=luma(sCol);
-              // Specular bokeh boost: bright highlights (fireflies, stars, glints, arena lights) bloom into creamy discs.
-              float hiWeight=1.0+1.65*pow(max(0.0,sLum-0.45),1.8);
+              // Optical specular bokeh disc weighting: bright arena lightboxes, fireflies & sparks bloom into creamy circular discs
+              float hiWeight=1.0+(2.6+cinematicBokeh*1.4)*pow(max(0.0,sLum-0.50),2.0);
               float w=dGuard*hiWeight;
               bSum+=sCol*w;
               bW+=w;
             }
-            vec3 discBokeh=mix(bSum/max(0.001,bW),blur,sysCoC*0.32);
+            vec3 discBokeh=mix(bSum/max(0.001,bW),blur,sysCoC*0.28);
             col=mix(col,discBokeh,sysCoC);
           }
         }
 
         float haloLum=luma(blur);
         if(highlightsOnly>.5){
-          col+=blur*blurSample.a*bloomStrength;
+          // Chroma-preserving selective highlight bloom under AgX
+          vec3 bloomTint=mix(vec3(haloLum),blur,1.16);
+          col+=max(bloomTint,0.0)*blurSample.a*bloomStrength;
         }else{
           #ifdef DESKTOP_FILM
-          float knee=.09;
+          float knee=.11;
           float transition=clamp(haloLum-bloomThreshold+knee,0.0,2.0*knee);
           float bright=max(haloLum-bloomThreshold,transition*transition/(4.0*knee));
-          col+=blur*(bright/max(haloLum,.001))*bloomStrength;
+          vec3 bloomCol=mix(vec3(haloLum),blur,1.14);
+          col+=max(bloomCol,0.0)*(bright/max(haloLum,.001))*bloomStrength;
           #else
           col+=max(blur-bloomThreshold,0.0)*bloomStrength;
           #endif
@@ -863,6 +874,8 @@
     u.dofStrength.value=lens?focus.strength:0;u.dofNear.value=focus.near;u.dofFar.value=focus.far;
     u.dofForeground.value=focus.foreground?1:0;
     u.dofNearCoverage.value=lens&&focus.foreground&&forest?1:0;
+    const cineState=(typeof G!=="undefined"&&G&&/^(pregame|replay|victorycine|wincine|lastshot)$/.test(G.state))||!!camera.userData.heroFocus;
+    u.cinematicBokeh.value=FULL&&cineState?1:0;
     drawPass(compMat,null);
   }
 
