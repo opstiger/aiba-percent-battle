@@ -12,7 +12,9 @@
   // Each one-shot bank has three independently edited takes in equal-length slots.
   const shots={
     "foot-asphalt":.5,"foot-wood":.5,"foot-grass":.5,"foot-forest":.5,"foot-moon":.5,
-    "ball-hard":.5,"ball-soft":.5,"ball-moon-dust":.5,"ball-hand":.5,"player-effort":.8,
+    "ball-hard":.5,"ball-soft":.5,"ball-moon-dust":.5,"ball-hand":.5,
+    "player-effort":.8,"player-land":.5,"player-pant":.8,
+    "player-exclaim-make":2,"player-exclaim-miss":2,
     "sideline-clap":2,"sideline-cheer":2,"sideline-rural-cheer":2,"arena-fan-shout":2
   };
   const courts={
@@ -62,7 +64,7 @@
     for(const key of loopFiles)if(!bed.includes(key))st.files.delete(key);
     for(const key of bed)file(ac,key);
     if(!cfg)return;
-    for(const key of [cfg.foot[0],cfg.ball?.[0],cfg.crowd?.[0],"ball-hand","player-effort",(preset==="medCliff"||preset==="flowerCourt")?"sideline-clap":null]){
+    for(const key of [cfg.foot[0],cfg.ball?.[0],cfg.crowd?.[0],"ball-hand","player-effort","player-land","player-pant","player-exclaim-make","player-exclaim-miss",(preset==="medCliff"||preset==="flowerCourt")?"sideline-clap":null]){
       if(key)file(ac,key);
     }
   }
@@ -97,16 +99,15 @@
   function levels(preset,live,meadow,night){
     const scale=live?1:.61;
     if(preset==="walkingCastle")return {
-      /* 蒸汽改成"低频 + 间歇排气":素材本身已重做（3 次排放 / 12s，低通到 1.1kHz），
-         电平再压到 .18。原来的连续白噪声床又亮又不停，是"蒸汽机从头响到尾"的来源。 */
-      "castle-wind":scale*.38,"castle-walk":scale*.42,"castle-steam":scale*.18,"castle-pasture":scale*.32
+      /* 城堡高空风声白噪音增强，保持蒸汽低频克制 */
+      "castle-wind":scale*.56,"castle-walk":scale*.42,"castle-steam":scale*.18,"castle-pasture":scale*.34
     };
     if(preset==="flowerCourt")return {
-      "meadow-wind":scale*(.10+clamp(meadow.wind,0,1)*.20+meadow.rain*.11),
-      "meadow-birds":scale*.33*(.66+.34*meadow.clear)*Math.max(0,1-meadow.rain*3.15)
+      "meadow-wind":scale*(.14+clamp(meadow.wind,0,1)*.24+meadow.rain*.11),
+      "meadow-birds":scale*.36*(.66+.34*meadow.clear)*Math.max(0,1-meadow.rain*3.15)
     };
     if(preset==="rainforest")return {
-      "forest-day":scale*.45*(1-night),"forest-night":scale*.59*night
+      "forest-day":scale*.64*(1-night),"forest-night":scale*.74*night
     };
     if(preset==="medCliff")return {"coast-surf":scale*.54};
     if(preset==="lunarCrater")return {"moon-suit":scale*.34,"lunar-space-static":scale*.28};
@@ -156,7 +157,11 @@
       if(preset==="lunarCrater")tune[1]=1200;
       return play(ac,bus,["ball-hand",...tune],amount,event,listener,kind);
     }
-    if(kind==="effort")return play(ac,bus,["player-effort",.52,preset==="lunarCrater"?2150:6300,1],amount,null,null,kind);
+    if(kind==="effort")return play(ac,bus,["player-effort",.56,preset==="lunarCrater"?2150:6300,1],amount,null,null,kind);
+    if(kind==="land")return play(ac,bus,["player-land",.54,preset==="lunarCrater"?1600:5400,1],amount,event,listener,kind);
+    if(kind==="pant")return play(ac,bus,["player-pant",.44,preset==="lunarCrater"?2200:5800,1],amount,null,null,kind);
+    if(kind==="exclaimMake")return play(ac,bus,["player-exclaim-make",.52,preset==="lunarCrater"?2100:6400,1],amount,null,null,kind);
+    if(kind==="exclaimMiss")return play(ac,bus,["player-exclaim-miss",.48,preset==="lunarCrater"?2100:6400,1],amount,null,null,kind);
     return false;
   }
   function stopCues(ac){

@@ -238,11 +238,13 @@ function doRelease(automatic=false){
 }
 function afterPlayerLands(delay,callback){
   const started=performance.now(),minimum=Math.max(0,delay||0),sequence=G.seq;
+  let wasAirborne=!!(globalThis.AIBAShotPhysics&&AIBAShotPhysics.isAirborne());
   const wait=()=>{
     if(sequence!==G.seq||G.buzzed)return;
     const elapsed=performance.now()-started;
     const airborne=globalThis.AIBAShotPhysics&&AIBAShotPhysics.isAirborne();
-    if(elapsed>=minimum&&!airborne&&!window.AIBAShotMotion?.waitingForBalance()){callback();return;}
+    if(airborne)wasAirborne=true;
+    if(elapsed>=minimum&&!airborne&&!window.AIBAShotMotion?.waitingForBalance()){if(wasAirborne)window.playerReaction?.("land");callback();return;}
     setTimeout(wait,32);
   };
   setTimeout(wait,minimum);
@@ -491,7 +493,13 @@ function releaseShot(power,shot,automatic=false,meterPower=power){
 function afterBallSpawn(B,shot,err,isBattle,isRush,isDeep){
   B.resultClutch=noteResultAttempt(shot);balls.push(B);
   ballHandSound("release");
-  if(isDeep||Math.random()<.33)playerEffort(isDeep?"deep":"release");
+  if(isDeep||Math.random()<.48)playerEffort(isDeep?"deep":"release");
+  if(Math.random()<.30)window.playerReaction?.("pant");
+  const phSt=globalThis.AIBARainforest?.phantomState?.();
+  if(phSt&&phSt.active&&!B.opp&&!B.silent&&!B.cosmic&&Math.random()<0.5){
+    B._gengarBlockArmed=true;
+    B._gengarBlockPose=["kick","headbutt","belly","slap"][Math.floor(Math.random()*4)];
+  }
   G.lastErr=err;
   // stats
   if(!G.practice&&!isBattle&&!isRush&&G.mode!=="panoramic"){
@@ -665,7 +673,10 @@ function madeBall(b){
   popScore("+"+b.val,b.deep?"#54e05a":(b.money?"#ffd23f":"#7CFC6B"));
   const endingRound=G.seq&&G.shotIdx>=G.seq.length;if(endingRound){beginFinalAudioWindow();if(G.mode==="contest"&&currentScenePreset==="indoor"&&typeof extPlay==="function")extPlay("crowdFinalMake");}
   const momentumSpoke=!endingRound&&triggerMakeRunVoice();
-  if(!momentumSpoke)toast((b.deep?"⚡ 深远三分! ":"")+CHEERS[(Math.random()*CHEERS.length)|0]+(G.streak>=4?" 🔥x"+G.streak:""));
+  if(!momentumSpoke){
+    toast((b.deep?"⚡ 深远三分! ":"")+CHEERS[(Math.random()*CHEERS.length)|0]+(G.streak>=4?" 🔥x"+G.streak:""));
+    if(Math.random()<.36)window.playerReaction?.("exclaimMake");
+  }
   if(!endingRound&&b.deep)gameDjSay("深远三分!","special",2.0);
   if(G.streak>=3){$("hudStreak").style.display="block";$("hudStreak").textContent="🔥 x"+G.streak;}
   updJumbo();
@@ -673,6 +684,7 @@ function madeBall(b){
 function missBall(){
   G.streak=0;$("hudStreak").style.display="none";
   globalThis.AIBARainforest?.onShotResult?.(false);
+  if(Math.random()<.32)window.playerReaction?.("exclaimMiss");
   triggerStreetCrowdReaction("miss",0);
   if(G.mode==="panoramic"){
     if(window.AIBAPanoramic&&AIBAPanoramic.onShotResult)AIBAPanoramic.onShotResult(false);
@@ -730,6 +742,7 @@ function physicsBallEvent(b,e){
     case "rim":
       if(fx)fx.impact("rim",e);
       if(globalThis.AIBARainforest?.impulse)globalThis.AIBARainforest.impulse(e.x??HOOP.x,e.y??HOOP.y,e.z??HOOP.z,Math.max(2.4,Math.min(5.2,(e.impulse||2.6)*1.25)),"rim");
+      if(globalThis.AIBARainforest?.phantomState?.()?.active)globalThis.AIBARainforest.spawnPurpleSparks(e.x??HOOP.x,e.y??HOOP.y,e.z??HOOP.z);
       if(globalThis.AIBAWorldWonders?.lunarImpulse)globalThis.AIBAWorldWonders.lunarImpulse(e.x??HOOP.x,e.y??HOOP.y,e.z??HOOP.z,Math.max(2.2,Math.min(5.0,(e.impulse||2.5)*1.2)),"rim");
       if(globalThis.AIBAMeadowCourt?.triggerHoopPetals)globalThis.AIBAMeadowCourt.triggerHoopPetals("rim",e.impulse||2.6);
       if(globalThis.AIBAWorldPlaces?.hoopImpact)globalThis.AIBAWorldPlaces.hoopImpact("rim",e.x??HOOP.x,e.y??HOOP.y,e.z??HOOP.z,e.impulse||2.6);
@@ -784,6 +797,23 @@ function updPhysicsBall(b,dt,index){
   const lt=b.t-(b.pathT0||0);                     // 重新模拟过的球，轨迹从 pathT0 开始
   const s=PHYS.sampleAt(b.path,lt,PHYS_SAMPLE);
   b.mesh.position.set(s.x,s.y,s.z);
+  // 50% goofy Gengar hoop-block when ball approaches the rim during rainforest haunting!
+  if(b._gengarBlockArmed&&!b._gengarBlocked&&!b.made&&s.z<=HOOP.z+0.92&&s.z>=HOOP.z-0.45&&s.y>=HOOP.y-0.12&&s.y<=HOOP.y+1.15&&Math.abs(s.x-HOOP.x)<0.68){
+    b._gengarBlocked=true;
+    const pose=b._gengarBlockPose||"belly";
+    globalThis.AIBARainforest?.triggerGoofyBlock?.(pose);
+    const msg={
+      belly:"👻 耿鬼躺在篮筐上用胖肚子把球顶飞了！",
+      kick:"👻 耿鬼蹲在篮筐上飞起一脚踢飞！",
+      headbutt:"👻 耿鬼探头一记铁头功把球顶开！",
+      slap:"👻 耿鬼伸出鬼手一巴掌把球扇飞！"
+    }[pose];
+    if(typeof toast==="function")toast(msg,"#c066ff");
+    if(typeof impactSfx==="function")impactSfx("rim",3.6,b.mesh.position);
+    const side=s.x>=HOOP.x?1:-1;
+    resimPhysicsBall(b,[s.x,s.y,s.z],[side*(2.6+Math.random()*1.8),3.2+Math.random()*1.6,3.4+Math.random()*2.0],[rnd(-8,8),rnd(-8,8),rnd(-8,8)],b.t);
+    return false;
+  }
   /* 画面上的球从手里出发，模拟从标准出手点出发，两者的差在飞行开头收掉。
      用 1-smoothstep（起点斜率为 0），时长约为上升段的四成：原来 .18s 的 k² 起点斜率最大，
      手比标准出手点高时，球一离手先被往下拽、再爬回轨道——完美球的尾迹在这里拐一下。 */

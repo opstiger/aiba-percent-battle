@@ -316,23 +316,23 @@
         float pg=clamp(phantomGlitch,0.0,1.0);
         float pgBurst=0.0,pgBlock=0.0,pgSnow=0.0;
         if(pg>0.01){
-          float tick=floor(gradeTime*12.0);
-          float pulseGate=smoothstep(0.58,0.88,sin(gradeTime*1.75)*0.5+0.5*sin(gradeTime*3.9+1.1));
-          pgBurst=pg*(0.28+0.72*pulseGate);
-          // Confuse Ray gentle horizontal sway (interferes with hoop alignment)
-          uv.x+=sin(gradeTime*2.15)*0.009*pg+sin(gradeTime*5.4)*0.0025*pgBurst;
-          uv.y+=cos(gradeTime*1.65)*0.0035*pg;
-          // Horizontal scanline tear bands
-          float row=floor(uv.y*34.0+sin(gradeTime*4.0)*2.0);
+          float tick=floor(gradeTime*5.5);
+          float pulseGate=smoothstep(0.74,0.96,sin(gradeTime*0.95)*0.5+0.5*sin(gradeTime*2.1+1.1));
+          pgBurst=pg*(0.16+0.84*pulseGate);
+          // Subtle Confuse Ray gentle sway
+          uv.x+=sin(gradeTime*1.55)*0.0042*pg+sin(gradeTime*3.6)*0.0012*pgBurst;
+          uv.y+=cos(gradeTime*1.25)*0.0018*pg;
+          // Rare, subtle horizontal scanline tear
+          float row=floor(uv.y*28.0+sin(gradeTime*2.2)*1.5);
           float rRand=gHash2(vec2(row,tick));
-          float tear=step(0.87-0.12*pgBurst,rRand);
-          uv.x+=(rRand-0.5)*0.055*tear*pgBurst;
-          // Old TV macroblock pixelation stutter
-          vec2 blk=floor(uv*vec2(26.0,16.0));
+          float tear=step(0.93-0.06*pgBurst,rRand);
+          uv.x+=(rRand-0.5)*0.022*tear*pgBurst;
+          // Rare subtle macroblock pixelation
+          vec2 blk=floor(uv*vec2(24.0,15.0));
           float bRand=gHash2(blk+tick*0.17);
-          pgBlock=step(0.91-0.14*pgBurst,bRand)*pgBurst;
+          pgBlock=step(0.95-0.07*pgBurst,bRand)*pgBurst;
           if(pgBlock>0.01){
-            uv=mix(uv,floor(uv*vec2(44.0,26.0))/vec2(44.0,26.0),pgBlock*0.85);
+            uv=mix(uv,floor(uv*vec2(54.0,32.0))/vec2(54.0,32.0),pgBlock*0.60);
             pgSnow=gHash2(floor(uv*180.0)+tick)*pgBlock;
           }
           uv=clamp(uv,vec2(0.001),vec2(0.999));

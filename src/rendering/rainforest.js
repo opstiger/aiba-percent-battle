@@ -2772,19 +2772,17 @@
           if(uMistAlpha<.005)discard;
           vec2 edge=smoothstep(0.0,0.22,vUv)*smoothstep(1.0,0.78,vUv);
           float mask=edge.x*edge.y;
-          // Scroll smoke streaks strictly along the active wind direction (uFlow.xy)
+          // Domain-warped organic volumetric mist clouds (zero regular stripes or grids)
           vec2 dir=vec2(uFlow.x,uFlow.y);
           float dLen=length(dir);
-          vec2 nDir=dLen>.05?dir/dLen:vec2(0.0,-1.0);
-          vec2 perp=vec2(-nDir.y,nDir.x);
-          // Stretch wisps along flow direction so directional drift reads intuitively!
-          vec2 st=vec2(dot(vUv*vec2(5.5,2.6),nDir)*0.65,dot(vUv*vec2(5.5,2.6),perp)*1.95);
-          st.x-=uTime*max(0.55,dLen*0.62);
-          float w1=fbm(st);
-          float w2=fbm(st*1.85+vec2(-uTime*0.35,w1*1.2));
-          float wisps=smoothstep(0.38,0.84,w1*0.55+w2*0.55);
-          vec3 col=mix(vec3(0.44,0.16,0.86),vec3(0.76,0.48,1.0),w2);
-          float a=wisps*mask*uMistAlpha*0.22;
+          vec2 drift=dir*uTime*0.32;
+          vec2 base=vUv*vec2(3.1,2.2)-drift;
+          vec2 warp=vec2(fbm(base*1.2+vec2(uTime*0.09,-uTime*0.07)),fbm(base*1.2+vec2(5.2,1.3)-vec2(uTime*0.08,uTime*0.11)));
+          float w1=fbm(base+warp*1.55);
+          float w2=fbm(base*1.65-warp*0.95+vec2(uTime*0.14,-uTime*0.12));
+          float wisps=smoothstep(0.32,0.86,w1*0.58+w2*0.42);
+          vec3 col=mix(vec3(0.34,0.22,0.52),vec3(0.56,0.38,0.74),w2);
+          float a=wisps*mask*uMistAlpha*0.18;
           if(a<.003)discard;
           gl_FragColor=vec4(col*a,a);
         }`
@@ -2801,7 +2799,7 @@
     }
     s.root.add(mistGroup);
 
-    // 5) Backboard Gengar Sigil Easter Egg (stamped onto the wooden backboard when Gengar shrinks & vanishes into it!)
+    // 5) Weathered Backboard Gengar Sigil Easter Egg (old charred/etched emblem on wooden backboard)
     const sigilUniforms={uSigil:{value:0},uTime:uniforms.forestTime};
     const sigilMat=new THREE.ShaderMaterial({
       uniforms:sigilUniforms,transparent:true,depthWrite:false,depthTest:true,polygonOffset:true,polygonOffsetFactor:-2,fog:false,
@@ -2809,25 +2807,28 @@
       fragmentShader:`
         uniform float uSigil,uTime;
         varying vec2 vUv;
+        float sh(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
+        float sn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(sh(i),sh(i+vec2(1,0)),f.x),mix(sh(i+vec2(0,1)),sh(i+vec2(1,1)),f.x),f.y);}
         void main(){
           if(uSigil<0.005)discard;
           vec2 p=(vUv-0.5)*2.5;
-          // Spiked Gengar silhouette emblem + glowing crimson eyes & jagged grin etched into wood
+          float grain=sn(vec2(vUv.x*6.0,vUv.y*34.0));
+          float wear=smoothstep(0.24,0.78,sn(vUv*9.0)*0.65+grain*0.35);
           float body=length(vec2(p.x*1.05,p.y*1.12))-0.72;
           vec2 q=vec2(abs(p.x),p.y);
           float ear=length((q-vec2(0.55,0.58))*vec2(1.4,0.85))-0.26;
           float spike=length((p-vec2(0.0,0.72))*vec2(1.9,0.75))-0.22;
-          float sil=smoothstep(0.08,-0.06,min(body,min(ear,spike)));
+          float sil=smoothstep(0.10,-0.06,min(body,min(ear,spike)));
           vec2 ep=vec2(abs(p.x)-0.24,p.y-0.12);
           float eye=smoothstep(0.02,-0.02,ep.y-ep.x*0.55)*smoothstep(0.02,-0.02,-ep.y-0.12-ep.x*0.1)*smoothstep(0.20,0.12,ep.x)*smoothstep(-0.14,-0.08,ep.x);
           float gx=p.x/0.46;
           float grin=smoothstep(0.03,-0.02,p.y+0.08-gx*gx*0.18)*smoothstep(0.03,-0.02,-p.y-0.28+gx*gx*0.26)*smoothstep(1.0,0.82,abs(gx));
           float tooth=smoothstep(0.07,0.14,abs(fract(gx*2.5+0.5)-0.5));
-          float pulse=0.72+0.28*sin(uTime*3.2);
-          vec3 col=mix(vec3(0.09,0.03,0.16),vec3(0.55,0.12,0.85),sil*0.42);
-          col=mix(col,vec3(0.86,0.12,0.24)*pulse,eye);
-          col=mix(col,mix(vec3(0.04,0.01,0.08),vec3(0.76,0.68,0.86),tooth),grin);
-          float a=max(sil*0.62,max(eye*0.92,grin*0.85))*uSigil;
+          float pulse=0.78+0.22*sin(uTime*2.1);
+          vec3 col=mix(vec3(0.06,0.03,0.09),vec3(0.28,0.12,0.44),sil*0.38);
+          col=mix(col,vec3(0.64,0.12,0.22)*pulse,eye);
+          col=mix(col,mix(vec3(0.04,0.02,0.06),vec3(0.52,0.48,0.58),tooth),grin);
+          float a=max(sil*0.48,max(eye*0.72,grin*0.68))*uSigil*(0.52+0.48*wear);
           if(a<0.005)discard;
           gl_FragColor=vec4(col,a);
         }`
@@ -2836,8 +2837,21 @@
     sigilMesh.name="rainforestPhantomBoardSigil";
     sigilMesh.position.set(0,3.46,-8.44);
     sigilMesh.renderOrder=9;
-    sigilMesh.visible=true; // pre-warmed at 0 alpha, hidden after warmFrames
+    sigilMesh.visible=true;
     s.root.add(sigilMesh);
+
+    // 6) Purple Spectral Rim Sparks Pool (bursts on rim clanks & goofy Gengar blocks)
+    const sparkCount=42;
+    const sparkPos=new Float32Array(sparkCount*3);
+    const sparkVel=new Float32Array(sparkCount*3);
+    const sparkLife=new Float32Array(sparkCount);
+    for(let i=0;i<sparkCount;i++)sparkPos[i*3+1]=-99;
+    const sparkGeo=new THREE.BufferGeometry();
+    sparkGeo.setAttribute("position",new THREE.BufferAttribute(sparkPos,3));
+    const sparkMat=new THREE.PointsMaterial({color:0xc066ff,size:0.16,transparent:true,opacity:0.9,depthWrite:false,blending:THREE.AdditiveBlending});
+    const sparkPts=new THREE.Points(sparkGeo,sparkMat);
+    sparkPts.name="rainforestPhantomSparks";sparkPts.frustumCulled=false;sparkPts.renderOrder=10;
+    s.root.add(sparkPts);
 
     // Pre-warm all phantom shaders for 2 frames at 0 opacity during scene load so 3rd miss has 0ms compile stutter!
     root.visible=true;
@@ -2847,9 +2861,11 @@
       root,uniforms:pUniforms,light:pLight,
       mistGroup,mistUniforms,mistVeils,
       sigilMesh,sigilUniforms,sigilAlpha:0,
+      sparks:{pts:sparkPts,geo:sparkGeo,pos:sparkPos,vel:sparkVel,life:sparkLife,cursor:0,count:sparkCount},
       warmFrames:2,
-      active:false,dismissing:false,t:0,dur:44,dismissT:0,dismissStartPos:new THREE.Vector3(),dismissStartScale:2,
-      nextLaughAt:0.35,laughIdx:0,laughPulse:0,
+      active:false,dismissing:false,t:0,dur:52,dismissT:0,dismissStartPos:new THREE.Vector3(),dismissStartScale:2,
+      goofyTimer:0,goofyPose:"belly",
+      nextLaughAt:1.6,laughIdx:0,laughPulse:0,
       scale:1,opacity:0,auraOpacity:0,faceOpacity:0,glitch:0,
       gustIdx:0,gustTimer:0,wx:0,wy:0,wxTarget:0,wyTarget:-1,allowLateral:false,
       windOverride:null,toasted:false
@@ -2891,10 +2907,59 @@
     ph.wxTarget=ph.allowLateral?hSeq[ph.gustIdx%hSeq.length]:0;
   }
 
+  function spawnPurpleSparks(x,y,z){
+    const rf=activeRainforestState();
+    const sp=rf?.phantom?.sparks;
+    if(!sp)return false;
+    for(let i=0;i<16;i++){
+      const idx=sp.cursor;
+      sp.cursor=(sp.cursor+1)%sp.count;
+      sp.pos[idx*3]=x+(Math.random()-0.5)*0.22;
+      sp.pos[idx*3+1]=y+(Math.random()-0.5)*0.16;
+      sp.pos[idx*3+2]=z+(Math.random()-0.5)*0.22;
+      sp.vel[idx*3]=(Math.random()-0.5)*3.4;
+      sp.vel[idx*3+1]=1.2+Math.random()*2.8;
+      sp.vel[idx*3+2]=(Math.random()-0.5)*3.4;
+      sp.life[idx]=0.45+Math.random()*0.45;
+    }
+    sp.geo.attributes.position.needsUpdate=true;
+    return true;
+  }
+
+  function triggerGoofyBlock(pose){
+    const rf=activeRainforestState();
+    const ph=rf?.phantom;
+    if(!ph||!ph.active||ph.dismissing)return false;
+    ph.goofyTimer=1.65;
+    ph.goofyPose=pose||"belly";
+    ph.laughPulse=1.0;
+    spawnPurpleSparks(0,3.15,-7.9);
+    if(typeof global.playRainforestPhantomLaugh==="function"){
+      global.playRainforestPhantomLaugh({initial:false,proximity:0.95,pan:0,panDrift:0.12,seed:Math.floor(Math.random()*9)+1});
+    }
+    return true;
+  }
+
   function updateShadowPhantom(rf,t,dt,firefly){
     const ph=rf?.phantom;
     if(!ph)return;
     const step=Math.min(.05,Math.max(0,dt||0));
+    if(ph.sparks){
+      let anySpark=false;
+      const sp=ph.sparks;
+      for(let i=0;i<sp.count;i++){
+        if(sp.life[i]>0){
+          anySpark=true;
+          sp.life[i]-=step;
+          sp.vel[i*3+1]-=6.8*step;
+          sp.pos[i*3]+=sp.vel[i*3]*step;
+          sp.pos[i*3+1]+=sp.vel[i*3+1]*step;
+          sp.pos[i*3+2]+=sp.vel[i*3+2]*step;
+          if(sp.life[i]<=0)sp.pos[i*3+1]=-99;
+        }
+      }
+      if(anySpark)sp.geo.attributes.position.needsUpdate=true;
+    }
     if(ph.warmFrames>0){
       ph.warmFrames--;
       ph.root.visible=true;
@@ -2910,7 +2975,7 @@
       return;
     }
     if(ph.sigilAlpha>0&&ph.sigilMesh){
-      ph.sigilAlpha=Math.max(0,ph.sigilAlpha-step*0.055);
+      ph.sigilAlpha=Math.max(0,ph.sigilAlpha-step*0.028); // lingers ~35s, weathered old mark
       ph.sigilUniforms.uSigil.value=ph.sigilAlpha;
       ph.sigilMesh.visible=ph.sigilAlpha>0.008;
     }
@@ -2927,33 +2992,33 @@
     if(!ph.dismissing&&(firefly>.58||pt>ph.dur))startPhantomDismiss(ph);
 
     // One-time subtle atmospheric toast explaining the purple mischief mist
-    if(!ph.toasted&&pt>1.5&&typeof toast==="function"){
+    if(!ph.toasted&&pt>2.4&&typeof toast==="function"){
       ph.toasted=true;
-      toast(ph.allowLateral?"👻 深林紫气袭来 · 观察紫雾、落叶与铁链风向，投进一球即可驱散":"👻 深林紫气袭来 · 观察紫雾与铁链风向，投进一球即可驱散","#b788ff");
+      toast(ph.allowLateral?"👻 深林紫气渐浓 · 留意紫雾与铁链风向，小心耿鬼守筐！":"👻 深林紫气渐浓 · 留意紫雾与铁链风向，小心耿鬼守筐！","#b788ff");
     }
 
-    // Dismissal Easter Egg: Gengar suddenly darts to the hoop, then spirals & shrinks into a Gengar sigil on the wooden backboard!
+    // Slow 7.5s Dismissal Easter Egg: darts near hoop, lingers & shrinks slowly into an old Gengar emblem on the backboard!
     if(ph.dismissing){
       ph.dismissT+=step;
       const dtProg=ph.dismissT;
-      if(dtProg<0.48){
-        const k=smoothstep(dtProg,0.0,0.48);
-        ph.root.position.lerpVectors(ph.dismissStartPos,new THREE.Vector3(0,3.25,-7.35),k);
-        ph.scale=lerp(ph.dismissStartScale,1.15,k);
+      if(dtProg<2.2){
+        const k=smoothstep(dtProg,0.0,2.2);
+        ph.root.position.lerpVectors(ph.dismissStartPos,new THREE.Vector3(0,3.28,-7.30),k);
+        ph.scale=lerp(ph.dismissStartScale,1.10,k);
         ph.root.scale.setScalar(ph.scale);
-        ph.root.rotation.z=Math.sin(dtProg*18.0)*0.18;
-        ph.uniforms.uExpr.value.set(0,0.1,1.0,0);
-        ph.uniforms.uOpacity.value=0.72;ph.uniforms.uFaceOpacity.value=0.95;ph.uniforms.uAuraOpacity.value=0.65;
-      }else if(dtProg<1.42){
-        const k=smoothstep(dtProg,0.48,1.42);
-        ph.root.position.lerpVectors(new THREE.Vector3(0,3.25,-7.35),new THREE.Vector3(0,3.46,-8.40),k);
-        ph.scale=lerp(1.15,0.16,k);
+        ph.root.rotation.z=Math.sin(dtProg*6.5)*0.12;
+        ph.uniforms.uExpr.value.set(0,0.12,1.0,0);
+        ph.uniforms.uOpacity.value=0.45;ph.uniforms.uFaceOpacity.value=0.72;ph.uniforms.uAuraOpacity.value=0.42;
+      }else if(dtProg<6.8){
+        const k=smoothstep(dtProg,2.2,6.8);
+        ph.root.position.lerpVectors(new THREE.Vector3(0,3.28,-7.30),new THREE.Vector3(0,3.46,-8.40),k);
+        ph.scale=lerp(1.10,0.16,k);
         ph.root.scale.setScalar(ph.scale);
-        ph.root.rotation.z=k*Math.PI*3.0;
-        const fadeOut=1-smoothstep(dtProg,1.05,1.42);
-        ph.uniforms.uOpacity.value=0.72*fadeOut;ph.uniforms.uFaceOpacity.value=0.95*fadeOut;ph.uniforms.uAuraOpacity.value=0.65*fadeOut;
-        if(dtProg>1.12){
-          ph.sigilAlpha=Math.max(ph.sigilAlpha,smoothstep(dtProg,1.12,1.40));
+        ph.root.rotation.z=k*Math.PI*2.0;
+        const fadeOut=1-smoothstep(dtProg,5.2,6.8);
+        ph.uniforms.uOpacity.value=0.45*fadeOut;ph.uniforms.uFaceOpacity.value=0.72*fadeOut;ph.uniforms.uAuraOpacity.value=0.42*fadeOut;
+        if(dtProg>5.0){
+          ph.sigilAlpha=Math.max(ph.sigilAlpha,smoothstep(dtProg,5.0,6.6));
           if(ph.sigilMesh){ph.sigilMesh.visible=true;ph.sigilUniforms.uSigil.value=ph.sigilAlpha;}
         }
       }else{
@@ -2964,26 +3029,55 @@
         ph.light.intensity=0;ph.wx=0;ph.wy=0;ph.glitch=0;
         return;
       }
-      ph.glitch=Math.max(0,1-dtProg*1.1)*0.45;
-      if(ph.mistUniforms)ph.mistUniforms.uMistAlpha.value=Math.max(0,1-dtProg*1.2)*0.55;
-      ph.light.intensity=0.8*(1-smoothstep(dtProg,0.9,1.42));
+      ph.glitch=Math.max(0,1-dtProg/5.5)*0.22;
+      if(ph.mistUniforms)ph.mistUniforms.uMistAlpha.value=Math.max(0,1-dtProg/6.0)*0.45;
+      ph.light.intensity=0.55*(1-smoothstep(dtProg,4.2,6.8));
       return;
     }
 
-    // Gradual ominous creep-in (0 -> 3.4s) so Gengar never pops abruptly right after a missed shot
-    const riseEnv=smoothstep(pt,0.6,3.4);
+    // Slow 7.5s ominous creep-in so Gengar & haze emerge gradually
+    const riseEnv=smoothstep(pt,0.6,7.8);
     const masterEnv=riseEnv;
-    ph.glitch=smoothstep(pt,0.1,2.2);
+    ph.glitch=smoothstep(pt,0.8,7.2)*0.32;
 
-    // Sustained, clearly readable mischief wind (holds 11.5s per direction, smooth 1.4s transition)
+    // Sustained, irregular mischief wind (holds ~14s per direction, smooth 1.6s transition)
     ph.allowLateral=!!(global.AIBAVisionAim&&typeof global.AIBAVisionAim.active==="function"&&global.AIBAVisionAim.active());
     ph.gustTimer+=step;
-    if(ph.gustTimer>=11.5)advancePhantomGust(ph);
+    if(ph.gustTimer>=14.0)advancePhantomGust(ph);
     const tgtWx=ph.windOverride?ph.windOverride.wx:(ph.allowLateral?ph.wxTarget:0);
     const tgtWy=ph.windOverride?ph.windOverride.wy:ph.wyTarget;
-    const wLerp=1-Math.exp(-step*1.35);
+    const wLerp=1-Math.exp(-step*1.15);
     ph.wx+=(tgtWx-ph.wx)*wLerp;
     ph.wy+=(tgtWy-ph.wy)*wLerp;
+
+    // Goofy hoop-block override: pops onto the rim in funny pose (kick/headbutt/belly/slap) for ~1.65s!
+    if(ph.goofyTimer>0){
+      ph.goofyTimer=Math.max(0,ph.goofyTimer-step);
+      ph.root.visible=true;
+      const pose=ph.goofyPose;
+      if(pose==="belly"){
+        ph.root.position.set(0,3.22,-7.95);
+        ph.root.rotation.set(0,0,Math.PI*0.48);
+        ph.scale=0.68;
+      }else if(pose==="kick"){
+        ph.root.position.set(0.25,3.38,-7.85);
+        ph.root.rotation.set(0,0,-0.45+Math.sin(pt*14)*0.15);
+        ph.scale=0.62;
+      }else if(pose==="headbutt"){
+        ph.root.position.set(0,3.42,-7.92);
+        ph.root.rotation.set(0,0,Math.sin(pt*18)*0.12);
+        ph.scale=0.64;
+      }else{
+        ph.root.position.set(-0.28,3.35,-7.82);
+        ph.root.rotation.set(0,0,0.38);
+        ph.scale=0.62;
+      }
+      ph.root.scale.setScalar(ph.scale);
+      ph.uniforms.uExpr.value.set(0,0.4,1.0,0);
+      ph.uniforms.uOpacity.value=0.58;ph.uniforms.uFaceOpacity.value=0.88;ph.uniforms.uAuraOpacity.value=0.52;
+      ph.light.intensity=0.65;
+      return;
+    }
 
     // Act 1 (0 -> 3.8s): Loom large first ("先巨大") behind the dark hoop, naturally framed by trees & leaves!
     // Act 2 (3.8s+): SPARSE haunting cadence (~62% hidden in pitch black for real dread!), slowly coalescing at varying sizes behind trunks!
@@ -3342,6 +3436,7 @@
   global.AIBARainforest=Object.freeze({
     build,update,reset,impulse,fireflyTrailMix,fireflyPerchState,setFireflyStillness,
     isPitchDarkBlind,onShotResult,phantomState,phantomWindForShot,setPhantomWindOverride,
+    spawnPurpleSparks,triggerGoofyBlock,
     triggerPhantom:()=>{const rf=activeRainforestState();return rf?triggerShadowPhantom(rf):false;},
     light
   });

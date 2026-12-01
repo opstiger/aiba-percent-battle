@@ -277,6 +277,7 @@ const EXT_DEFAULT_VOLUME=Object.freeze({
   applause:.5,boo:.42,buzzer:.86,startWhistle:.72,shoeSqueak:.62,
   bounce:.72,bounce2:.72,bounceSequence:.52,swish:.92,swish2:.92,swish3:.92,clank:.86,clank2:.86,rimMake:.9,
   chainSwish:.96,chainSwish2:.96,chainRimMake:.94,chainClank:.90,chainClank2:.90,
+  nbaBoard:.92,nbaBoard2:.92,nbaBoard3:.92,nbaRim:.92,nbaRim2:.92,nbaRimMake:.94,
   crowdFinalMake:.88,crowdFinalMiss:.88
 });
 const EXT_MEDIA_GAIN=Object.freeze({
@@ -372,7 +373,7 @@ function extEnsureSrc(k){
   const a=extA[k];if(!a||a.getAttribute("src"))return false;
   try{a.src=EXT_AUDIO[k];a.load();return true;}catch(e){return false;}
 }
-const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","chainSwish","chainSwish2","chainRimMake","chainClank","chainClank2","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
+const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","chainSwish","chainSwish2","chainRimMake","chainClank","chainClank2","nbaBoard","nbaBoard2","nbaBoard3","nbaRim","nbaRim2","nbaRimMake","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
 const decodedGameplaySfx=Object.create(null),decodedGameplaySfxLoads=Object.create(null);
 function syncGameplaySfxDebug(){
   try{
@@ -1781,13 +1782,34 @@ function shoeSqueak(strong){
   g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
   o.connect(g);g.connect(playerBus||sfxBus||master);o.start(t);o.stop(t+0.18);
 }
-let playerEffortAt=-Infinity;
+let playerEffortAt=-Infinity,playerLandAt=-Infinity,playerPantAt=-Infinity,playerExclaimAt=-Infinity;
 function playerEffort(phase){
   if(!AC||MUTED||AC.state!=="running"||AC.currentTime-playerEffortAt<1.8)return;
   playerEffortAt=AC.currentTime;
   const strength=phase==="load"?.47:phase==="deep"?.85:.61;
   if(!courtCue("effort",strength))noiseBus(playerBus,.15,.025*strength,220,1900);
 }
+function playerReaction(kind){
+  if(!AC||MUTED||AC.state!=="running")return false;
+  const now=AC.currentTime;
+  if(kind==="land"){
+    if(now-playerLandAt<0.65)return false;
+    playerLandAt=now;
+    return courtCue("land",0.72,P.pos);
+  }
+  if(kind==="pant"){
+    if(now-playerPantAt<7.5)return false;
+    playerPantAt=now;
+    return courtCue("pant",0.58);
+  }
+  if(kind==="exclaimMake"||kind==="exclaimMiss"){
+    if(now-playerExclaimAt<5.2)return false;
+    playerExclaimAt=now;
+    return courtCue(kind,0.68);
+  }
+  return false;
+}
+window.playerReaction=playerReaction;
 function ballHandSound(kind){
   if(!AC||MUTED||AC.state!=="running")return;
   if(!courtCue(kind,1,P.pos))noiseBus(sfxBus,kind==="release"?.039:.069,.052,210,1350);

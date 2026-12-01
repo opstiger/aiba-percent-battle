@@ -45,7 +45,7 @@
   /* 每个 AudioContext 实例对应一套母带链（柔饱和 + 干湿房间混响） */
   const ctxState=new WeakMap();
   const lastHitTime={rim:0,board:0,net:0};
-  const variantCursor={rim:0,swish:0};
+  const variantCursor={rim:0,swish:0,board:0};
 
   function makeSaturationCurve(){
     const n=256,c=new Float32Array(n);
@@ -192,15 +192,15 @@
     const side=clamp(Math.abs(x)/RIM_R,0,1);
     const wet=currentWetness();
 
-    // 1. 真实录音主干（铁链网球场优先使用 ElevenLabs 户外铁框+铁链采样，其余场馆使用室内标准采样）
+    // 1. 真实录音主干（铁链网球场优先使用 ElevenLabs 户外铁框+铁链采样；NBA 馆优先使用 ElevenLabs 职业弹簧钢框采样）
     let usedSample=false;
     const isChain=profile.netMat==="chain";
     if(samples){
       const pool=isChain
         ?(isMake&&hitIdx===0?["chainRimMake","chainClank","chainClank2"]:["chainClank","chainClank2"])
-        :(isMake&&hitIdx===0?["rimMake","clank","clank2"]:["clank","clank2"]);
+        :(isMake&&hitIdx===0?["nbaRimMake","rimMake","nbaRim","clank"]:["nbaRim","nbaRim2","clank","clank2"]);
       const pickKey=pool[(variantCursor.rim++)%pool.length];
-      const buf=samples[pickKey]||(isChain?(samples.chainClank||samples.chainRimMake):null)||samples.clank||samples.clank2||samples.rimMake;
+      const buf=samples[pickKey]||(isChain?(samples.chainClank||samples.chainRimMake):(samples.nbaRim||samples.nbaRimMake))||samples.clank||samples.clank2||samples.rimMake;
       if(buf){
         // 第1撞偏沉实，后续轻弹偏高偏轻；前框偏脆，后框偏沉
         const baseRate=(isMake&&hitIdx===0?0.97:0.93)+lever*0.09+Math.min(hitIdx,3)*0.075+(fNorm-0.6)*0.05+(Math.random()-0.5)*0.05;
@@ -258,14 +258,26 @@
     }
   }
 
-  /* 篮板模态合成：区分真实玻璃/亚克力/户外旧木板（联动雨淋湿润度变沉） */
-  function playBoard(ac,bus,impulse,ev,profile){
+  /* 篮板模态合成 + 真实钢化玻璃采样：区分 NBA 钢化玻璃（ElevenLabs 真实打板采样）/ 亚克力 / 户外旧木板 */
+  function playBoard(ac,bus,impulse,ev,profile,samples){
     const t=ac.currentTime;
     const fNorm=clamp(impulse/6.0,0.14,1.35);
     const x=ev&&Number.isFinite(ev.x)?ev.x:0;
     const edgeFactor=clamp(Math.abs(x)/0.9,0,1);
     const wet=currentWetness();
     const wetDamp=profile.boardMat==="wood"?(1-wet*0.18):1;
+
+    let usedBoardSample=false;
+    if(profile.boardMat==="glass"&&samples){
+      const pool=["nbaBoard","nbaBoard2","nbaBoard3"];
+      const key=pool[(variantCursor.board++)%pool.length];
+      const buf=samples[key]||samples.nbaBoard||samples.nbaBoard2||samples.nbaBoard3;
+      if(buf){
+        const rate=0.95+edgeFactor*0.08+(Math.random()-0.5)*0.05;
+        const cutHz=clamp(2400+2600*fNorm,1800,5600);
+        usedBoardSample=playSampleLayer(ac,bus,buf,t,clamp(0.48+0.44*fNorm,0.22,0.96),rate,cutHz,80,0);
+      }
+    }
     const bodyHz=profile.boardBody*(1+edgeFactor*0.10)*wetDamp;
 
     // 1. 主腔体低频共振
@@ -369,7 +381,7 @@
     if(profile.contactGain)samples=null;
     if(kind==="rim")playRim(ac,bus,impulse,ev,profile,false,samples);
     else if(kind==="rimMake")playRim(ac,bus,impulse,ev,profile,true,samples);
-    else if(kind==="board"||kind==="connector")playBoard(ac,bus,impulse,ev,profile);
+    else if(kind==="board"||kind==="connector")playBoard(ac,bus,impulse,ev,profile,samples);
     else if(kind==="net"||kind==="swish")playNet(ac,bus,impulse,ev,profile,samples);
     else return false;
     return true;
