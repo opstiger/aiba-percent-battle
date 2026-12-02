@@ -442,11 +442,11 @@
         const gold=m?m.uniforms.meadowSky.value.y:0;
         const clear=m?m.uniforms.meadowSky.value.x:.5;
         uniforms.aibaWetness.value=m?m.wetness:0;
-        uniforms.aibaRimColor.value.setHex(0xe8f0f6).lerp(colorScratch.setHex(0xffe6b2),clear).lerp(colorScratch.setHex(0xffb468),gold);
-        uniforms.aibaRimStrength.value=.38+.18*clear+.12*gold;
-        fill.setHex(0x8bb8e0).lerp(colorScratch.setHex(0x8ea8e0),gold);
+        uniforms.aibaRimColor.value.setHex(0xd8e2ea).lerp(colorScratch.setHex(0xffe4b0),clear).lerp(colorScratch.setHex(0xffb468),gold);
+        uniforms.aibaRimStrength.value=.20+.12*clear+.10*gold;
+        fill.setHex(0x7ca6ce).lerp(colorScratch.setHex(0x88a2d6),gold);
         fillDir.set(.64,.63,-.44);
-        fillStrength.value=.18+.08*clear+.04*gold;
+        fillStrength.value=.10+.06*clear+.04*gold;
         const storm=1-(m?.uniforms.meadowSky.value.z??0)*.45;
         uniforms.aibaRimStrength.value*=storm;
         fillStrength.value*=storm;

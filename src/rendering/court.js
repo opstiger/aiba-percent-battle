@@ -658,7 +658,7 @@ window.AIBA_SYNC_COURT_HDRI=function(venueKey,envTex){
         }
         if(m.envMap&&m.envMap!==targetTex){
           m.envMap=targetTex;
-          m.envMapIntensity=Math.max(m.envMapIntensity||1.0,venueKey==="lunarCrater"?1.45:1.05);
+          m.envMapIntensity=venueKey==="flowerCourt"?Math.min(m.envMapIntensity||0.055,0.055):Math.max(m.envMapIntensity||1.0,venueKey==="lunarCrater"?1.45:1.05);
           m.needsUpdate=true;
         }else if(!m.envMap&&venueKey==="rainforest"&&o.geometry&&(m.roughness==null||m.roughness<0.92)){
           m.envMap=targetTex;
@@ -666,7 +666,7 @@ window.AIBA_SYNC_COURT_HDRI=function(venueKey,envTex){
           m.needsUpdate=true;
         }else if(!m.envMap&&venueKey==="flowerCourt"&&(m.metalness>0.15||(m.roughness!=null&&m.roughness<0.85))){
           m.envMap=targetTex;
-          m.envMapIntensity=0.22;
+          m.envMapIntensity=0.055;
           m.needsUpdate=true;
         }
       }
