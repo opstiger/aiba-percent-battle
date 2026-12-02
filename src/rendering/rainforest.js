@@ -51,6 +51,17 @@
     uniform float forestTime;
     uniform vec4 forestCycle; // x=sunset, y=night, z=firefly, w=darkPitch
     vec2 canopyFoot(vec3 p){return p.xz-p.y*forestSun.xz/max(.08,forestSun.y);}
+    #ifdef FOREST_VARIETY
+      uniform sampler2D forestCanopyMap;
+      uniform vec2 forestCanopyBias;
+      uniform vec4 forestCanopyFrame;
+      float canopyOpening(vec3 p){
+        vec2 q=p.xz-p.y*forestCanopyBias;
+        q+=vec2(.24,-.16)*sin(forestTime*.66+q.y*.21);
+        float block=texture2D(forestCanopyMap,(q-forestCanopyFrame.xy)/forestCanopyFrame.zw).a;
+        return 1.0-smoothstep(.09,.65,block)*.71;
+      }
+    #endif
     float lobe(vec2 p,vec2 origin,vec2 spread){
       vec2 d=(p-origin)/spread;
       return exp(-dot(d,d));
@@ -79,6 +90,9 @@
       float courtZone=1.0-smoothstep(9.5,24.0,length(p.xz-vec2(0.0,-2.5)));
       float streaks=pow(max(0.0,sin(q.x*1.85+q.y*.72+forestTime*.14)*cos(q.y*1.42-q.x*1.15-forestTime*.11)),2.0);
       rays=mix(rays,rays*.28,courtZone)+courtZone*streaks*.12;
+      #ifdef FOREST_VARIETY
+        rays*=.25+.85*canopyOpening(p);
+      #endif
       return rays*canopyWave*passShadow*(1.0-smoothstep(18.0,29.0,p.y));
     }
     float forestClearing(vec3 p){
@@ -93,7 +107,11 @@
         .72*lobe(q,vec2(4.15,5.9),vec2(7.3,3.8))+.64*lobe(q,vec2(2.1,-11.2),vec2(4.0,5.9))+
         .60*lobe(q,vec2(6.8,28.0),vec2(7.7,10.4))+.58*lobe(q,vec2(-12.1,39.0),vec2(11.0,7.3));
       float fine=sin(q.x*2.97+q.y*2.15)+sin(q.y*3.62-q.x*1.44)+.69*cos(q.x*5.83-q.y*4.94);
-      return clamp(.24+pools*(.26+.51*smoothstep(-.62,1.23,fine))+.81*lightShaft(p),.24,1.0);
+      float dapple=pools*(.26+.51*smoothstep(-.62,1.23,fine));
+      #ifdef FOREST_VARIETY
+        dapple*=.28+.83*canopyOpening(p);
+      #endif
+      return clamp(.24+dapple+.81*lightShaft(p),.24,1.0);
     }
   `;
 
@@ -117,6 +135,7 @@
     }
   `;
   function surfaceLight(mat,uniforms,{plant=false,marks=null,moss=false,nearLeaves=false,bark=false}={}){
+    if(uniforms.forestCanopyMap)mat.defines={...mat.defines,FOREST_VARIETY:1};
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms);
       const marksUniform=marks?"uniform sampler2D forestMarks,forestMossMap;\n":"";
@@ -276,7 +295,7 @@
             totalEmissiveRadiance+=diffuseColor.rgb*sunBeamCol*beam+transCol*transmission;
           `:""}`);
     };
-    mat.customProgramCacheKey=()=>`rainforest:${plant}:${!!marks}:${moss}:${nearLeaves}:${bark}`;
+    mat.customProgramCacheKey=()=>`rainforest:${plant}:${!!marks}:${moss}:${nearLeaves}:${bark}:${!!uniforms.forestCanopyMap}`;
   }
 
   function meshBuilder(trackLeaves=false,trackBark=false){
@@ -425,6 +444,118 @@
     return map;
   }
 
+  function grassLashing(parent,center,axis,radii,turns,tail,materials){
+    const along=axis.clone().normalize(),across=new THREE.Vector3(0,0,1).cross(along);
+    if(across.lengthSq()<.04)across.set(1,0,0).cross(along);
+    across.normalize();
+    const side=along.clone().cross(across),[width,depth]=radii;
+    const path=[];
+    for(let i=0;i<=turns*14;i++){
+      const t=i/(turns*14),a=t*turns*TAU+.42;
+      const p=center.clone().addScaledVector(along,(t-.5)*turns*tail*.27);
+      p.addScaledVector(across,Math.cos(a)*width*(1+.046*Math.sin(a*1.4)));
+      p.addScaledVector(side,Math.sin(a)*depth*(1+.05*Math.cos(a*1.1)));
+      path.push(p);
+    }
+    function cord(points,radius,segments,material,name){
+      const curve=new THREE.CatmullRomCurve3(points);
+      const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,segments,radius,5,false),material);
+      mesh.name=name;mesh.receiveShadow=true;parent.add(mesh);
+    }
+    cord(path,tail*.046,turns*11,materials[0],"wrappedDryGrass");
+    const knot=path[0];
+    for(const [i,offset] of [-1,1].entries()){
+      const p=knot.clone().addScaledVector(side,tail*.14*offset);
+      const bend=p.clone().addScaledVector(across,offset*tail*.14);
+      bend.y-=tail*.38;
+      const end=bend.clone().addScaledVector(side,offset*tail*.15);
+      end.y-=tail*(.43+i*.21);
+      cord([p,bend,end],tail*.027,9,materials[1],"dryGrassLooseEnd");
+    }
+  }
+
+  let supplyBark,supplyStone;
+  function buildForestSupplyRack(parent,index){
+    const r=mulberry32(139431+index*593),vec=(x,y,z)=>new THREE.Vector3(x,y,z);
+    const wood=meshBuilder(false,false),ends=meshBuilder();
+    supplyBark??=texture("assets/rainforest/bark.jpg");
+    supplyStone??=texture("assets/meadow/alpine-rock.jpg");
+    const bark=new THREE.MeshPhongMaterial({map:supplyBark,vertexColors:true,shininess:3,specular:0x22211c});
+    const endGrain=new THREE.MeshPhongMaterial({vertexColors:true,shininess:3,specular:0x201b12});
+    const rocks=new THREE.MeshPhongMaterial({map:supplyStone,color:0x716e5e,shininess:3});
+    const straw=[0x816e42,0x9b8552].map(hex=>new THREE.MeshLambertMaterial({
+      color:new THREE.Color(hex).multiplyScalar(.66)
+    }));
+    const stem=new THREE.Color(0xa98c6c),dark=new THREE.Color(0x826d50),pale=new THREE.Color(0xa48c69);
+    const flip=index%2===0?1:-1;
+    function woodPiece(points,rootRadius,tipRadius,tint){
+      const curve=new THREE.CatmullRomCurve3(points);
+      const first=points[0],last=points[points.length-1];
+      const rings=limb(wood,first,last,rootRadius,tipRadius,tint,0,false,8,{curve,rows:points.length*4});
+      const ring=rings[rings.length-1],normal=curve.getTangent(1);
+      for(let i=0;i<ring.length-1;i++){
+        const tone=pale.clone().multiplyScalar(.76+r()*.34);
+        const point=ring[i][0].clone().addScaledVector(normal,tipRadius*r()*.13);
+        vertex(ends,last,normal,.5,.5,tone);
+        vertex(ends,point,normal,0,0,tone);
+        vertex(ends,ring[i+1][0],normal,1,0,tone);
+      }
+    }
+    // Centre lines of both branches follow the five existing ball seats.
+    const railY=x=>.276-x*.14;
+    const z1=.118,z2=-.117;
+    woodPiece([vec(-.765,railY(-.765),z1+.008),vec(-.42,railY(-.42)+.007,z1-.002),
+      vec(.14,railY(.14)-.005,z1+.008),vec(.54,railY(.54),z1),vec(.756,railY(.756)+.015,z1+.015)],.035,.033,stem);
+    woodPiece([vec(-.759,railY(-.759)-.004,z2+.013),vec(-.38,railY(-.38),z2),
+      vec(.22,railY(.22)+.004,z2-.005),vec(.715,railY(.715)+.005,z2-.006)],.033,.034,dark);
+    const x0=-.539,x1=.545;
+    for(const [i,[x,z,dx,dz,thick]] of [
+      [x0,z1,-.11,.063,.061],[x0-.041,z2,-.04,-.062,.052],
+      [x1,z1,.092,.067,.051],[x1+.033,z2,.078,-.041,.067]
+    ].entries()){
+      const foot=vec(x+dx*flip,-.493,z+dz),top=vec(x,railY(x)-.023,z);
+      const bend=foot.clone().lerp(top,.52);bend.x+=(r()-.5)*.14;bend.z+=(r()-.5)*.085;
+      woodPiece([foot,bend,top],thick,thick*.58,i%2?dark:stem);
+      if(i===0||i===3){
+        const fork=foot.clone().lerp(bend,i===0?.78:.52);
+        woodPiece([fork,fork.clone().add(vec(i===0?-.043:.046,.045,z*.25)),
+          fork.clone().add(vec(i===0?-.087:.09,.067,z*.39))],.023,.012,dark);
+      }
+      grassLashing(parent,vec(x,railY(x)-.026,z),vec(1,.28,.04),[.061,.062],4,.082+i*.011,straw);
+    }
+    const cross=vec(x0-.071,-.28,z1+.048);
+    const ridge=vec(x1+.031,railY(x1)-.092,z1+.031);
+    woodPiece([cross,cross.clone().lerp(ridge,.47).add(vec(-.046,.03,.044)),ridge],.039,.034,dark);
+    woodPiece([vec(x0-.08,railY(x0)-.084,z2-.035),vec(x0-.018,railY(x0)-.10,.016),
+      vec(x0+.062,railY(x0)-.073,z1+.063)],.05,.035,stem);
+    const stop=vec(.752,railY(.752)-.019,0);
+    woodPiece([stop.clone().add(vec(.024,-.020,-.135)),stop,stop.clone().add(vec(.019,.046,.142))],
+      .036,.033,stem);
+    grassLashing(parent,stop.clone().add(vec(.02,-.007,.101)),vec(.13,.25,1),[.043,.045],3,.069,straw);
+    finish(parent,wood,bark,"forkedSupplyRackWood",true);
+    finish(parent,ends,endGrain,"supplyRackBrokenGrain");
+    const stones=[
+      [-.648,.158,.125,.058,.093],[-.50,-.155,.093,.051,.102],[.59,-.151,.14,.083,.094],
+      [.47,.158,.111,.058,.093],[.693,.135,.061,.036,.069]
+    ];
+    for(const [x,z,w,h,d] of stones){
+      const g=new THREE.DodecahedronGeometry(1,0),verts=g.attributes.position;
+      const phase=r()*TAU;
+      for(let i=0;i<verts.count;i++){
+        const px=verts.getX(i),y=verts.getY(i),pz=verts.getZ(i);
+        const scale=.92+.14*Math.sin(px*7.5+pz*3.7+phase);
+        verts.setXYZ(i,(px+pz*.14)*scale,y*scale,pz*scale);
+      }
+      g.computeVertexNormals();
+      const mesh=new THREE.Mesh(g,rocks);
+      mesh.name="supplyRackStoneWedge";
+      mesh.position.set(x,-.461+h*.36,z);mesh.scale.set(w,h,d);
+      mesh.rotation.set(.15+r()*.33,r()*TAU,-.29+r()*.43);
+      mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
+    }
+    parent.userData.forestSupplyRack=true;
+  }
+
   function reclaimedBoardTexture(planks,seed){
     const r=mulberry32(seed),w=1024,h=768,cv=document.createElement("canvas");
     cv.width=w;cv.height=h;
@@ -547,6 +678,15 @@
     const stoneTex=texture("assets/meadow/alpine-rock.jpg");
     const footing=new THREE.MeshPhongMaterial({color:0x88877a,map:stoneTex,shininess:4});
     surfaceLight(iron,uniforms);surfaceLight(hardware,uniforms);surfaceLight(footing,uniforms,{moss:true});
+    const grass=[0x82774d,0xa29262].map(hex=>{
+      const fiber=new THREE.MeshPhongMaterial({color:hex,shininess:4,specular:0x201b13});
+      surfaceLight(fiber,uniforms);
+      return fiber;
+    });
+    const rivet=new THREE.MeshPhongMaterial({
+      color:0x5e5a46,shininess:27,specular:0x504633
+    });
+    surfaceLight(rivet,uniforms);
     for(const dir of [1,-1]){
       const z=dir===1?(back+face)*.5:COURT.farBaseline-.96;
       const fixed=new THREE.Group();fixed.name=dir===1?"rainforestNearSupport":"rainforestFarSupport";
@@ -610,6 +750,18 @@
       const stem=anchor(pole),stay=anchor(brace);
       tube(fixed,stem,radius,iron,"rainforestCurvedSteelPole",30);
       tube(fixed,stay,braceRadius,iron,"rainforestWeldedBrace",11);
+      const tie=stay[0].clone().add(new THREE.Vector3(.008*dir,.085,.035*dir));
+      grassLashing(fixed,tie,new THREE.Vector3(.012,1,.038*dir),[.142,.142],4,.13,grass);
+      const joint=stem[5].clone().add(new THREE.Vector3(-.004*dir,.005,-.087*dir));
+      grassLashing(fixed,joint,new THREE.Vector3(.055*dir,.15,dir),[.133,.135],4,.145,grass);
+      for(const [i,x] of [-.616,-.170,.078,.320,.533].entries()){
+        const y=i%2===0?3.246+i*.018:3.597-i*.013;
+        for(const side of [-1,1]){
+          const pin=attach(panel,new THREE.SphereGeometry(.015,8,4,0,TAU,0,Math.PI*.5),rivet,"weatheredSeamRivet");
+          pin.position.set(x+side*.034,y+(i%3-1)*side*.008,plankDepth*.5-.001);
+          pin.rotation.x=Math.PI*.5;pin.scale.y=.50;
+        }
+      }
       const bottom=stem[0];
       const base=new THREE.IcosahedronGeometry(.53,1),v=base.attributes.position;
       for(let i=0;i<v.count;i++){
@@ -1093,6 +1245,230 @@
     finish(s.root,outerWood,barkMat,"rainforestOuterTrunks");
     finish(s.root,outerLeaf,leafMat,"rainforestOuterCanopy");
     forestFloor(s,uniforms,barkMat,mossyBark);
+  }
+
+  function growForestVariety(s,uniforms){
+    const r=(()=>{
+      let seed=0x6b871a3d;
+      return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    })();
+    const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+    const groundAt=(x,z)=>V(x,elevation(x,z)-.035,z);
+    const across=a=>V(-Math.sin(a),0,Math.cos(a));
+    const out=a=>V(Math.cos(a),0,Math.sin(a));
+    const hues=hex=>new THREE.Color(hex).multiplyScalar(.45);
+    const twig=hues(0x6f7951),bark=hues(0x74654e),figBark=hues(0x807360);
+    const fern=hues(0x5b8144),fan=hues(0x668c45),fishtail=hues(0x3f763d),hardwood=hues(0x65804a);
+    const coarse=s.mobile;
+    const canopySites=[
+      [-11.4,10.8,6.7,3.1,3.9],[-9.0,1.4,6.2,2.8,3.5],
+      [4.0,-16.0,7.3,3.0,5.0],[-9.4,-20.7,6.4,3.4,4.8],
+      [-10.2,-28.1,9.9,3.9,6.8],[5.2,-27.1,8.8,3.5,6.9],
+      [-13.1,-37.5,9.6,5.5,6.6]
+    ];
+    const leafMat=new THREE.MeshPhongMaterial({
+      vertexColors:true,side:THREE.DoubleSide,shininess:18,specular:0x24342a
+    });
+    const barkMap=texture("assets/rainforest/bark.jpg");
+    const barkBump=barkMap.clone();
+    barkBump.colorSpace=THREE.NoColorSpace;
+    const barkMat=new THREE.MeshPhongMaterial({
+      vertexColors:true,map:barkMap,bumpMap:barkBump,bumpScale:.17,shininess:6,specular:0x28261a
+    });
+    surfaceLight(leafMat,uniforms,{plant:true,nearLeaves:true});
+    const compileLeaves=leafMat.onBeforeCompile;
+    leafMat.onBeforeCompile=shader=>{
+      compileLeaves(shader);
+      shader.fragmentShader=shader.fragmentShader.replace("transCol*transmission","transCol*transmission*.54");
+    };
+    const leafKey=leafMat.customProgramCacheKey();
+    leafMat.customProgramCacheKey=()=>leafKey+"-forest-variety-leaves";
+    surfaceLight(barkMat,uniforms,{bark:true,moss:true});
+    function tint(c){
+      return c.clone().multiplyScalar(.68+r()*.52);
+    }
+    function spreadLeaves(outLeaf,c,p,heading,reach,count,wide){
+      const dir=out(heading),normal=across(heading);
+      for(let i=0;i<count;i++){
+        const t=(i+.55)/count,side=i%2?-1:1;
+        const start=p.clone().addScaledVector(dir,reach*t).addScaledVector(normal,(r()-.4)*.29*reach);
+        const size=wide*(.61+r()*.65)*(.67+.33*Math.sin(Math.PI*t));
+        blade(outLeaf,start,heading+side*(.62+r()*.74),size,size*(.14+r()*.10),
+          -(r()*.36+.03)*size,size*.14,tint(c),.085,coarse?2:3);
+      }
+    }
+    function hardwoodTree(wood,foliage,x,z,h,fig){
+      const base=groundAt(x,z),radius=h*(fig?.060:.033);
+      const shoulder=base.clone().add(V((r()-.5)*1.9,h*.44,(r()-.5)*1.52));
+      const top=base.clone().add(V((r()-.5)*2.3,h,(r()-.5)*2.12));
+      const trunk=new THREE.CatmullRomCurve3([base,shoulder,top]);
+      limb(wood,base,top,radius,radius*.14,fig?figBark:bark,0,true,coarse?8:12,{curve:trunk,wood:fig?1:2,rows:11});
+      for(let i=0;i<5;i++){
+        const dir=out(i*TAU/5+r()*.39);
+        const root=base.clone().addScaledVector(dir,radius*(1.8+r()*1.1));
+        root.y=elevation(root.x,root.z);
+        const joint=trunk.getPoint(.16+r()*.08);
+        limb(wood,root,joint,radius*.17,radius*.53,fig?figBark:bark,.10,true,7,{wood:fig?1:2,rows:6});
+      }
+      const count=fig?9:13;
+      for(let i=0;i<count;i++){
+        const tier=Math.floor(i/4),phase=i*2.399+r()*.28;
+        const t=fig?.38+.57*i/count:.58+tier*.108+(r()-.5)*.061;
+        const a=trunk.getPoint(t),dir=out(phase);
+        const reach=h*(fig?.32:.19)*(1-i/count*.36)*(.75+r()*.45);
+        const elbow=a.clone().addScaledVector(dir,reach*.46);
+        elbow.y+=reach*(fig?.39:.08);
+        const tip=a.clone().addScaledVector(dir,reach);tip.y+=reach*(fig?.58:.10);
+        const limbPath=new THREE.CatmullRomCurve3([a,elbow,tip]);
+        limb(wood,a,tip,radius*(fig?.31:.24),.015,fig?figBark:bark,0,false,6,{curve:limbPath,wood:fig?1:2,rows:6});
+        for(let j=0;j<5;j++){
+          const q=limbPath.getPoint(.48+j*.125);
+          const side=j%2?-1:1,az=phase+side*(.67+r()*.49);
+          const stem=q.clone().addScaledVector(out(az),reach*(.27+r()*.16));stem.y+=.24+r()*.61;
+          limb(wood,q,stem,.044,.008,fig?figBark:bark,.04,false,4,{wood:fig?1:2});
+          spreadLeaves(foliage,fig?fishtail:hardwood,q,az,reach*.58,coarse?7:11,h*(fig?.087:.055));
+          spreadLeaves(foliage,fig?fern:hardwood,stem,az+.5,reach*.48,coarse?5:8,h*(fig?.078:.057));
+        }
+        if(fig&&i<5)for(let j=0;j<3;j++){
+          const high=limbPath.getPoint(.49+j*.19);
+          const end=high.clone().add(V((r()-.5)*.82,0,(r()-.5)*.57));
+          const floor=elevation(end.x,end.z);
+          end.y=j===1?floor+.19:lerp(floor+.75,high.y-.7,.18+r()*.54);
+          const kink=high.clone().lerp(end,.56).add(V((r()-.5)*.43,0,(r()-.5)*.43));
+          const root=new THREE.CatmullRomCurve3([high,kink,end]);
+          limb(wood,high,end,.035+r()*.052,.010,figBark,0,false,5,{curve:root,wood:1,rows:7});
+        }
+      }
+      canopySites.push([top.x,top.z,top.y*(fig?.68:.85),h*(fig?.26:.17),h*(fig?.30:.20)]);
+    }
+    function fanPalm(wood,foliage,x,z,h){
+      const base=groundAt(x,z);
+      const crown=base.clone().add(V((r()-.5)*.44,h,(r()-.5)*.30));
+      limb(wood,base,crown,h*.049,h*.026,bark,.10,false,6,{wood:3,rows:6});
+      for(let i=0;i<7;i++){
+        const a=i*2.399+(r()-.5)*.35,axis=out(a),edge=across(a);
+        const socket=crown.clone().addScaledVector(axis,h*(.26+r()*.13));socket.y+=h*(r()-.40)*.33;
+        const reach=h*(.48+r()*.12),width=1.04+r()*.34;
+        limb(wood,crown,socket,.021,.009,twig,.06,false,4);
+        for(let j=-6;j<=6;j++){
+          const theta=j/6*width;
+          const tip=socket.clone().addScaledVector(axis,Math.cos(theta)*reach)
+            .addScaledVector(edge,Math.sin(theta)*reach);
+          tip.y+=reach*(.24-Math.abs(j)*.033)+.18*Math.sin(i*2.2);
+          const wing=out(a+theta),ac=across(a+theta),half=reach*(.092+.017*Math.abs(j/6));
+          const mid=socket.clone().lerp(tip,.69);mid.y+=reach*.12;
+          const l=mid.clone().addScaledVector(ac,-half),rr=mid.clone().addScaledVector(ac,half);
+          l.y-=half*.43;rr.y-=half*.43;
+          const n=V(-wing.x*.40,.88,-wing.z*.40).normalize(),c=tint(fan);
+          for(const pos of [socket,mid,l,socket,rr,mid,mid,tip,l,mid,rr,tip])
+            vertex(foliage,pos,n,0,0,pos===mid?c.clone().multiplyScalar(1.17):c,pos===socket?.015:.16);
+          const center=socket.clone().lerp(tip,.63);
+          for(let k=0;k<12;k++)foliage.leafBounds.push(center.x,center.y,center.z,reach*.70);
+        }
+      }
+      canopySites.push([crown.x,crown.z,crown.y,h*.53,h*.55]);
+    }
+    function archFronds(wood,foliage,base,h,palm){
+      const crown=base.clone().add(V((r()-.5)*.67,h,(r()-.5)*.41));
+      const pole=palm?bark:hues(0x675842);
+      limb(wood,base,crown,h*(palm?.029:.096),h*.021,pole,palm?.17:.07,false,7,{wood:3,rows:9});
+      if(palm){
+        for(let k=1;k<9;k++){
+          const a=base.clone().lerp(crown,k/10),b=a.clone().add(V(0,h*.014,0));
+          limb(wood,a,b,h*.032,h*.029,tint(twig),0,false,7);
+        }
+      }
+      const count=palm?7:9,pairs=coarse?(palm?4:7):(palm?6:11);
+      for(let i=0;i<count;i++){
+        const a=i*2.399+r()*.23,dir=out(a),reach=h*(palm?.64:.92)*(.69+r()*.36);
+        const from=crown.clone();from.y+=r()*.29;
+        const point=t=>{
+          const p=from.clone().addScaledVector(dir,reach*t);
+          p.y+=reach*(Math.sin(Math.PI*t)*.42+(palm?-.32:-.19)*t);
+          return p;
+        };
+        const mid=point(.5),tip=point(1),curve=new THREE.CatmullRomCurve3([from,mid,tip]);
+        limb(wood,from,tip,h*.016,.006,twig,0,false,4,{curve,wood:3,rows:5});
+        for(let j=1;j<=pairs;j++){
+          const t=j/(pairs+1),b=point(t),size=reach*Math.pow(Math.sin(Math.PI*t),.61);
+          for(const sign of [-1,1]){
+            const heading=a+sign*(1.16-.54*t);
+            if(palm){
+              const sideEnd=b.clone().addScaledVector(out(heading),size*.43);sideEnd.y-=size*.18;
+              limb(wood,b,sideEnd,.011,.004,twig,0,false,4);
+              for(let k=1;k<=4;k++){
+                const launch=b.clone().lerp(sideEnd,k/4),reach=size*(.17+.033*(4-k));
+                const end=launch.clone().addScaledVector(out(heading+sign*.74),reach);
+                end.y-=reach*.23;
+                const edge=across(heading+sign*.74),wing=reach*.35;
+                const q=end.clone().addScaledVector(edge,wing),p=end.clone().addScaledVector(edge,-wing*.73);
+                const notch=end.clone().lerp(launch,.21);notch.y+=reach*.075;
+                const normal=V(0,.94,.34),c=tint(fishtail);
+                for(const pos of [launch,p,notch,launch,notch,q])vertex(foliage,pos,normal,0,0,c,pos===launch?.04:.17);
+                for(let n=0;n<6;n++)foliage.leafBounds.push(end.x,end.y,end.z,reach);
+              }
+            }else{
+              blade(foliage,b,heading,size*.47,size*.053,-size*.19,size*.10,tint(fern),.09,coarse?2:3,true);
+            }
+          }
+        }
+      }
+      canopySites.push([crown.x,crown.z,crown.y,h*(palm?.61:.80),h*(palm?.56:.71)]);
+    }
+    const plants=[
+      ["dipterocarp",[[16.2,-17.3,23.2],[-17.7,-33.1,26.2]],(wood,leaf,x,z,h)=>hardwoodTree(wood,leaf,x,z,h,false)],
+      ["aerialFig",[[-12.6,-5.7,11.5],[15.4,-19.4,12.6]],(wood,leaf,x,z,h)=>hardwoodTree(wood,leaf,x,z,h,true)],
+      ["fishtailPalm",[[11.8,-6.6,4.9],[-12.8,-17.0,5.2],[13.1,5.5,5.6]],(wood,leaf,x,z,h)=>{
+        archFronds(wood,leaf,groundAt(x,z),h,true);
+        archFronds(wood,leaf,groundAt(x+.65,z-.24),h*.71,true);
+      }],
+      ["fanPalm",[[-10.1,.4,1.9],[-11.5,-11.6,2.05],[10.25,-10.8,2.15],[11.3,2,1.78]],fanPalm],
+      ["treeFern",[[-11.95,-8.8,2.58],[10.35,-14.8,2.9],[13.1,-3.2,2.7],[-12.2,8.4,2.6]],
+        (wood,leaf,x,z,h)=>archFronds(wood,leaf,groundAt(x,z),h,false)]
+    ];
+    for(const [species,sites,make] of plants){
+      const group=new THREE.Group();group.name=species;group.userData.forestSpecies=species;
+      s.root.add(group);
+      const wood=meshBuilder(false,true),foliage=meshBuilder(true);
+      for(const site of sites)make(wood,foliage,...site);
+      finish(group,wood,barkMat,species+"Stems").layers.enable(foregroundLayer);
+      finish(group,foliage,leafMat,species+"Leaves").layers.enable(foregroundLayer);
+    }
+    const bank=meshBuilder(),bedMat=leafMat.clone();
+    surfaceLight(bedMat,uniforms,{plant:true});
+    for(const [cx,cz] of [[-10,3],[-10.2,-7.3],[-7,-13.4],[-4.4,-16.2],[7,-13.3],[10.1,-7],[10,1.7],[11.8,9]]){
+      for(let i=0;i<(coarse?9:15);i++){
+        const x=cx+(r()+r()-1)*1.75,z=cz+(r()-.5)*3.1;
+        if(Math.abs(x)<8.6&&z>-11.9&&z<19.7)continue;
+        const base=groundAt(x,z),h=.17+r()*.59;
+        for(let j=0;j<5;j++){
+          const a=j*2.399+r()*.9;
+          blade(bank,base,a,h*(.65+r()*.55),h*.039,h*.43,h*.52,tint(j%3?fern:hardwood),h*.15,3);
+        }
+      }
+    }
+    finish(s.root,bank,bedMat,"rainforestRootSedges").layers.enable(foregroundLayer);
+    const canvas=document.createElement("canvas");canvas.width=256;canvas.height=320;
+    const ctx=canvas.getContext("2d");
+    const frame=uniforms.forestCanopyFrame.value;
+    const bias=uniforms.forestCanopyBias.value;
+    const sx=canvas.width/frame.z,sz=canvas.height/frame.w;
+    for(const [x,z,y,wide,long] of canopySites){
+      // Shadow locations are projected from crowns onto a common reference plane.
+      const px=x-y*bias.x,pz=z-y*bias.y;
+      for(let j=0;j<11;j++){
+        const dx=(r()-.5)*wide*1.8,dz=(r()-.5)*long*1.75;
+        const radius=(.34+r()*.55)*Math.min(wide,long);
+        ctx.save();ctx.translate((px+dx-frame.x)*sx,canvas.height-(pz+dz-frame.y)*sz);
+        ctx.scale(radius*sx,radius*sz);
+        const brush=ctx.createRadialGradient(0,0,0,0,0,1);
+        brush.addColorStop(0,"rgba(255,255,255,.46)");
+        brush.addColorStop(.38,"rgba(255,255,255,.32)");
+        brush.addColorStop(1,"rgba(255,255,255,0)");
+        ctx.fillStyle=brush;ctx.fillRect(-1,-1,2,2);ctx.restore();
+      }
+    }
+    uniforms.forestCanopyMap.value=new THREE.CanvasTexture(canvas);
   }
 
   function forestFloor(s,uniforms,barkMat,mossyBark){
@@ -1634,7 +2010,7 @@
       cameraWorld:{value:new THREE.Matrix4()}};
     const material=new THREE.ShaderMaterial({
       depthTest:false,depthWrite:false,uniforms:rayUniforms,
-      defines:{STEPS:s.mobile?8:13},
+      defines:{STEPS:s.mobile?8:13,...(uniforms.forestCanopyMap?{FOREST_VARIETY:1}:{})},
       vertexShader:`varying vec2 tex;void main(){tex=uv;gl_Position=vec4(position.xy,0.0,1.0);}`,
       fragmentShader:forestLight+`
         uniform sampler2D sceneDepth;
@@ -1669,8 +2045,21 @@
             float density=.0078+nearMist+courtDust+valley*(.0172+woodland*.0052)+basin*.019+window*.017+
               smoothstep(.20,.80,glints)*exp(-max(0.0,p.y)*.085)*.0056;
             density*=mix(.28,1.0,woodland);
+            #ifdef FOREST_VARIETY
+              float groundBank=1.0-smoothstep(.15,3.6,p.y+.54*sin(p.x*.28+p.z*.16));
+              float wrappedBanks=lobe(p.xz,vec2(-9.2,-27.1),vec2(8.0,20.0))
+                +.77*lobe(p.xz,vec2(9.5,-21.3),vec2(7.5,13.9))
+                +.63*lobe(p.xz,vec2(-12.5,-51.0),vec2(11.7,17.6));
+              float outside=smoothstep(7.8,12.2,abs(p.x))+smoothstep(11.1,19.0,-p.z);
+              float drift=.52+.22*sin(p.x*.19+p.z*.35-forestTime*.52)
+                +.19*cos(p.x*.51-p.z*.21+forestTime*.27);
+              density+=groundBank*wrappedBanks*clamp(outside,0.0,1.0)*drift*.059;
+            #endif
             float transmittance=exp(-accumulated*.68);
             accumulated+=density*stride;
+            #ifdef FOREST_VARIETY
+              window*=.35+.75*canopyOpening(p);
+            #endif
             amber+=window*(.42+.58*valley)*stride*.125*transmittance*(.38+.62*angle);
             glow+=lightShaft(p)*(valley*.78+.52)*stride*.265*transmittance*
               smoothstep(.35,3.2,t)*(.54+.46*angle);
@@ -1683,6 +2072,10 @@
           vec3 dayMist=mix(vec3(.30,.43,.38),vec3(.96,.80,.54),clamp(warm*1.23,0.0,1.0));
           vec3 duskMist=mix(vec3(.34,.20,.24),vec3(1.0,.48,.20),clamp(warm*1.35,0.0,1.0));
           vec3 nightMist=vec3(.009,.016,.024)+vec3(.022,.042,.014)*ff;
+          #ifdef FOREST_VARIETY
+            dayMist=mix(dayMist,vec3(.57,.65,.56),.35*(1.0-warm));
+            nightMist+=vec3(.009,.014,.024)*ff;
+          #endif
           vec3 shades=mix(mix(dayMist,duskMist,dusk),nightMist,night);
           vec3 sun=mix(vec3(1.0,.82,.53),vec3(1.0,.44,.16),dusk);
           vec3 rgb=(shades*mist+sun*shaft*(1.0-mist))/max(.001,alpha);
@@ -2257,11 +2650,13 @@
     // Check live flying basketballs (both for shot-release detection & continuous fluid slipstream wake near hoop)
     const activeBalls=(typeof balls!=="undefined"&&Array.isArray(balls))?balls:null;
     const bPts=[];
-    let anyFlying=false;
+    let anyFlying=false,playerFlight=null;
     if(activeBalls){
       for(let bi=0;bi<activeBalls.length;bi++){
         const b=activeBalls[bi],mp=b?.mesh?.position;
         if(!mp||!b.mesh.visible)continue;
+        if(!playerFlight&&!b.opp&&!b.silent&&
+          (b.phase==="fly"||b.phase==="path"&&b.t<b.tf))playerFlight=mp;
         if(b.phase==="fly"||b.phase==="path"||b.phase==="rim"||b.phase==="net"||b.phase==="drop"){
           anyFlying=true;
         }
@@ -2377,8 +2772,16 @@
     hf.hoopLight.intensity=ffAmount*((1.15+.25*Math.sin(t*2.1))*densityFactor+hoopPerchAvg*1.65)+hf.scatterEnergy*.35*ffAmount;
     // Warm firefly glow illuminates the basketball in your hands when perched!
     if(hf.ballLight){
-      hf.ballLight.position.set(bx,by+.08,bz);
-      hf.ballLight.intensity=hasBallPos?ffAmount*ballPerchAvg*(1.55+.22*Math.sin(t*2.7)):0;
+      // Move the existing fill just outside the airborne ball during firefly night.
+      if(playerFlight){
+        hf.ballLight.position.set(playerFlight.x+.16,playerFlight.y+.29,playerFlight.z+.31);
+        hf.ballLight.color.setHex(0xffdda0);
+        hf.ballLight.intensity=ffAmount*.22;
+      }else{
+        hf.ballLight.color.setHex(0xc8ff54);
+        hf.ballLight.position.set(bx,by+.08,bz);
+        hf.ballLight.intensity=hasBallPos?ffAmount*ballPerchAvg*(1.55+.22*Math.sin(t*2.7)):0;
+      }
     }
   }
 
@@ -3318,14 +3721,22 @@
       forestTime:{value:0},
       forestCourtReveal:{value:0},forestPressure:{value:new THREE.Vector4()},
       forestCycle:{value:new THREE.Vector4(0,0,0,0)},
-      phantomWind:{value:new THREE.Vector3(0,0,0)}
+      phantomWind:{value:new THREE.Vector3(0,0,0)},
+      forestCanopyMap:{value:null},
+      forestCanopyBias:{value:new THREE.Vector2(light.x/light.y,light.z/light.y)},
+      forestCanopyFrame:{value:new THREE.Vector4(-50,-74,100,157)}
     };
     const state={uniforms,foregroundLayer,progress:0,progressVel:0,targetProgress:0,stage:"afternoon",...air(s,uniforms)};
     s.rainforest=state;s.heightAt=elevation;s.menuOrbit=[13.1,17.5,5.6,2.2];
     // The offscreen material has no scene mesh, so the owned sky material disposes it.
     canopySky(s,uniforms);
-    s.root.getObjectByName("rainforestCanopySky").material.addEventListener("dispose",()=>state.airMaterial.dispose());
-    ground(s,uniforms);cliffs(s,uniforms,batch);trees(s,uniforms,batch);waterfall(s,uniforms);motes(s,uniforms);
+    s.root.getObjectByName("rainforestCanopySky").material.addEventListener("dispose",()=>{
+      state.airMaterial.dispose();
+      uniforms.forestCanopyMap?.value?.dispose();
+    });
+    ground(s,uniforms);cliffs(s,uniforms,batch);trees(s,uniforms,batch);
+    growForestVariety(s,uniforms);
+    waterfall(s,uniforms);motes(s,uniforms);
     reclaimedHoops(s,uniforms);
     state.falling=fallingLeaves(s);
     state.deepFlyers=deepFlyers(s,batch);
@@ -3469,6 +3880,6 @@
     isPitchDarkBlind,onShotResult,phantomState,phantomWindForShot,setPhantomWindOverride,
     spawnPurpleSparks,triggerGoofyBlock,
     triggerPhantom:()=>{const rf=activeRainforestState();return rf?triggerShadowPhantom(rf):false;},
-    light
+    light,buildForestSupplyRack
   });
 })(window);
