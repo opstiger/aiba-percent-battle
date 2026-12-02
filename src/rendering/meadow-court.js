@@ -72,18 +72,37 @@
       grad.addColorStop(0,"rgba(96,58,34,.75)");grad.addColorStop(1,"rgba(81,48,29,0)");
       g.fillStyle=grad;g.fillRect(x-3,y,6,45);
     }
-    function twoFaces(image){
-      const atlas=document.createElement("canvas");atlas.width=w*2;atlas.height=h;
+    const edgeWidth=144;
+    function boardAtlas(image){
+      const atlas=document.createElement("canvas");atlas.width=w*2+edgeWidth;atlas.height=h;
       const ctx=atlas.getContext("2d");ctx.drawImage(image,0,0);ctx.drawImage(image,w,0);
       return ctx;
     }
-    const faces=twoFaces(canvas);
+    const faces=boardAtlas(canvas),depth=boardAtlas(heightMap);
     faces.strokeStyle="#dbd8cc";faces.lineWidth=10;faces.lineJoin="round";
     faces.strokeRect(w+w*(.5-.31/1.9),h*(1-(3.44-2.95)/1.1),w*.62/1.9,h*.36/1.1);
+    for(const [ctx,baseColors,light,dark] of [[faces,shades,"#c6c2ad66","#493e355d"],
+                                             [depth,Array(5).fill("#999999"),"#b7b7b756","#4b4b4b7a"]]){
+      for(let row=0;row<5;row++){
+        const y=row*h/5,span=h/5;
+        ctx.save();ctx.translate(w*2,y);ctx.beginPath();ctx.rect(0,0,edgeWidth,span);ctx.clip();
+        ctx.fillStyle=baseColors[row];ctx.fillRect(0,0,edgeWidth,span);
+        for(let ring=1;ring<=11;ring++){
+          const scale=8+ring*8;
+          ctx.beginPath();ctx.ellipse(21+(row%2)*83,-22+row*5,scale*1.50,scale*.81,-.22+row*.12,0,tau);
+          ctx.strokeStyle=ring%3===0?light:dark;ctx.lineWidth=ring%3?.8:1.7;ctx.stroke();
+        }
+        for(const [x0,y0,dx,dy] of [[0,16,38,11],[edgeWidth,45,-48,-13],[51,span,13,-24]]){
+          ctx.strokeStyle=dark;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x0,y0);
+          ctx.lineTo(x0+dx*.47,y0+dy*.41);ctx.lineTo(x0+dx,y0+dy);ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     const map=new THREE.CanvasTexture(faces.canvas);map.colorSpace=THREE.SRGBColorSpace;
     map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    const bump=new THREE.CanvasTexture(twoFaces(heightMap).canvas);
-    return {map,bump};
+    const bump=new THREE.CanvasTexture(depth.canvas);
+    return {map,bump,faceWidth:w,edgeWidth};
   }
 
   function timberLogTexture(random){
@@ -130,7 +149,7 @@
     panel.position.set(0,2.95-panelRig.position.y,(z-dir*.048)-panelRig.position.z);
     panel.rotation.y=dir>0?0:Math.PI;
 
-    const {map,bump}=woodMap(s.r);
+    const {map,bump,faceWidth,edgeWidth}=woodMap(s.r);
     const material=new THREE.MeshStandardMaterial({map,bumpMap:bump,bumpScale:.024,color:0xffffff,roughness:.94,metalness:0});
     // 5 raw, uneven horizontal live-edge spruce slabs: varied widths, rough hand-sawn ends,
     // organic tree-bark top/bottom silhouette, visible dry-wood gaps, and slight Z relief.
@@ -150,11 +169,11 @@
       const botWave=(u)=>row===0
         ?(Math.sin(u*Math.PI*2.7+1.3)*wobble-Math.cos(u*Math.PI*5.1+.6)*.014+Math.pow(Math.abs(u-.5)*2,2.0)*.018)
         :(Math.sin(u*Math.PI*3.1+row*2.1)*.007-Math.cos(u*Math.PI*6.3+row)*.003);
-      const midY=(y0+y1)*.5;
       shape.moveTo(l+(s.r()-.5)*.016,y0+botWave(0));
       for(let k=1;k<=steps;k++){const u=k/steps;shape.lineTo(lerp(l,rx,u),y0+botWave(u));}
       // Rough hand-sawn jagged right end.
       shape.lineTo(rx+(row%2?.020:-.018),lerp(y0,y1,.36));
+      if(row%2===0){shape.lineTo(rx-.043,lerp(y0,y1,.46));shape.lineTo(rx+.004,lerp(y0,y1,.51));}
       shape.lineTo(rx+(row%2?-.010:.014),lerp(y0,y1,.72));
       for(let k=steps;k>=0;k--){const u=k/steps;shape.lineTo(lerp(l,rx,u),y1+topWave(u));}
       // Rough hand-sawn jagged left end.
@@ -162,14 +181,15 @@
       shape.lineTo(l+(row%2?.012:-.014),lerp(y0,y1,.32));
       shape.closePath();
       const geo=new THREE.ExtrudeGeometry(shape,{depth:.082,steps:1,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:1});
-      const p=geo.attributes.position,uv=geo.attributes.uv;
-      // The bevel and rear share bare wood. Only the forward flat cap gets the painted atlas half.
+      const p=geo.attributes.position,uv=geo.attributes.uv,normal=geo.attributes.normal;
+      // The front, rear and end grain share an atlas and use a single material.
       const cap=geo.groups[0],front=cap.start+cap.count/2,end=cap.start+cap.count;
-      const inset=1/material.map.image.width;
       for(let i=0;i<p.count;i++){
-        const half=i>=front&&i<end?.5:0;
-        const u=lerp(inset,.5-inset,clamp(.5+p.getX(i)/2.04,0,1));
-        uv.setXY(i,half+u,clamp(p.getY(i)/1.12,0,1));
+        const cut=i>=end&&Math.abs(normal.getX(i))>.48&&Math.abs(normal.getZ(i))<.68;
+        const start=cut?faceWidth*2:i>=front&&i<end?faceWidth:0,width=cut?edgeWidth:faceWidth;
+        const across=cut?p.getZ(i)/.082:.5+p.getX(i)/2.04;
+        const u=(start+.5+(width-1)*clamp(across,0,1))/map.image.width;
+        uv.setXY(i,u,clamp(p.getY(i)/1.12,0,1));
       }
       const slab=new THREE.Mesh(geo,material);
       slab.name="meadowHorizontalSlab";slab.position.set(0,0,-.041+zOff);
@@ -188,13 +208,20 @@
     diag.position.set(0,.55,-.082);diag.rotation.z=.46;
     diag.castShadow=true;diag.receiveShadow=true;panel.add(diag);
 
-    // Forged iron rim mounting flange + triangular gussets behind the hoop neck (no artificial corner frame).
-    const flange=new THREE.Mesh(new THREE.BoxGeometry(.25,.22,.028),ironMat);
-    flange.position.set(0,.14,.050);panel.add(flange);
-    for(const sx of [-1,1]){
-      const gusset=new THREE.Mesh(new THREE.BoxGeometry(.024,.12,.09),ironMat);
-      gusset.position.set(sx*.082,.11,.085);gusset.rotation.x=.32;panel.add(gusset);
+    // A rear timber spreader takes the load from the four bolts in the forged rim plate.
+    const spreader=new THREE.Mesh(new THREE.BoxGeometry(1.42,.155,.086),logMat);
+    spreader.position.set(0,.091,-.117);spreader.name="meadowHoopLoadSpreader";panel.add(spreader);
+    const bracket=new THREE.Group();bracket.name="meadowRimThroughBolts";panel.add(bracket);
+    for(const side of [-1,1])for(const height of [.028,.132]){
+      const x=side*.106+(s.r()-.5)*.003,y=height+(s.r()-.5)*.003;
+      const rod=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.225,6),ironMat);
+      rod.rotation.x=Math.PI/2;rod.position.set(x,y,-.050);bracket.add(rod);
+      const washer=new THREE.Mesh(new THREE.BoxGeometry(.052+s.r()*.005,.048+s.r()*.008,.012),ironMat);
+      washer.rotation.z=(s.r()-.5)*.12;washer.position.set(x,y,-.161);bracket.add(washer);
+      const nut=new THREE.Mesh(new THREE.CylinderGeometry(.018,.019,.017,6),ironMat);
+      nut.rotation.set(Math.PI/2,s.r()*tau,0);nut.position.set(x,y,-.172);bracket.add(nut);
     }
+    AIBAModelDetail.batch(bracket);
 
     // 20 instanced forged iron bolt heads & washers anchoring each horizontal slab to the battens.
     const boltGeo=new THREE.CylinderGeometry(.016,.018,.024,6);
@@ -213,18 +240,6 @@
       }
     }
     bolts.name="meadowForgedBolts";panel.add(bolts);
-
-    // 12 hand-bent iron wire net-hooks around the underside of the rim (adds close-up artisan detail).
-    const rimLocalZ=.56;
-    const hookGeo=new THREE.TorusGeometry(.014,.0032,5,8,Math.PI*1.35);
-    const hooks=new THREE.InstancedMesh(hookGeo,ironMat,12);
-    for(let i=0;i<12;i++){
-      const a=i*tau/12+(s.r()-.5)*.06;
-      stamp.position.set(Math.cos(a)*.302,.084+(s.r()-.5)*.004,rimLocalZ+Math.sin(a)*.302);
-      stamp.rotation.set(Math.PI/2,a,0);stamp.updateMatrix();
-      hooks.setMatrixAt(i,stamp.matrix);
-    }
-    hooks.name="meadowHandBentRimHooks";panel.add(hooks);
 
     return {material,panelRig,nearPivot};
   }

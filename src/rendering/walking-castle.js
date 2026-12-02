@@ -788,6 +788,15 @@
             float darkSeam=(1.-smoothstep(.001,.0045,abs(cPos.y-seamY)))*longCheck;
             float raisedEdge=(1.-smoothstep(.001,.003,abs(cPos.y-seamY-.006)))*longCheck;
             diffuseColor.rgb=diffuseColor.rgb*(1.-darkSeam*.59)+vec3(.095,.096,.089)*raisedEdge;
+            float endFace=smoothstep(.48,.82,abs(n.x))*(1.-smoothstep(.35,.64,abs(n.z)));
+            vec2 endUv=vec2((cPos.z+.019)*7.,fract(cPos.y*4.78+.017));
+            float boardRow=floor(cPos.y*4.78+.017);
+            vec2 core=vec2(.19*sin(boardRow*3.2),-.19+.14*cos(boardRow*2.8));
+            float radial=length((endUv-core)*vec2(1.08,.86));
+            float endRings=sin(radial*(54.+7.*sin(boardRow*1.7))+1.1*sin(radial*17.)+.6*cos(cPos.z*71.+boardRow));
+            float splitRay=1.-smoothstep(.016,.045,abs(endUv.x-.33*endUv.y+.074*sin(boardRow*2.4)));
+            vec3 cutWood=diffuseColor.rgb*mix(.87,1.13,.5+endRings*.5)*mix(1.,.53,splitRay);
+            diffuseColor.rgb=mix(diffuseColor.rgb,cutWood,endFace);
           `:""}
         `:armor?`
           float oxide=smoothstep(.009,.094,pat.r-pat.b*.86)*smoothstep(.058,.27,ferric);
@@ -2182,6 +2191,7 @@
           const edge=[new THREE.Vector2(a+.021,bottom+.017),new THREE.Vector2(a+.11,bottom),
             new THREE.Vector2((a+b)*.48,bottom+.009*Math.cos(i*2)),new THREE.Vector2(b-.10,bottom-.009),
             new THREE.Vector2(b-.045,bottom+(i===0?.063:.016)),new THREE.Vector2(b,bottom+.084),
+            new THREE.Vector2(b-(i%2?.035:.012),bottom+.103),new THREE.Vector2(b-.006,bottom+.116),
             new THREE.Vector2(b-.016,top-.019),new THREE.Vector2(b-.075,top-.012),
             new THREE.Vector2(b-.113,top-(i===4?.053:.007)),new THREE.Vector2(b-.17,top),
             new THREE.Vector2((a+b)*.49,top+(i===4?.019:-.006)),new THREE.Vector2(a+.07,top-.011),
@@ -2197,12 +2207,12 @@
         const pale=0xbab5a8,fore=.064+inset;
         for(const side of [-1,1]){
           const a=Math.max(.124,bottom+.019),b=Math.min(.474,top-.015);
-          if(a<b)fasteners.rod(v(side*.286,a,fore),v(side*.284,b,fore),.026,pale);
+          if(a<b)fasteners.b.box(pale,side*.285,(a+b)*.50,fore,.023,b-a,.002,0,0,side*.009);
         }
         if(i===0||i===2){
           const yy=i===0?.122:.468;
           for(const [a,b] of [[-.288,-.15],[-.108,.054],[.115,.281]])
-            fasteners.rod(v(a,yy+.001,fore),v(b,yy-.0015,fore),.024,pale);
+            fasteners.b.box(pale,(a+b)*.50,yy,fore,b-a,.022,.002,0,0,-.008);
         }
       }
       // A salvaged strap bridges the split outside the aim square.
@@ -2216,6 +2226,11 @@
       for(const x of [-.32,.32]){
         fasteners.b.box(0x5b5d53,x,.56,-.108,.070,1.085,.038,0,0,x*.107);
       }
+      // The reused rear saddle bridges the wooden battens behind the riveted rim plate.
+      fasteners.b.box(0x514943,0,.104,-.125,.70,.138,.054,0,0,-.036);
+      fasteners.b.box(0x5f544a,0,.074,-.160,.35,.178,.061,0,0,.035);
+      for(const x of [-.115,.115])for(const h of [.027,.134])
+        fasteners.b.add("blob",0x85715a,x,h,-.199,.038,.034,.025);
       finishSurface(s,boards.b.finish(panel,"castleBasketBackboards"),false,{timber:"board"});
       finishSurface(s,fasteners.b.finish(panel,"backboardPaintAndFasteners"));
 

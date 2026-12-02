@@ -530,15 +530,16 @@
       sg.fillStyle=bright?`rgba(205,208,214,${(0.05+rr()*0.11).toFixed(3)})`:`rgba(24,26,30,${(0.06+rr()*0.14).toFixed(3)})`;
       sg.fillRect(x,y,sz,sz*(0.6+rr()*0.8));
     }
-    // 月表微陨石坑洼与石板敲凿凹痕
+    // Irregular vesicles cluster on fractures in mare basalt.
     for(let i=0;i<68;i++){
-      const cx=rr()*SW,cy=rr()*SH,cr=6+Math.pow(rr(),1.8)*34;
-      const cg=sg.createRadialGradient(cx-cr*.22,cy-cr*.22,cr*.08,cx,cy,cr);
-      cg.addColorStop(0,"rgba(28,30,34,0.44)");
-      cg.addColorStop(0.68,"rgba(46,48,54,0.20)");
-      cg.addColorStop(0.88,"rgba(195,198,205,0.22)");
-      cg.addColorStop(1,"rgba(0,0,0,0)");
-      sg.fillStyle=cg;sg.beginPath();sg.arc(cx,cy,cr,0,Math.PI*2);sg.fill();
+      const cx=rr()*SW,cy=rr()*SH,cr=3+Math.pow(rr(),2.8)*20;
+      for(let j=0;j<3;j++){
+        const x=cx+(rr()-.5)*cr*3,y=cy+(rr()-.5)*cr*1.8,r=cr*(.3+rr()*.65);
+        sg.beginPath();sg.ellipse(x,y+1.4,r,r*.57,-.4+rr()*.9,0,Math.PI*2);
+        sg.fillStyle="rgba(158,163,170,.26)";sg.fill();
+        sg.beginPath();sg.ellipse(x,y,r*.94,r*.55,-.24,0,Math.PI*2);
+        sg.fillStyle="rgba(24,26,30,.45)";sg.fill();
+      }
     }
     // 自然岩石裂隙纹路
     for(let i=0;i<18;i++){
@@ -598,8 +599,8 @@
     });
     const stoneMat=new THREE.MeshStandardMaterial({
       color:0xd8dce2,map:stoneFaceTex,bumpMap:stoneFaceTex,bumpScale:0.042,
-      emissiveMap:stoneFaceTex,emissive:0x8e939c,emissiveIntensity:0.46,
-      roughness:0.90,metalness:0.04
+      emissiveMap:stoneFaceTex,emissive:0x8e939c,emissiveIntensity:0.24,
+      roughness:0.94,metalness:0.02,vertexColors:true
     });
     const boulderMat=new THREE.MeshStandardMaterial({
       color:0x666970,roughness:0.94,metalness:0.02,flatShading:true
@@ -607,37 +608,50 @@
     const amberLamp=new THREE.MeshBasicMaterial({color:0xff9c2a});
     const cyanLamp=new THREE.MeshBasicMaterial({color:0x6ee4ff});
 
-    // 构建粗糙不规则圆形月球玄武岩石板几何体 (Extruded organic fractured circular stone slab)
-    const makeStoneSlabGeo=()=>{
-      const segs=40,rx=1.04,ry=0.72,depth=0.115;
-      const shape=new THREE.Shape();
-      for(let i=0;i<=segs;i++){
-        const a=(i/segs)*Math.PI*2;
-        // 确定性粗糙凿岩碎边轮廓
-        const chip=1.0+0.068*Math.sin(a*5+0.4)+0.044*Math.cos(a*9-0.9)+0.026*Math.sin(a*13+1.7)+0.015*Math.cos(a*19);
-        const px=Math.cos(a)*rx*chip,py=Math.sin(a)*ry*chip;
-        if(i===0)shape.moveTo(px,py);else shape.lineTo(px,py);
-      }
-      const geo=new THREE.ExtrudeGeometry(shape,{
-        depth,bevelEnabled:true,bevelThickness:0.028,bevelSize:0.032,bevelSegments:2,curveSegments:1
+    const {outline,centerY}=AIBABallPhysics.LUNAR_HOOP,segments=outline.length,tau=Math.PI*2;
+    const layers=[.0,.24,.58,1];
+    const cut=outline.map(([x,y],i)=>{
+      const a=i*tau/segments;
+      return layers.map((t,j)=>{
+        const erosion=j===0?0:.030+.022*Math.sin(a*14+j*.9)+.012*Math.cos(a*23-j*.9);
+        const z=.058-(.177+.037*Math.sin(a*3-.4)+.028*Math.cos(a*8))*t+.012*Math.sin(a*9+j*1.7);
+        return [x*(1-erosion),(y-centerY)*(1-erosion),z];
       });
-      geo.translate(0,0,-depth*0.5);
-      // ExtrudeGeometry places the rear cap before the front cap in the lid group.
-      const pos=geo.attributes.position,uv=geo.attributes.uv;
-      const cap=geo.groups[0],front=cap.start+cap.count/2,end=cap.start+cap.count;
+    });
+    const pos=[],uv=[],shade=[];
+    function vertex(point,face,light=1,edgeU=0,edgeV=0){
+      const [x,y,z]=point;
+      pos.push(x,y,z);shade.push(light,light,light);
+      const u=face==="edge"?edgeU:clamp01(.5+x/2.2672),v=face==="edge"?edgeV:clamp01(.5+y/1.5696);
       const inset=.5/SW;
-      for(let i=0;i<pos.count;i++){
-        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-        const roughZ=(Math.sin(x*14.0+y*11.0)*0.008+Math.cos(x*23.0-y*19.0)*0.005);
-        pos.setZ(i,z+roughZ);
-        const bare=i<front||i>=end;
-        const u=clamp01(x/(rx*2.18)+.5);
-        uv.setXY(i,(bare?.5:0)+inset+u*(.5-2*inset),y/(ry*2.18)+.5);
+      uv.push((face==="front"?0:.5)+inset+u*(.5-2*inset),v);
+    }
+    for(const face of ["front","back"]){
+      const front=face==="front",last=front?0:layers.length-1;
+      const band=(i,r)=>{
+        const [x,y,z]=cut[i][last];
+        if(r===1)return cut[i][last];
+        return [x*r,y*r,(front?.060:-.125)+(z-(front?.060:-.125))*r**2+.007*Math.sin(i*1.7)*r];
+      };
+      const tri=(a,b,c)=>{for(const p of front?[a,b,c]:[a,c,b])vertex(p,face);};
+      const rings=[.0,.36,.65,.85,1];
+      for(let k=1;k<rings.length;k++)for(let i=0;i<segments;i++){
+        const n=(i+1)%segments,a=band(i,rings[k-1]),b=band(i,rings[k]),c=band(n,rings[k]),d=band(n,rings[k-1]);
+        tri(a,b,c);if(k>1)tri(a,c,d);
       }
-      geo.computeVertexNormals();
-      return geo;
-    };
-    const stoneSlabGeo=makeStoneSlabGeo();
+    }
+    for(let i=0;i<segments;i++)for(let j=0;j<layers.length-1;j++){
+      const n=(i+1)%segments,light=[.80,1.03,.73][j]*(.89+.12*Math.sin(i*1.37));
+      const a=(k,l,u)=>vertex(cut[k][l],"edge",light,u,.14+layers[l]*.72);
+      // Each band follows an uneven fracture. Alternating colors show the cut under side light.
+      a(i,j,i/segments);a(i,j+1,i/segments);a(n,j,(i+1)/segments);
+      a(n,j,(i+1)/segments);a(i,j+1,i/segments);a(n,j+1,(i+1)/segments);
+    }
+    const stoneSlabGeo=new THREE.BufferGeometry();
+    stoneSlabGeo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+    stoneSlabGeo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+    stoneSlabGeo.setAttribute("color",new THREE.Float32BufferAttribute(shade,3));
+    stoneSlabGeo.computeVertexNormals();
 
     const supports=new THREE.Group();supports.name="placeHoop:lunarCrater";
     hoopSupports().forEach(([z,dir])=>{
@@ -778,26 +792,28 @@
       if(dir===-1)slab.rotation.y=Math.PI;
       slab.castShadow=true;slab.receiveShadow=true;rigGrp.add(slab);
 
-      // 5. 4 组重型工业钢爪卡具 (Heavy Bolted Industrial Steel C-Clamps) 死死咬住粗糙圆形石板边缘！
-      const backZ=z-dir*.095;
-      addBox(.52,.36,.11,0,3.48,backZ-dir*.02,gunmetal);       // 中央承重法兰箱
-      addBox(.38,.20,.09,0,3.05,backZ,gunmetal);               // 篮筐后方穿透螺栓底板
-      const clampAngles=[0.62,2.52,3.72,5.68];                 // 4 个不完全对称的工业抓爪角度
-      for(const a of clampAngles){
-        const chip=1.0+0.068*Math.sin(a*5+0.4)+0.044*Math.cos(a*9-0.9)+0.026*Math.sin(a*13+1.7);
-        const cx=Math.cos(a)*1.04*chip,cy=3.50+Math.sin(a)*0.72*chip;
-        // 背后辐射状重型钢臂
-        addBeam(0,3.48,backZ,cx,cy,backZ,.072,.052,tiMain);
-        // 咬合在石板前后两面的工业重型 C 型钢铁抓爪
-        const claw=new THREE.Group();
-        claw.position.set(cx,cy,z);
-        claw.rotation.z=a;
-        const cBack=new THREE.Mesh(new THREE.BoxGeometry(.22,.16,.05),gunmetal);cBack.position.set(-.06,0,-dir*.082);claw.add(cBack);
-        const cLip=new THREE.Mesh(new THREE.BoxGeometry(.07,.16,.21),tiSilver);cLip.position.set(.03,0,0);claw.add(cLip);
-        const cFront=new THREE.Mesh(new THREE.BoxGeometry(.20,.14,.045),tiMain);cFront.position.set(-.05,0,dir*.082);claw.add(cFront);
-        const cBolt=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.23,8),copperPipe);
-        cBolt.rotation.x=Math.PI/2;cBolt.position.set(-.09,0,0);claw.add(cBolt);
-        rigGrp.add(claw);
+      const backZ=z-dir*.228;
+      addBox(.48,.37,.077,0,3.45,backZ,gunmetal);
+      addBox(.31,.22,.052,0,3.05,backZ+dir*.014,tiMain);
+      for(const index of [5,21,34,50]){
+        const [x0,y0]=outline[index],a=index*tau/segments;
+        const x=x0,y=y0-centerY;
+        addBeam(0,3.40,backZ-dir*.029,dir*x*.91,y0,backZ,.080,.072,gunmetal);
+        const claw=new THREE.Group();claw.name="lunarBasaltClamp";
+        claw.position.set(x,y,0);claw.rotation.z=Math.atan2(y,x);slab.add(claw);
+        const profile=new THREE.Shape([
+          [-.17,-.246],[.048,-.246],[.118,-.18],[.113,.031],[.061,.114],[-.154,.114],
+          [-.173,.085],[-.071,.071],[.035,.054],[.047,-.169],[-.17,-.169]
+        ].map(p=>new THREE.Vector2(...p)));
+        const grip=new THREE.ExtrudeGeometry(profile,{depth:.115,bevelEnabled:true,bevelSize:.009,bevelThickness:.007,bevelSegments:2});
+        grip.translate(0,0,-.0575);grip.rotateX(Math.PI/2);
+        const clamp=new THREE.Mesh(grip,tiMain);clamp.castShadow=true;clamp.receiveShadow=true;claw.add(clamp);
+        for(const side of [-1,1]){
+          const shoe=new THREE.Mesh(new THREE.BoxGeometry(.084,.106,.022),gunmetal);
+          shoe.position.set(-.095,0,side===1?.067:-.159);claw.add(shoe);
+          const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.021,6),tiSilver);
+          bolt.rotation.x=Math.PI/2;bolt.position.set(-.112,side*.019,side===1?.124:-.252);claw.add(bolt);
+        }
       }
       // 石板顶部工业激光测距仪 + 双信标灯
       addBox(.38,.08,.12,0,4.28,z-dir*.02,gunmetal);

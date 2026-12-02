@@ -937,6 +937,7 @@ function updBalls(frameDt){
       // backboard
       if(b.phase==="free"&&b.vel.z<0&&p.z<(-8.5+SHOT_BALL_RADIUS)&&p.z>(-8.78-SHOT_BALL_RADIUS)){
         const onBoard=currentScenePreset==="rainforest"?AIBABallPhysics.hitsRainforestBoard(p.x,p.y):
+          currentScenePreset==="lunarCrater"?AIBABallPhysics.hitsLunarBoard(p.x,p.y):
           Math.abs(p.x)<(.98+SHOT_BALL_RADIUS)&&p.y>(2.9-SHOT_BALL_RADIUS)&&p.y<(4.1+SHOT_BALL_RADIUS);
         if(onBoard){p.z=-8.5;const force=-b.vel.z;b.vel.z*=-0.45;impactSfx("board",force,p);}
       }

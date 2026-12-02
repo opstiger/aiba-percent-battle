@@ -79,6 +79,15 @@ function evaluate(diff, map, tuning, n) {
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
+/* The lunar slab's chipped silhouette is shared with its live collider. */
+{
+  const towardBoard=(x,y,venue)=>P.simulate({p:[x,y,-7.92],v:[0,.30,-8]},{venue,maxT:.28}).boardHits;
+  check(towardBoard(0,3.5,"lunarCrater")===1,"月球篮板中心应正常反弹");
+  check(towardBoard(.99,4.08,"lunarCrater")===0&&towardBoard(.99,4.08,"indoor")===1,
+    "月球篮板上角不应再撞到矩形空气墙");
+  check(towardBoard(1.16,3.5,"lunarCrater")===1&&P.hitsLunarBoard(1.16,3.5),"月球篮板侧缘应计入球的半径");
+}
+
 /* ---------- 1. 确定性 ---------- */
 {
   const p0 = SPOTS[0][1], L = P.launch(p0, { tf: tfFor(p0), u: 1.3, lat: 0.02 });
