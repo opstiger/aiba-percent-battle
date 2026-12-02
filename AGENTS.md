@@ -24,6 +24,6 @@ The craft guide is a living reference. Intentional visual explorations may depar
 
 ## PRs, Attribution and Releases
 
-- Follow the [collaboration and release rules](docs/COLLABORATION.md). Put `Agent: <actual agent>` and then `Model: <actual model>` at the end of each contribution commit. Add one pair per contributor and use `none` for both fields on human-only commits.
+- Follow the [collaboration and release rules](docs/COLLABORATION.md). Put `Agent: <actual agent>` and then `Model: <actual model>` at the end of each contribution commit, and include the same trailer pair(s) in the PR merge commit body (`gh pr merge --merge --body ...`) so `--first-parent` history also records every contributor. Add one pair per contributor and use `none` for both fields on human-only commits. Enable `.githooks` locally (`git config --local core.hooksPath .githooks`) so missing trailers are blocked at commit time.
 - Describe contributions, verification and pending checks in the PR. Keep individual contribution commits when merging.
 - For player-facing changes, bump the game version, update [CHANGELOG.md](CHANGELOG.md), and validate the release. Register HTML changes in the [entry inventory](docs/HTML_ENTRIES.md).
