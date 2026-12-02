@@ -510,8 +510,7 @@ function afterBallSpawn(B,shot,err,isBattle,isRush,isDeep){
     if(window.AIBAPanoramic&&AIBAPanoramic.onShotReleased)AIBAPanoramic.onShotReleased();
     G.shotIdx++;G.canShoot=false;
     afterPlayerLands(220,()=>{
-      if(G.state!=="panoramic")return;
-      readyBall();
+      window.AIBAPanoramic?.queueNextBall();
     });
     return;
   }

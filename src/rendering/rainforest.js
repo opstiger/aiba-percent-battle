@@ -40,7 +40,7 @@
 
   function texture(file){
     const tex=loadVenueTexture(file);
-    tex.encoding=THREE.sRGBEncoding;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     tex.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
     return tex;
   }
@@ -188,7 +188,7 @@
             vec2 ground=vForestWorld.xz;
             float damp=sin(ground.x*.57+ground.y*.53)*cos(ground.y*.71-ground.x*.51);
             vec2 rotated=mat2(.86,-.51,.51,.86)*ground;
-            vec3 mossAlbedo=mapTexelToLinear(texture2D(forestMossMap,rotated*.37)).rgb;
+            vec3 mossAlbedo=texture2D(forestMossMap,rotated*.37).rgb;
             vec2 clearing=ground-vec2(.32,3.8);
             clearing.x+=.95*sin(ground.y*.32)+.45*cos(ground.y*.86);
             clearing.y+=1.08*sin(ground.x*.51);
@@ -204,7 +204,7 @@
             diffuseColor.rgb*=mix(vec3(.80,.88,.78),vec3(1.22,1.17,.94),damp*.5+.5);
             vec2 uvLines=vec2(vForestWorld.x/20.0+.5,(22.0-vForestWorld.z)/35.0);
             if(all(greaterThan(uvLines,vec2(0.0)))&&all(lessThan(uvLines,vec2(1.0)))){
-              vec4 line=mapTexelToLinear(texture2D(forestMarks,uvLines));
+              vec4 line=texture2D(forestMarks,uvLines);
               diffuseColor.rgb=mix(diffuseColor.rgb,line.rgb,line.a*.71);
             }`:""}
           ${bark?`
@@ -421,7 +421,7 @@
       }
       g.restore();
     }
-    const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
     return map;
   }
 
@@ -509,7 +509,7 @@
       g.fillStyle=i%3?"rgba(50,43,32,.12)":"rgba(238,216,170,.14)";
       g.fillRect(r()*w,r()*h,.3+r()*2,.6+r()*4);
     }
-    const map=new THREE.CanvasTexture(cv);map.encoding=THREE.sRGBEncoding;map.anisotropy=5;
+    const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=5;
     return map;
   }
 
@@ -540,7 +540,7 @@
       g.fillStyle=i%3===1?"rgba(167,162,133,.13)":"rgba(29,29,21,.23)";
       g.fillRect(r()*w,r()*h,.3+r()*2.7,2+r()*34);
     }
-    const ironTex=new THREE.CanvasTexture(cv);ironTex.encoding=THREE.sRGBEncoding;ironTex.anisotropy=4;
+    const ironTex=new THREE.CanvasTexture(cv);ironTex.colorSpace=THREE.SRGBColorSpace;ironTex.anisotropy=4;
     const iron=new THREE.MeshPhongMaterial({map:ironTex,shininess:13,specular:0x444039});
     const hardware=new THREE.MeshPhongMaterial({color:0x5c5545,shininess:17,specular:0x555551});
     const straps=new THREE.MeshPhongMaterial({color:0x48514a,shininess:8,specular:0x302b24});
@@ -558,7 +558,7 @@
       panel.rotation.y=dir===1?0:Math.PI;
       if(dir===1&&nearPivot)s.rainforest.boardMotion={panelRig,nearPivot};
       const map=reclaimedBoardTexture(planks,68179+dir*373);
-      const bump=map.clone();bump.encoding=THREE.LinearEncoding;bump.needsUpdate=true;
+      const bump=map.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;
       const timber=new THREE.MeshPhongMaterial({map,bumpMap:bump,bumpScale:.019,
         shininess:8,specular:0x31291f});
       surfaceLight(timber,uniforms);
@@ -681,7 +681,7 @@
       paint.data[i]*=grit<.22?.06+r()*.38:.57+r()*.43;
     }
     g.putImageData(paint,0,0);
-    const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
     return map;
   }
   function ground(s,uniforms){
@@ -715,7 +715,7 @@
     const mossyBark=[];
     const barkMat=new THREE.MeshPhongMaterial({map:texture("assets/rainforest/bark.jpg"),vertexColors:true,
       bumpMap:texture("assets/rainforest/bark.jpg"),bumpScale:.20,shininess:7,specular:0x2c281f});
-    barkMat.bumpMap.encoding=THREE.LinearEncoding;
+    barkMat.bumpMap.colorSpace=THREE.NoColorSpace;
     const leafMat=new THREE.MeshPhongMaterial({map:leafTexture(r),vertexColors:true,
       shininess:14,specular:0x24281a,alphaTest:.48,side:THREE.DoubleSide});
     surfaceLight(barkMat,uniforms,{moss:true,bark:true});
@@ -1578,7 +1578,7 @@
           vec3 col=mix(vec3(.34,.47,.44),vec3(.81,.89,.83),streak*.70+foam*.22);
           gl_FragColor=vec4(col,edge*(.29+.43*streak+.24*foam));
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
           #include <fog_fragment>
         }`});
     mat.uniforms.time=uniforms.forestTime;
@@ -1623,7 +1623,7 @@
           }
           gl_FragColor=vec4(c,1.0);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`});
     const dome=new THREE.Mesh(new THREE.SphereGeometry(237,31,16),mat);
     dome.name="rainforestCanopySky";dome.position.z=-12;dome.renderOrder=-990;dome.frustumCulled=false;s.root.add(dome);
@@ -2600,6 +2600,7 @@
     });
     const phantomMesh=new THREE.Mesh(phantomQuadGeo,phantomMat);
     phantomMesh.name="rainforestPhantomBody";
+    phantomMesh.frustumCulled=false;
     phantomMesh.renderOrder=8;
     root.add(phantomMesh);
 
@@ -2759,19 +2760,20 @@
     const veilGeo=new THREE.PlaneGeometry(11.0,4.2,1,1);
     const veilMat=new THREE.ShaderMaterial({
       uniforms:mistUniforms,transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
-      vertexShader:`varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      vertexShader:`varying vec2 vUv;varying float vSoft;void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.0);vec4 mv=viewMatrix*wp;float gSoft=smoothstep(0.18,1.35,wp.y);float cSoft=smoothstep(1.2,3.8,-mv.z);vSoft=gSoft*cSoft;gl_Position=projectionMatrix*mv;}`,
       fragmentShader:`
         uniform float uTime,uMistAlpha;
         uniform vec3 uFlow;
         varying vec2 vUv;
+        varying float vSoft;
         float h21(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.5);return fract(p.x*p.y);}
         float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
         float fbm(vec2 p){float v=0.0,a=0.52;for(int i=0;i<3;i++){v+=a*n2(p);p=mat2(.8,-.6,.6,.8)*p*2.05+vec2(3.1,-2.7);a*=0.5;}return v;}
         void main(){
-          if(uMistAlpha<.005)discard;
+          if(uMistAlpha<.005||vSoft<.005)discard;
           vec2 edge=smoothstep(0.0,0.22,vUv)*smoothstep(1.0,0.78,vUv);
-          float mask=edge.x*edge.y;
+          float mask=edge.x*edge.y*vSoft;
           // Domain-warped organic volumetric mist clouds (zero regular stripes or grids)
           vec2 dir=vec2(uFlow.x,uFlow.y);
           float dLen=length(dir);
@@ -2836,6 +2838,7 @@
     const sigilMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.12,0.88),sigilMat);
     sigilMesh.name="rainforestPhantomBoardSigil";
     sigilMesh.position.set(0,3.46,-8.44);
+    sigilMesh.frustumCulled=false;
     sigilMesh.renderOrder=9;
     sigilMesh.visible=true;
     s.root.add(sigilMesh);
@@ -2853,16 +2856,18 @@
     sparkPts.name="rainforestPhantomSparks";sparkPts.frustumCulled=false;sparkPts.renderOrder=10;
     s.root.add(sparkPts);
 
-    // Pre-warm all phantom shaders for 2 frames at 0 opacity during scene load so 3rd miss has 0ms compile stutter!
+    // Pre-warm all phantom shaders for 4 frames in view at sub-visible alpha so 3rd miss has 0ms compile stutter!
+    root.position.set(0,3.2,-10);
     root.visible=true;
     mistGroup.visible=true;
+    mistVeils.forEach(v=>{v.frustumCulled=false;});
     s.root.add(root);
     return {
       root,uniforms:pUniforms,light:pLight,
       mistGroup,mistUniforms,mistVeils,
       sigilMesh,sigilUniforms,sigilAlpha:0,
       sparks:{pts:sparkPts,geo:sparkGeo,pos:sparkPos,vel:sparkVel,life:sparkLife,cursor:0,count:sparkCount},
-      warmFrames:2,
+      warmFrames:4,
       active:false,dismissing:false,t:0,dur:52,dismissT:0,dismissStartPos:new THREE.Vector3(),dismissStartScale:2,
       goofyTimer:0,goofyPose:"belly",
       nextLaughAt:1.6,laughIdx:0,laughPulse:0,
@@ -2963,14 +2968,18 @@
     if(ph.warmFrames>0){
       ph.warmFrames--;
       ph.root.visible=true;
+      ph.root.position.set(0,3.2,-10);
+      ph.root.scale.setScalar(0.02);
       if(ph.mistGroup)ph.mistGroup.visible=true;
       if(ph.sigilMesh)ph.sigilMesh.visible=true;
-      ph.uniforms.uOpacity.value=0;ph.uniforms.uFaceOpacity.value=0;ph.uniforms.uAuraOpacity.value=0;
-      ph.mistUniforms.uMistAlpha.value=0;ph.sigilUniforms.uSigil.value=0;
+      ph.uniforms.uOpacity.value=0.0005;ph.uniforms.uFaceOpacity.value=0.0005;ph.uniforms.uAuraOpacity.value=0.0005;
+      ph.mistUniforms.uMistAlpha.value=0.0005;ph.sigilUniforms.uSigil.value=0.0005;
       if(ph.warmFrames===0&&!ph.active){
         ph.root.visible=false;
         if(ph.mistGroup)ph.mistGroup.visible=false;
         if(ph.sigilMesh)ph.sigilMesh.visible=false;
+        ph.uniforms.uOpacity.value=0;ph.uniforms.uFaceOpacity.value=0;ph.uniforms.uAuraOpacity.value=0;
+        ph.mistUniforms.uMistAlpha.value=0;ph.sigilUniforms.uSigil.value=0;
       }
       return;
     }
@@ -3079,22 +3088,35 @@
       return;
     }
 
-    // Act 1 (0 -> 3.8s): Loom large first ("先巨大") behind the dark hoop, naturally framed by trees & leaves!
-    // Act 2 (3.8s+): SPARSE haunting cadence (~62% hidden in pitch black for real dread!), slowly coalescing at varying sizes behind trunks!
-    const roamK=smoothstep(pt,3.5,5.6);
-    const fadeWave=0.5+0.5*Math.cos((pt-3.5)*0.50); // slow ~12.6s period
-    const visRoam=smoothstep(fadeWave,0.44,0.94);    // stays hidden/barely-there most of the cycle!
-    const vis=lerp(0.88,0.015+0.82*visRoam,roamK)*masterEnv;
+    // Act 1 (0 -> 5.5s): Tiny, ultra-faint, barely visible rapid spectral flickers/blinks (peripheral dread, never sudden pop-in!)
+    // Act 2 (5.5s -> 11s): Cadence slows down smoothly as the phantom coalesces into view.
+    // Act 3 (11s+): Slow eerie roaming while breathing/pulsing unpredictably between small & huge ("忽大忽小")!
+    const flickerStage=1.0-smoothstep(pt,4.2,9.8); // 1 during rapid intro flickers -> 0 as it slows down
+    const settleK=smoothstep(pt,4.8,11.2);
+    // Rapid irregular flicker early on, transitioning to a slow haunting 12s fade cadence
+    const fastBlink=Math.pow(Math.max(0,Math.sin(pt*13.5+Math.sin(pt*5.3)*1.9)),3.2);
+    const medBlink=smoothstep(0.5+0.5*Math.cos((pt-4.0)*0.48),0.40,0.92);
+    const introVis=(0.04+0.15*fastBlink)*smoothstep(pt,0.15,1.8);
+    const roamVis=(0.03+0.58*medBlink)*masterEnv;
+    const vis=lerp(introVis,roamVis,settleK);
 
-    // Shifting size ("先巨大，后时大时小"): 2:1 subharmonic so appearances alternate vividly between smaller lurking & huge looming
-    const sizeWave=0.5+0.5*Math.cos((pt-3.5)*0.25);
-    const scale=lerp(3.15,lerp(1.38,3.25,sizeWave),roamK)*(0.78+0.22*riseEnv);
+    // Tiny at first (0.34..0.58), then slows down and swells/shrinks unpredictably between 0.68 and 2.65 ("忽大忽小")
+    const introScale=0.34+0.24*fastBlink;
+    const sizeWave=0.5+0.5*Math.sin(pt*0.42+Math.sin(pt*0.19)*1.6);
+    const roamScale=lerp(0.68,2.65,sizeWave);
+    const scale=lerp(introScale,roamScale,settleK);
     ph.scale=scale;
 
-    // Drifting inside the real rainforest tree corridor (z: -14.2..-20.6) so trunks & overhanging fronds truly occlude it!
-    const px=lerp(0.35,Math.sin((pt-3.5)*0.22)*10.4+Math.sin((pt-3.5)*0.09)*2.0,roamK);
-    const pz=lerp(-15.6,-17.4+Math.sin((pt-3.5)*0.27)*3.2,roamK);
-    const py=lerp(5.1,4.45+Math.sin(pt*0.48)*0.95+(scale-2.1)*0.38,roamK);
+    // During early rapid flickers, dart/jitter subtly across the dark tree gaps; then glide slowly through the corridor
+    const blinkSlot=Math.floor(pt*3.2);
+    const jitterX=Math.sin(blinkSlot*12.9898)*4.8;
+    const jitterY=Math.cos(blinkSlot*78.233)*1.1;
+    const roamX=Math.sin((pt-4.0)*0.21)*9.6+Math.sin((pt-4.0)*0.09)*2.2;
+    const roamZ=-16.8+Math.sin((pt-4.0)*0.26)*3.0;
+    const roamY=4.25+Math.sin(pt*0.46)*0.95+(scale-1.6)*0.32;
+    const px=lerp(jitterX,roamX,settleK);
+    const pz=lerp(-14.6-Math.abs(Math.sin(blinkSlot*4.1))*3.5,roamZ,settleK);
+    const py=lerp(3.6+jitterY,roamY,settleK);
     ph.root.position.set(px,py,pz);
     ph.root.scale.setScalar(scale);
 
@@ -3335,6 +3357,15 @@
     if(night<.75)updateForestInsects(rf.insects,s.time);
     updateHoopFireflies(rf.hoopFireflies,s.time,dt,firefly);
     updateShadowPhantom(rf,s.time,dt,firefly);
+    // Dynamic r187 physical sheen/IBL response on basketball leather: bioluminescent green with fireflies, spectral violet with Gengar
+    if(typeof matBall!=="undefined"&&matBall&&matBall.sheenColor){
+      const phK=rf.phantom&&rf.phantom.active?Math.min(1,(rf.phantom.glitch||0)*2.5):0;
+      const r=lerp(lerp(1.0,0.72,firefly),0.72,phK);
+      const g=lerp(lerp(0.82,0.96,firefly),0.48,phK);
+      const b=lerp(lerp(0.68,0.44,firefly),1.0,phK);
+      matBall.sheenColor.setRGB(r,g,b);
+      matBall.envMapIntensity=lerp(0.22,0.14,night)+firefly*0.08+phK*0.08;
+    }
   }
 
   function isPitchDarkBlind(){

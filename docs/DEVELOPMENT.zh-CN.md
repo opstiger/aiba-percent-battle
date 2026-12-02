@@ -21,6 +21,14 @@ await fetch("scripts/silence-browser.js").then(r => r.text()).then(eval);
 
 `scripts/smoke-browser.js`（全模式打完整一局的冒烟）已经内置调用。
 
+## Three.js r187
+
+正式入口从本地加载 `vendor/three.r187.aiba.js`，需要 WebGL 2。GLTFLoader 与 GTAOPass 随同一版本打包。AgX 默认启用，桌面完整画质使用半分辨率 GTAO；触屏和轻量画质保留原有画质预算。NBA 和复古剧院的枫木材质沿木纹加入各向异性高光。
+
+修改引擎兼容层后，用 `node scripts/build-three-r187.mjs` 重新构建本地包，再运行 `node scripts/stamp-versions.js && node scripts/check.js`。打包脚本锁定依赖版本，并仅为主后期和地板倒影的显示空间目标保留写入色调映射。其他离屏目标沿用 r187 默认行为。
+
+在项目根目录启动本地静态服务，再用 `AIBA_QA_URL=http://127.0.0.1:4176 node scripts/three-renderer.test.mjs` 验证全部球场。已安装 Playwright 时可直接运行，也可用 `AIBA_PLAYWRIGHT` 指向其父级 `node_modules/`。设置 `AIBA_RENDER_CAPTURE_DIR` 可保存静音对照截图。
+
 ## 看外观：viewer + 自动截图
 
 改装备/角色外观时，不要再进游戏、开更衣室、手改 CSS 把试衣镜放大了。

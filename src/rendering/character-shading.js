@@ -196,13 +196,14 @@
     vec3 edge=keyColor*aibaRimStrength*keySide*0.40+fillColor*aibaFillStrength*fillSide;
     gl_FragColor.rgb+=edge*rim*rim*rim*contact;
     // Use the normal map and existing skin, fabric and shoe roughness.
-    // Grazing fabric is broader and dimmer than the specular on smooth trim.
+    // Grazing fabric gets soft microfiber sheen under AgX while smooth trim keeps crisp specular.
     vec3 keyView=mat3(viewMatrix)*aibaSunDir;
     vec3 halfDir=normalize(normalize(aibaV)+keyView);
     float surfaceRoughness=clamp(roughnessFactor,0.0,1.0);
-    float sheen=pow(max(0.0,dot(normal,halfDir)),mix(42.0,9.0,surfaceRoughness));
-    float sheenStrength=mix(0.13,0.035,surfaceRoughness);
-    gl_FragColor.rgb+=keyColor*sheen*sheenStrength*keySide*aibaRimStrength*contact;
+    float sheen=pow(max(0.0,dot(normal,halfDir)),mix(42.0,8.5,surfaceRoughness));
+    float sheenStrength=mix(0.14,0.048,surfaceRoughness);
+    float clothSheen=pow(rim,2.4)*smoothstep(0.45,0.92,surfaceRoughness)*0.075;
+    gl_FragColor.rgb+=(keyColor*sheen*sheenStrength+mix(keyColor,diffuseColor.rgb+vec3(0.12),0.45)*clothSheen)*keySide*aibaRimStrength*contact;
   }else{
     gl_FragColor.rgb+=keyColor*rim*rim*rim*aibaRimStrength*keySide*0.21;
   }
@@ -264,7 +265,7 @@
         },()=>{
           if(typeof THREE.TextureLoader==="function"){
             new THREE.TextureLoader().load(_venueHdriPaths[key].replace(/\.hdr$/,".webp"),tex=>{
-              try{if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;_commitVenueHdri(key,tex);}catch(e){}
+              try{tex.colorSpace=THREE.SRGBColorSpace;_commitVenueHdri(key,tex);}catch(e){}
             },undefined,()=>{});
           }
         });
@@ -335,7 +336,7 @@
         }
       }
       const srcTex=new THREE.CanvasTexture(c);
-      srcTex.encoding=THREE.sRGBEncoding;
+      srcTex.colorSpace=THREE.SRGBColorSpace;
       const envTex=_pmremGen.fromEquirectangular(srcTex).texture;
       srcTex.dispose();
       _venueEnvCache.set(key,envTex);

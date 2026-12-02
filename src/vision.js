@@ -54,7 +54,8 @@ const VISION={
   supported:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),desired:false,enabled:false,loading:false,liveControl:true,
   aimMode:VISION_CONTROL_PREFERENCE==="visionAim",faceAim:0,
   stream:null,landmarker:null,modelPromise:null,lastPose:null,lastHands:[],lastPoseAt:0,lastHandAt:0,lastDraw:0,lastVideoTime:-1,raf:0,ownsCharge:false,lastSample:null,inferAvg:0,
-  machine:{phase:"idle",holdStart:0,chargeStart:0,lastSeen:0,cooldownUntil:0,releaseFlashUntil:0,chargeBaseY:0,releaseLineY:.32,power:0,lastPowerAt:0},
+  machine:{phase:"idle",holdStart:0,pocketPoseAt:0,chargeStart:0,lastSeen:0,cooldownUntil:0,releaseFlashUntil:0,chargeBaseY:0,releaseLineY:.32,power:0,lastPowerAt:0},
+  panoramicCall:{start:0,lastPose:0},
   body:{samples:[],startedAt:0,ready:false,noseY:.23,shoulderY:.39,hipY:.66,centerX:.5,shoulderW:.22,bodyH:.27,releaseLineY:.32,hipVisible:false,lastAt:0},
   tracking:{left:null,right:null,prevLeft:null,prevRight:null,lastValidAt:0,lastAnyAt:0},
   dock:{name:"",stance:"",lockedUntil:0},
@@ -69,6 +70,10 @@ const VISION={
 };
 const VISION_READY_HOLD_MS=120;
 const VISION_RELEASE_LOST_MS=140;
+const VISION_PANO_CALL_MS=240;
+const VISION_PANO_POCKET_MS=220;
+const VISION_PANO_MAX_POSE_GAP_MS=280;
+const VISION_PANO_LOST_MS=300;
 /* “看不到你”语音提示:必须连续丢失这么久才播,避免出手瞬间手腕出画就被念一次 */
 const VISION_LOST_PROMPT_MS=2000;
 const VISION_LOST_COOLDOWN_MS=9000;
@@ -109,13 +114,20 @@ function visionLostPromptActive(){
   if(G.state==="panoramic")return G.running&&!G.buzzed;
   return false;
 }
-function visionGameActive(){return (G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot"||G.state==="panoramic")&&G.canShoot&&!G.cutAway&&!G.battleCut;}
+function visionGameActive(){
+  if(G.state==="panoramic"){
+    return G.canShoot&&G.running&&!PAUSE.on&&!G.passCatch?.active&&
+      (VISION.ownsCharge||window.AIBAPanoramic?.visionStationary());
+  }
+  return (G.state==="round"||G.state==="tiebreak"||G.state==="battle"||G.state==="rackrush"||G.state==="lastshot")&&G.canShoot&&!G.cutAway&&!G.battleCut;
+}
 function resetVisionGesture(sm){
-  sm.phase="idle";sm.holdStart=0;sm.chargeStart=0;sm.lastSeen=0;sm.cooldownUntil=0;sm.releaseFlashUntil=0;
+  sm.phase="idle";sm.holdStart=0;sm.pocketPoseAt=0;sm.chargeStart=0;sm.lastSeen=0;sm.cooldownUntil=0;sm.releaseFlashUntil=0;
   sm.chargeBaseY=0;sm.releaseLineY=VISION.releaseLineY;sm.power=0;sm.lastPowerAt=0;
 }
 function visionResetTracking(resetBody){
   VISION.tracking={left:null,right:null,prevLeft:null,prevRight:null,lastValidAt:0,lastAnyAt:0};
+  VISION.panoramicCall.start=VISION.panoramicCall.lastPose=0;
   if(resetBody){
     VISION.body={samples:[],startedAt:0,ready:false,noseY:.23,shoulderY:.39,hipY:.66,centerX:.5,shoulderW:.22,bodyH:.27,releaseLineY:.32,hipVisible:false,lastAt:0};
     VISION.releaseLineY=.32;
@@ -135,7 +147,9 @@ function visionOffballState(){
 function visionGestureStep(sm,sample,now){
   const event={type:"none",phase:sm.phase,progress:0,power:sm.power||0};
   const offSt=visionOffballState();
-  const readyHoldMs=(offSt&&G.canShoot)?30:VISION_READY_HOLD_MS;
+  const panoramic=G.state==="panoramic";
+  const freshPose=VISION.lastPoseAt===now;
+  const readyHoldMs=panoramic?VISION_PANO_POCKET_MS:(offSt&&G.canShoot)?30:VISION_READY_HOLD_MS;
   if(sample.hasHands)sm.lastSeen=now;
   if(sm.phase==="cooldown"){
     if(now<sm.releaseFlashUntil){event.phase="release";event.progress=1;return event;}
@@ -145,18 +159,25 @@ function visionGestureStep(sm,sample,now){
   if(!sample.valid){
     const lostMs=sample.lostMs==null?9999:sample.lostMs;
     if(sm.phase==="charging"){
+      if(panoramic){
+        if(lostMs>=VISION_PANO_LOST_MS){
+          resetVisionGesture(sm);event.type="cancel";event.phase="idle";return event;
+        }
+        event.progress=clamp((sm.power||0)/100,0,1);return event;
+      }
       if(lostMs>VISION_RELEASE_LOST_MS){
         sm.phase="cooldown";sm.cooldownUntil=now+400;sm.releaseFlashUntil=now+220;
         event.type="release";event.auto=true;event.phase="release";event.progress=1;event.power=sm.power||0;return event;
       }
       event.phase=sm.phase;event.progress=clamp((sm.power||0)/100,0,1);event.power=sm.power||0;return event;
     }
-    if(sm.phase==="armed"&&lostMs>250){sm.phase="idle";sm.holdStart=0;}
+    if(sm.phase==="armed"&&(panoramic||lostMs>250)){sm.phase="idle";sm.holdStart=0;}
     event.phase=sm.phase;return event;
   }
   if(sm.phase==="idle"){
-    if(sample.readyEnter){
+    if(sample.readyEnter&&(!panoramic||freshPose)){
       sm.phase="armed";sm.holdStart=now;
+      if(panoramic)sm.pocketPoseAt=now;
       if(readyHoldMs<=35){
         // Catch-and-shoot instant charge in 5v5 off-ball mode!
         sm.phase="charging";sm.chargeStart=now;sm.lastPowerAt=now;sm.power=0;
@@ -168,8 +189,12 @@ function visionGestureStep(sm,sample,now){
   }
   if(sm.phase==="armed"){
     if(!sample.readyHold){sm.phase="idle";sm.holdStart=0;event.phase=sm.phase;return event;}
+    if(panoramic&&freshPose){
+      if(now-sm.pocketPoseAt>VISION_PANO_MAX_POSE_GAP_MS)sm.holdStart=now;
+      sm.pocketPoseAt=now;
+    }
     event.progress=clamp((now-sm.holdStart)/readyHoldMs,0,1);
-    if(now-sm.holdStart>=readyHoldMs){
+    if(now-sm.holdStart>=readyHoldMs&&(!panoramic||freshPose)){
       sm.phase="charging";sm.chargeStart=now;sm.lastPowerAt=now;sm.power=0;
       sm.chargeBaseY=sample.readyY||sample.liftY||VISION.body.hipY;sm.releaseLineY=sample.releaseLineY||VISION.releaseLineY;
       event.type="charge";event.progress=0;event.power=0;
@@ -184,6 +209,9 @@ function visionGestureStep(sm,sample,now){
       event.type="release";event.phase="release";event.progress=1;event.power=power;return event;
     }
     if(now-sm.chargeStart>2600){
+      if(panoramic){
+        resetVisionGesture(sm);event.type="cancel";event.phase="idle";event.progress=0;return event;
+      }
       sm.phase="cooldown";sm.cooldownUntil=now+400;sm.releaseFlashUntil=now+220;
       event.type="release";event.auto=true;event.phase="release";event.progress=1;event.power=power;return event;
     }
@@ -278,7 +306,20 @@ function visionInBodyReady(p,body,armed){
   const area=visionDynamicReadyArea(body),b=visionReadyAreaBounds(area,0);
   return p.x>=b.left&&p.x<=b.right&&p.y>=top&&p.y<=b.bottom;
 }
-function visionTrackWrists(lm,now){
+function visionTrackWrists(lm,now,poseAt=now){
+  const tr=VISION.tracking;
+  if(poseAt!==tr.poseAt){
+    visionRecordWrists(lm,poseAt);
+    tr.poseAt=poseAt;
+  }
+  const freshMs=G.state==="panoramic"?215:visionOffballState()?190:130;
+  const fresh=side=>{
+    const p=tr[side];if(!p||now-p.t>=330)return null;
+    return {...p,current:now-p.t<freshMs,age:now-p.t};
+  };
+  return {left:fresh("left"),right:fresh("right")};
+}
+function visionRecordWrists(lm,now){
   const tr=VISION.tracking,alpha=.45,raw={left:visionGoodPoint(lm,15,.32),right:visionGoodPoint(lm,16,.32)};
   let count=0;
   for(const side of ["left","right"]){
@@ -290,12 +331,6 @@ function visionTrackWrists(lm,now){
     tr[side]=prev?{x:prev.x*(1-alpha)+p.x*alpha,y:prev.y*(1-alpha)+p.y*alpha,t:now,raw:p}:{x:p.x,y:p.y,t:now,raw:p};
   }
   if(count){tr.lastValidAt=now;tr.lastAnyAt=now;}
-  const freshMs=visionOffballState()?190:130;
-  const fresh=side=>{
-    const p=tr[side];if(!p||now-p.t>=330)return null;
-    return {...p,current:now-p.t<freshMs,age:now-p.t};
-  };
-  return {left:fresh("left"),right:fresh("right"),count};
 }
 function visionWristCrossedRelease(side,line,now){
   const tr=VISION.tracking,p=tr[side],prev=tr["prev"+(side==="left"?"Left":"Right")];
@@ -310,23 +345,47 @@ function visionWristCrossedRelease(side,line,now){
   const projected=p.y+vy*Math.min(90,dt*1.5);
   return crossed||(prev.y>line&&p.y<prev.y-.012&&projected<=line);
 }
+function visionPanoramicPose(lm){
+  const body=visionBodyCandidate(lm);
+  if(!body)return null;
+  const {centerX,shoulderW,shoulderY,bodyH,noseY}=body;
+  const readyArea={
+    left:centerX-shoulderW*.58,right:centerX+shoulderW*.58,
+    top:shoulderY+bodyH*.48,bottom:shoulderY+bodyH*1.38
+  };
+  const left=visionGoodPoint(lm,15,.50),right=visionGoodPoint(lm,16,.50);
+  const callLine=noseY+bodyH*.045;
+  return {
+    readyArea,callLine,left,right,releaseLine:body.releaseLineY,
+    raised:!!((left&&left.y<=callLine)||(right&&right.y<=callLine)),
+    pocket:!!(left&&right&&visionPointInReadyArea(left,readyArea,0)&&visionPointInReadyArea(right,readyArea,0)&&
+      Math.abs(left.x-right.x)<=shoulderW*.85&&Math.abs(left.y-right.y)<=bodyH*.30)
+  };
+}
 function visionLandmarkSample(lm,handLandmarks,now){
   const poseFresh=now-(VISION.lastPoseAt||0)<450;
-  const body=visionUpdateBodyCalib(poseFresh?lm:null,now),tracked=poseFresh?visionTrackWrists(lm,now):{left:null,right:null,count:0};
+  const panoramic=G.state==="panoramic";
+  const body=visionUpdateBodyCalib(poseFresh?lm:null,now),tracked=poseFresh?visionTrackWrists(lm,now,panoramic?VISION.lastPoseAt:now):{left:null,right:null};
   const currentLeft=tracked.left&&tracked.left.current?tracked.left:null,currentRight=tracked.right&&tracked.right.current?tracked.right:null;
-  const wrists=[tracked.left,tracked.right].filter(Boolean),currentWrists=[currentLeft,currentRight].filter(Boolean),hasHands=currentWrists.length>0,lostMs=hasHands?0:now-(VISION.tracking.lastValidAt||0);
+  const wrists=[tracked.left,tracked.right].filter(Boolean),currentWrists=[currentLeft,currentRight].filter(Boolean),hasHands=currentWrists.length>0;
+  const lostMs=panoramic||!hasHands?now-(VISION.tracking.lastValidAt||0):0;
+  const panoPose=panoramic&&poseFresh?visionPanoramicPose(lm):null;
   const armed=VISION.machine.phase==="armed"||VISION.machine.phase==="charging";
-  const readyEnter=!!(currentLeft&&currentRight&&visionInBodyReady(currentLeft,body,false)&&visionInBodyReady(currentRight,body,false));
-  const readyHold=!!(currentLeft&&currentRight&&visionInBodyReady(currentLeft,body,true)&&visionInBodyReady(currentRight,body,true));
-  const releaseLine=VISION.releaseLineY;
-  const release=!!((currentLeft&&visionWristCrossedRelease("left",releaseLine,now))||(currentRight&&visionWristCrossedRelease("right",releaseLine,now)));
+  const readyEnter=panoramic?!!panoPose?.pocket:!!(currentLeft&&currentRight&&visionInBodyReady(currentLeft,body,false)&&visionInBodyReady(currentRight,body,false));
+  const readyHold=panoramic?readyEnter:!!(currentLeft&&currentRight&&visionInBodyReady(currentLeft,body,true)&&visionInBodyReady(currentRight,body,true));
+  const releaseLine=panoramic?(VISION.machine.phase==="charging"?VISION.machine.releaseLineY:
+    (panoPose?.releaseLine??body.releaseLineY)):VISION.releaseLineY;
+  const release=panoramic?!!(panoPose&&VISION.lastPoseAt===now&&
+    ((panoPose.left&&panoPose.left.y<=releaseLine)||(panoPose.right&&panoPose.right.y<=releaseLine))):
+    !!((currentLeft&&visionWristCrossedRelease("left",releaseLine,now))||
+       (currentRight&&visionWristCrossedRelease("right",releaseLine,now)));
   const liftSource=currentWrists.length?currentWrists:wrists;
   const liftY=liftSource.length?liftSource.reduce((m,p)=>Math.min(m,p.y),1):null;
   const readyY=currentLeft&&currentRight?(currentLeft.y+currentRight.y)*.5:liftY;
   const upperReady=poseFresh&&!!lm&&visionGoodPoint(lm,11,.32)&&visionGoodPoint(lm,12,.32);
   const valid=(body.ready||upperReady)&&(hasHands||((VISION.machine.phase==="charging"||VISION.machine.phase==="armed")&&lostMs<VISION_RELEASE_LOST_MS));
   const sample={valid,hasHands,ready:readyEnter,readyEnter,readyHold,release,handCount:wrists.length,palms:[],readyPoints:wrists,releasePoints:wrists,
-    liftY,readyY,lostMs,body,readyArea:visionDynamicReadyArea(body),releaseLineY:releaseLine,now};
+    liftY,readyY,lostMs,body,readyArea:panoPose?.readyArea||visionDynamicReadyArea(body),releaseLineY:releaseLine,now,panoPose};
   VISION.lastSample=sample;return sample;
 }
 function visionClampPx(v,min,max){return Math.max(min,Math.min(max,v));}
@@ -511,6 +570,10 @@ function visionSetUI(phase,label,progress){
   if(state)state.textContent=label;if(fill)fill.style.height=(clamp(progress||0,0,1)*100)+"%";
 }
 function visionPhaseLabel(step,sample){
+  if(window.AIBAPanoramic?.waitingForCall()){
+    return window.AIBAPanoramic.visionStationary()?"单手举到脸侧，稍停一下要球":"自由走位 · 停稳后举手要球";
+  }
+  if(G.state==="panoramic"&&(G.passCatch?.active||!G.canShoot))return G.passCatch?.active?"接球中":"投篮后可继续走位";
   if(sample&&sample.body&&!sample.body.ready)return"身体标定中";
   if(step.phase==="armed")return"双手锁定 "+Math.round(step.progress*100)+"%";
   if(step.phase==="charging"){
@@ -521,7 +584,7 @@ function visionPhaseLabel(step,sample){
   if(step.phase==="release")return"越线触发 · 出手";
   if(step.phase==="cooldown")return"动作复位";
   if(sample&&!sample.hasHands&&sample.lostMs>2000)return"回到画面中";
-  if(sample&&sample.handCount>0)return"双手放入下方蓄力框";
+  if(G.state==="panoramic")return "停稳 · 双手合到腰前蓄力";
   return"双手放入下方蓄力框";
 }
 function visionRoundedRect(g,x,y,w,h,r){
@@ -578,6 +641,8 @@ function drawVisionPose(lm,handLandmarks,sample,phase){
   const offSt=visionOffballState();
   if(offSt&&window.AIBALastShotSequence?.waitingForCall?.()){
     drawVisionOffballCallZone(g,w,h,offSt.offball);
+  }else if(window.AIBAPanoramic?.waitingForCall()){
+    if(sample?.panoPose)drawVisionReleaseLine(g,sample.panoPose.callLine,w,h,!!VISION.panoramicCall.start);
   }else{
     drawVisionReleaseLine(g,(sample&&sample.releaseLineY)||VISION.releaseLineY,w,h,phase==="charging"||phase==="release");
     drawVisionReadyArea(g,(sample&&sample.readyArea)||VISION.readyArea,w,h,"#70e8ff",phase==="armed");
@@ -664,6 +729,8 @@ function visionCadence(){
   if(offSt){
     // High-responsiveness cadence across off-ball run, pass flight, AND instant post-catch charge!
     drawMs=62;poseMs=36;mode=window.AIBALastShotSequence?.waitingForCall?.()?"offball":"gesture";
+  }else if(window.AIBAPanoramic?.waitingForCall()&&window.AIBAPanoramic.visionStationary()){
+    drawMs=100;poseMs=85;mode="call";
   }else if(active&&phase==="charging"){
     drawMs=82;poseMs=46;mode="gesture";
   }else if(active&&phase==="armed"){
@@ -729,6 +796,30 @@ function visionUpdateFaceAim(lm){
   VISION.faceAim=(VISION.faceAim||0)*.84+target*.16;
   return VISION.faceAim;
 }
+function advanceVisionGesture(sample,now){
+  const pano=window.AIBAPanoramic;
+  const call=VISION.panoramicCall;
+  const active=visionGameActive();
+  const canCall=VISION.liveControl&&pano?.waitingForCall()&&pano.visionStationary();
+  if(!canCall||!sample.panoPose?.raised){
+    call.start=call.lastPose=0;
+  }else if(now===VISION.lastPoseAt){
+    if(!call.start||now-call.lastPose>VISION_PANO_MAX_POSE_GAP_MS)call.start=now;
+    call.lastPose=now;
+    if(now-call.start>=VISION_PANO_CALL_MS&&pano.requestPass()){
+      call.start=call.lastPose=0;
+      VISION.faceAim=0;
+    }
+  }
+  const canAdvance=G.state==="diff"||G.state==="menu"||active;
+  if(!canAdvance){resetVisionGesture(VISION.machine);cancelVisionOwnedCharge();}
+  const step=canAdvance?visionGestureStep(VISION.machine,sample,now):{
+    type:"none",phase:"idle",progress:call.start?clamp((now-call.start)/VISION_PANO_CALL_MS,0,1):0
+  };
+  handleVisionGesture(step);
+  syncVisionOwnedPower(step);
+  return step;
+}
 function visionFrame(now){
   if(!VISION.desired)return;VISION.raf=requestAnimationFrame(visionFrame);
   if(!VISION.enabled||!VISION.landmarker)return;
@@ -755,11 +846,7 @@ function visionFrame(now){
   catch(e){visionSetUI("error","识别暂时中断",0);return;}
   visionUpdateFaceAim(VISION.lastPose);
   const sample=visionLandmarkSample(VISION.lastPose,VISION.lastHands,now);
-  const canAdvance=G.state==="diff"||G.state==="menu"||visionGameActive();
-  if(!canAdvance){resetVisionGesture(VISION.machine);cancelVisionOwnedCharge();}
-  const step=canAdvance?visionGestureStep(VISION.machine,sample,now):{type:"none",phase:"idle",progress:0};
-  handleVisionGesture(step);
-  syncVisionOwnedPower(step);
+  const step=advanceVisionGesture(sample,now);
   /* 提示只看 sample.valid(真的追踪不到人),不能看 sample.ready —— 后者是“双手在
      蓄力框内”,每次抬手出手都会变 false,会导致每投一球就被提示一次。
      并且只在正式比赛 GO 之后到结束之前启用。模式选择、赛前倒计时、练习教学、
@@ -799,7 +886,9 @@ function visionFrame(now){
     visionSetUI(step.phase,offball?"横移摆脱 · 双手举过肩要球":visionPhaseLabel(step,sample),blindCharge?0:step.progress);
     if(visionGameActive()){
       const hint=$("hint");
-      if(hint)hint.textContent=step.phase==="armed"?"双手保持在髋线下方":(step.phase==="charging"?"任一只手快速越过上方出手线":(step.phase==="release"?"出手!":"双手进入下方蓄力区 0.12 秒"));
+      if(hint)hint.textContent=step.phase==="charging"?"任一只手快速越过上方出手线":
+        step.phase==="release"?"出手!":G.state==="panoramic"?"双手合到腰前蓄力":
+        step.phase==="armed"?"双手保持在髋线下方":"双手进入下方蓄力区 0.12 秒";
     }
     document.documentElement.dataset.visionPhase=step.phase;
     document.documentElement.dataset.visionReady=sample.ready?"1":"0";
@@ -851,7 +940,7 @@ function disableVisionControl(event){
   refreshControlPanel();
 }
 function suspendVisionControl(){
-  VISION.desired=false;VISION.enabled=false;VISION.loading=false;VISION.faceAim=0;if(aimArcLine)aimArcLine.visible=false;if(aimArcDots)aimArcDots.visible=false;if(aimTargetRing)aimTargetRing.visible=false;cancelAnimationFrame(VISION.raf);cancelVisionOwnedCharge();
+  VISION.desired=false;VISION.enabled=false;VISION.loading=false;VISION.faceAim=0;hideAimArc();cancelAnimationFrame(VISION.raf);cancelVisionOwnedCharge();
   if(VISION.stream)VISION.stream.getTracks().forEach(t=>t.stop());VISION.stream=null;const video=$("visionVideo");if(video)video.srcObject=null;
   visionResetTracking(true);resetVisionGesture(VISION.machine);VISION.lastSample=null;VISION.lastPose=null;VISION.lastHands=[];VISION.lastPoseAt=0;VISION.lastHandAt=0;VISION.lastDraw=0;VISION.lastVideoTime=-1;VISION.inferAvg=0;$("visionPreview").style.display="none";
   VISION.orientationBlocked=false;document.documentElement.dataset.visionControl="off";delete document.documentElement.dataset.visionPhase;delete document.documentElement.dataset.visionReady;delete document.documentElement.dataset.visionHands;delete document.documentElement.dataset.visionFrame;
@@ -869,18 +958,131 @@ function visionModeMarkup(){
 VISION.fold.on=visionFoldLoad();
 Object.assign(window,{toggleVisionFold,setVisionFold});
 const AIM_ARC_SEGS=20;
-let aimArcLine=null,aimArcDots=null,aimTargetRing=null,_aimP0=null;
+let aimArcLine=null,aimArcDots=null,aimTargetRing=null,panoramicAimGuide=null,_aimP0=null;
+function hideAimArc(){
+  if(aimArcLine)aimArcLine.visible=false;
+  if(aimArcDots)aimArcDots.visible=false;
+  if(aimTargetRing)aimTargetRing.visible=false;
+  if(panoramicAimGuide)panoramicAimGuide.visible=false;
+}
+function makePanoramicAimGuide(){
+  // The first quad marks the landing point. Five optional ticks describe the arc when its screen projection has a visible bend.
+  const marks=[1,.26,.39,.52,.65,.78];
+  const geometry=new THREE.InstancedBufferGeometry();
+  geometry.instanceCount=marks.length;
+  geometry.setIndex([0,1,2,2,1,3]);
+  geometry.setAttribute("position",new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,-1,1,0,1,1,0],3));
+  geometry.setAttribute("aTime",new THREE.InstancedBufferAttribute(new Float32Array(marks),1));
+  const material=new THREE.ShaderMaterial({
+    uniforms:{
+      uViewport:{value:new THREE.Vector2()},
+      uStart:{value:new THREE.Vector3()},
+      uLanding:{value:new THREE.Vector3()},
+      uLift:{value:1}
+    },
+    transparent:true,depthWrite:false,toneMapped:false,
+    vertexShader:`
+      uniform vec2 uViewport;
+      uniform vec3 uStart, uLanding;
+      uniform float uLift;
+      attribute float aTime;
+      varying vec2 vPixel;
+      varying float vTarget, vOpacity;
+      vec4 arcClip(float t){
+        vec3 p=mix(uStart,uLanding,t);
+        p.y+=uLift*t*(1.0-t);
+        return projectionMatrix*modelViewMatrix*vec4(p,1.0);
+      }
+      vec2 screenPoint(vec4 p){return p.xy/p.w*uViewport*0.5;}
+      void main(){
+        gl_Position=vec4(2.0,2.0,2.0,1.0);
+        vec4 clip=arcClip(aTime);
+        if(clip.w<=0.01)return;
+        vTarget=step(0.99,aTime);
+        vOpacity=1.0;
+        vec2 offset;
+        if(vTarget>0.5){
+          vPixel=position.xy*vec2(12.0,7.0);
+          offset=vPixel;
+          // Keep the two marks legible just in front of the rim geometry.
+          clip.z-=0.0006*clip.w;
+        }else{
+          float peak=clamp(0.5+(uLanding.y-uStart.y)/(2.0*uLift),0.2,0.85);
+          vec4 a=arcClip(0.14), b=arcClip(peak), c=arcClip(0.96), next=arcClip(aTime+0.025);
+          if(min(min(a.w,b.w),min(c.w,next.w))<=0.01)return;
+          vec2 start=screenPoint(a), apex=screenPoint(b), finish=screenPoint(c);
+          vec2 span=finish-start, rise=apex-start;
+          float width=max(max(start.x,apex.x),finish.x)-min(min(start.x,apex.x),finish.x);
+          float bend=abs(span.x*rise.y-span.y*rise.x)/max(length(span),1.0);
+          // An edge-on parabola collapses into a narrow column. Fade out the marks in that view.
+          vOpacity=smoothstep(36.0,61.0,width)*smoothstep(10.0,20.0,bend);
+          if(vOpacity<0.01)return;
+          vec2 tangent=screenPoint(next)-screenPoint(clip);
+          tangent/=max(length(tangent),0.01);
+          vec2 normal=vec2(-tangent.y,tangent.x);
+          vPixel=position.xy*vec2(2.5,4.6);
+          offset=tangent*vPixel.x+normal*vPixel.y;
+        }
+        clip.xy+=offset*(2.0/uViewport)*clip.w;
+        gl_Position=clip;
+      }`,
+    fragmentShader:`
+      varying vec2 vPixel;
+      varying float vTarget, vOpacity;
+      float segmentDistance(vec2 p,vec2 a,vec2 b){
+        vec2 v=b-a;
+        return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.0,1.0));
+      }
+      void main(){
+        vec2 p=abs(vPixel);
+        float distance=vTarget>0.5?
+          segmentDistance(p,vec2(5.1,0.0),vec2(8.8,3.3)):
+          length(vec2(p.x,max(0.0,p.y-2.0)));
+        float core=1.0-smoothstep(0.58,1.3,distance);
+        float edge=1.0-smoothstep(1.25,2.05,distance);
+        vec3 ink=vec3(0.019,0.042,0.063), ice=vec3(0.65,0.91,0.99);
+        float alpha=max(edge*0.75,core*0.98);
+        gl_FragColor=vec4(mix(ink,ice,core),alpha*vOpacity*(vTarget>0.5?1.0:0.58));
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.name="panoramicAimGuide";mesh.frustumCulled=false;mesh.renderOrder=18;
+  scene.add(mesh);
+  return mesh;
+}
 function updateAimArc(){
   if(typeof THREE==="undefined"||typeof scene==="undefined"||typeof HOOP==="undefined"||typeof P==="undefined")return;
+  const panoramic=G.state==="panoramic";
+  const panoVisible=panoramic&&G.running&&!PAUSE.on&&!G.passCatch?.active;
   const offSt=visionOffballState();
   const offIncoming=!!(offSt&&offSt.pass&&!offSt.pass.intercepted);
-  const show=!!(VISION.enabled&&VISION.aimMode&&typeof G!=="undefined"&&G&&(G.canShoot||G.charging||offIncoming)&&!G.moving&&!cosmicShotInFlight());
+  const show=VISION.enabled&&VISION.aimMode&&(G.canShoot||G.charging||offIncoming)&&!G.moving&&
+    (!panoramic||panoVisible)&&!cosmicShotInFlight();
   if(!show){
-    if(aimArcLine)aimArcLine.visible=false;
-    if(aimArcDots)aimArcDots.visible=false;
-    if(aimTargetRing)aimTargetRing.visible=false;
+    hideAimArc();
     return;
   }
+  if(!_aimP0)_aimP0=new THREE.Vector3();
+  if(!offIncoming&&typeof ballWorldPos==="function")ballWorldPos(_aimP0);
+  else _aimP0.set(P.pos.x,2.05,P.pos.z);
+  const dx=HOOP.x-_aimP0.x,dz=HOOP.z-_aimP0.z,dist=Math.max(.5,Math.hypot(dx,dz));
+  const yaw=(VISION.faceAim||0)*(Math.PI/4),lat=dist*Math.tan(yaw);
+  const tx=HOOP.x+dz/dist*lat,ty=HOOP.y,tz=HOOP.z-dx/dist*lat;
+  const shot=typeof curShot==="function"?curShot():null;
+  const tf=typeof shotFlightTime==="function"?shotFlightTime(0.78+dist*0.062,G.myStar,shot):0.95;
+  if(panoramic){
+    hideAimArc();
+    if(!panoramicAimGuide)panoramicAimGuide=makePanoramicAimGuide();
+    const guide=panoramicAimGuide.material.uniforms;
+    guide.uViewport.value.set(innerWidth,innerHeight);
+    guide.uStart.value.copy(_aimP0);
+    guide.uLanding.value.set(tx,ty,tz);
+    guide.uLift.value=4.9*tf*tf;
+    panoramicAimGuide.visible=true;
+    return;
+  }
+  if(panoramicAimGuide)panoramicAimGuide.visible=false;
   if(!aimArcLine){
     const g=new THREE.BufferGeometry();
     g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(AIM_ARC_SEGS*2*3),3));
@@ -910,17 +1112,7 @@ function updateAimArc(){
     aimTargetRing.name="visionAimRing";aimTargetRing.frustumCulled=false;aimTargetRing.renderOrder=19;
     scene.add(aimTargetRing);
 
-    _aimP0=new THREE.Vector3();
   }
-  if(!offIncoming&&typeof ballWorldPos==="function")ballWorldPos(_aimP0);
-  else _aimP0.set(P.pos.x,2.05,P.pos.z);
-  const dx=HOOP.x-_aimP0.x,dz=HOOP.z-_aimP0.z,dist=Math.max(.5,Math.hypot(dx,dz));
-  const dirX=dx/dist,dirZ=dz/dist,perpX=dirZ,perpZ=-dirX;
-  const yaw=(VISION.faceAim||0)*(Math.PI/4);
-  const lat=dist*Math.tan(yaw);
-  const tx=HOOP.x+perpX*lat,ty=HOOP.y,tz=HOOP.z+perpZ*lat;
-  const shot=typeof curShot==="function"?curShot():null;
-  const tf=typeof shotFlightTime==="function"?shotFlightTime(0.78+dist*0.062,typeof G!=="undefined"?G.myStar:null,shot):0.95;
   const vx=(tx-_aimP0.x)/tf,vy=(ty-_aimP0.y)/tf+4.9*tf,vz=(tz-_aimP0.z)/tf;
   const arr=aimArcLine.geometry.attributes.position.array;
   const dArr=aimArcDots.geometry.attributes.position.array;
@@ -938,8 +1130,8 @@ function updateAimArc(){
     arr[j+3]=_aimP0.x+vx*t1;arr[j+4]=_aimP0.y+vy*t1-4.9*t1*t1;arr[j+5]=_aimP0.z+vz*t1;
     dArr[i*3]=x0;dArr[i*3+1]=y0;dArr[i*3+2]=z0;
   }
-  aimArcLine.geometry.attributes.position.needsUpdate=true;
   aimArcLine.visible=true;
+  aimArcLine.geometry.attributes.position.needsUpdate=true;
   aimArcDots.geometry.attributes.position.needsUpdate=true;
   aimArcDots.material.uniforms.uColor.value.setHex(arcColor);
   aimArcDots.material.uniforms.uAlpha.value=bold?.95:.0;

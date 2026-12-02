@@ -334,20 +334,19 @@ function pregameBuildActors(opts){
 function pregameBuildShots(opts){
   const shots=[],actors=PREGAME.actors;
   const hero=actors[0],rival=actors[1]||actors[0];
-  /* 精简 3 幕赛前热身秀(~6.5s)：
-     1) 主角热身投篮/热舞亮相（稳健推轨）
-     2) 招牌 T台 Air Jordan 飞跃暴扣（慢镜定格展现 AJ 空中舒展姿态）
-     3) 赛前收尾定格（双人对位或单人致意），干净利落切入比赛 */
+  /* 干净流畅的 2 幕完整赛前热身秀(~6.0s)，给足每幕时长让动作完完整整起手、发力、收势，杜绝半途硬切：
+     1) 招牌 T台 Air Jordan 飞跃暴扣(3.10s 完整助跑→空中舒展→砸框→落地缓冲站稳)
+     2) 有对手时切对手完整亮相(2.85s)，单人时主角完整热身投篮或致意(2.90s)；
+        鲜花草甸若已走 5.2s 希区柯克长镜头，则直接接完整暴扣即可收场。 */
   const hasRival=rival!==hero&&rival.role!=="teammate"&&(!rival.guy||rival.guy!==passer);
-  const openerAction=Math.random()<0.55?"shoot":"dance";
-  const plan=[
-    {actor:hero,action:openerAction,cam:"whipPush",dur:2.05,side:1,group:false,speedRamp:false},
-    {actor:hero,action:"dunk",cam:"dunkBulletCam",dur:2.45,side:1,group:false,speedRamp:true},
-    {actor:hasRival?rival:hero,action:"dance",cam:"lowHeroArc",dur:1.95,side:-1,group:false,speedRamp:false}
+  const isMeadowHitchcock=typeof currentScenePreset==="string"&&currentScenePreset==="flowerCourt"&&window.AIBAMeadowIntro;
+  const plan=isMeadowHitchcock?[
+    {actor:hero,action:"hitchcock",cam:"meadowHitchcock",dur:5.2,side:1,group:false,speedRamp:false},
+    {actor:hero,action:"dunk",cam:"dunkBulletCam",dur:3.10,side:1,group:false,speedRamp:true}
+  ]:[
+    {actor:hero,action:"dunk",cam:"dunkBulletCam",dur:3.10,side:1,group:false,speedRamp:true},
+    {actor:hasRival?rival:hero,action:hasRival?"dance":(Math.random()<0.55?"shoot":"dance"),cam:"lowHeroArc",dur:hasRival?2.85:2.90,side:-1,group:false,speedRamp:false}
   ];
-  if(typeof currentScenePreset==="string"&&currentScenePreset==="flowerCourt"&&window.AIBAMeadowIntro){
-    plan.unshift({actor:hero,action:"hitchcock",cam:"meadowHitchcock",dur:5.2,side:1,group:false,speedRamp:false});
-  }
   let t=0;const usedClips=[];
   for(let i=0;i<plan.length;i++){
     const item=plan[i],actor=item.actor||hero;
@@ -680,11 +679,15 @@ function pregameAnimate(actor,action,u,seg){
     ensurePregameDanceClip(seg,actor,usedSoFar);
     const isSecond=seg.group&&actor!==seg.actor&&seg.clip2;
     const clipId=isSecond?seg.clip2:seg.clip;
-    const dStart=isSecond?(seg.danceStart2||0):(seg.danceStart||0);
-    const smp=window.AIBADance&&clipId?AIBADance.sample(clipId,dStart+u*seg.dur):null;
+    const clipInfo=window.AIBADance&&clipId?AIBADance.clips[clipId]:null;
+    // Play cleanly from clip start when clip length fits nicely, with generous ease-in/out so moves finish naturally
+    const useFullClip=clipInfo&&clipInfo.dur&&clipInfo.dur<=seg.dur*1.28;
+    const dStart=useFullClip?0:(isSecond?(seg.danceStart2||0):(seg.danceStart||0));
+    const sampleT=useFullClip?(u*clipInfo.dur):(dStart+u*seg.dur);
+    const smp=window.AIBADance&&clipId?AIBADance.sample(clipId,sampleT):null;
     if(smp){
-      const w=smoothRange(0,.10,u)*(1-smoothRange(.90,1,u));
-      const hasRig=pregameHasSkinnedRig(guy),skinned=pregameSkinned(guy,actor),clipInfo=AIBADance.clips[clipId];
+      const w=smoothRange(0,.16,u)*(1-smoothRange(.82,1,u));
+      const hasRig=pregameHasSkinnedRig(guy),skinned=pregameSkinned(guy,actor);
       if(!hasRig&&clipInfo&&clipInfo.vox_ok)AIBADance.applyVox(guy,smp.vox,w);   // 写实皮套走骨骼,方块人才走关节参数
       if(hasRig||skinned){
         if(!guy._danceQ)guy._danceQ=new Float32Array(smp.q.length);

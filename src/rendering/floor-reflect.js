@@ -51,7 +51,7 @@
       vec2 ruv=ndc*.5+.5;
       float rough=.38;
       #ifdef USE_CLEARCOAT_ROUGHNESSMAP
-        rough=texture2D(clearcoatRoughnessMap,vUv).g;
+        rough=texture2D(clearcoatRoughnessMap,vClearcoatRoughnessMapUv).g;
       #endif
       vec2 along=(aibaReflGrain.xy-ndc*aibaReflGrain.z)/aibaReflTexel;
       along*=inversesqrt(max(dot(along,along),.001));
@@ -134,7 +134,7 @@
     if(!rt||rt.width!==w||rt.height!==h){
       if(rt)rt.dispose();
       rt=new THREE.WebGLRenderTarget(w,h,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat});
-      rt.texture.encoding=renderer.outputEncoding;
+      rt.aibaDisplayColorSpace=renderer.outputColorSpace;
       uniforms.aibaRefl.value=rt.texture;
       uniforms.aibaReflTexel.value.set(1/w,1/h);
     }

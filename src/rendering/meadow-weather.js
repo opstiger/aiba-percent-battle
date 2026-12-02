@@ -242,7 +242,7 @@
           vec3 col=alpineSky(ray,cameraPosition);
           gl_FragColor=vec4(col,1.0);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     const sky=new THREE.Mesh(new THREE.SphereGeometry(485,40,24),mat);
@@ -331,7 +331,7 @@
           vec3 cool=vec3(.27,.34,.41)*(1.0-.75*meadowStorm.y),warm=mix(vec3(.83,.66,.42),vec3(.94,.52,.22),meadowSky.y);
           gl_FragColor=vec4(mix(cool,warm,shaft/max(.001,mist+shaft)),border*(mist+shaft));
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     const group=new THREE.Group(),geo=new THREE.PlaneGeometry(142,31);
@@ -483,7 +483,7 @@
           float alpha=clamp(pow(density,1.06)*weatherVis*vMeta.y*summitClear,0.0,.94);
           gl_FragColor=vec4(cloudCol,alpha);
           #include <tonemapping_fragment>
-          #include <encodings_fragment>
+          #include <colorspace_fragment>
         }`
     });
     // 3 concentric 360-degree undulating cloud rings:

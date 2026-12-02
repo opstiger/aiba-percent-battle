@@ -1,6 +1,7 @@
 "use strict";
 
 (function(){
+  let fatalGraphics=false;
   function showErr(msg){
     let d=document.getElementById("bootErr");
     if(!d){
@@ -14,13 +15,21 @@
   }
 
   window.addEventListener("error",function(e){
+    if(fatalGraphics)return;
+    if(e.error?.code==="AIBA_WEBGL2_UNAVAILABLE"){
+      fatalGraphics=true;
+      showErr(e.error.message);
+      return;
+    }
     showErr((e.error&&e.error.stack)||e.message||String(e));
   });
   window.addEventListener("unhandledrejection",function(e){
+    if(fatalGraphics)return;
     showErr("Promise: "+((e.reason&&e.reason.stack)||e.reason));
   });
   if(typeof THREE==="undefined"){
-    showErr("无法加载 3D 引擎 three.js。\n通常是网络/CDN 被拦截。\n请联网后重试,或在能访问 unpkg/jsdelivr 的网络下打开。");
+    fatalGraphics=true;
+    showErr("无法加载随游戏提供的 Three.js r187 文件。请刷新页面后重试。");
   }
 })();
 

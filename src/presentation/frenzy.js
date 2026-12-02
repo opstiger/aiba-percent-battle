@@ -60,7 +60,7 @@
       const geo=new T.PlaneGeometry(.95,1.18),per=Math.ceil(M/3);
       for(let k=0;k<3;k++){
         const cv=document.createElement("canvas");cv.width=128;cv.height=160;const g=cv.getContext("2d");
-        const tex=new T.CanvasTexture(cv);tex.encoding=T.sRGBEncoding;
+        const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
         const m=new T.InstancedMesh(geo,new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,fog:false}),per);
         m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.visible=false;m.name="frenzyPosters";indoorRoot.add(m);
         posters.push({m,g,tex,per});

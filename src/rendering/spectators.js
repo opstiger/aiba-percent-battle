@@ -134,21 +134,20 @@ function canUseVatCrowd(){
 function loadVatCrowdAssets(){
   if(_vatCrowd.ready||_vatCrowd.loading||_vatCrowd.failed||!canUseVatCrowd())return;
   _vatCrowd.loading=true;
-  ensureGLTFLoader(()=>{
-    let geoDone=false,texDone=false,metaDone=false;
-    const finish=()=>{
-      if(!geoDone||!texDone||!metaDone)return;
-      const meta=_vatCrowd.meta;
-      const minV=new THREE.Vector3(meta.min[0],meta.min[1],meta.min[2]);
-      const rngV=new THREE.Vector3(meta.max[0]-meta.min[0],meta.max[1]-meta.min[1],meta.max[2]-meta.min[2]);
-      const mat=new THREE.MeshLambertMaterial({color:0xffffff});
-      mat.onBeforeCompile=shader=>{
-        shader.uniforms.uVatTex={value:_vatCrowd.vatTex};
-        shader.uniforms.uVatMin={value:minV};
-        shader.uniforms.uVatRange={value:rngV};
-        shader.uniforms.uVatRows={value:meta.rows||224.0};
-        shader.vertexShader=shader.vertexShader
-          .replace("#include <common>",`#include <common>
+  let geoDone=false,texDone=false,metaDone=false;
+  const finish=()=>{
+    if(!geoDone||!texDone||!metaDone)return;
+    const meta=_vatCrowd.meta;
+    const minV=new THREE.Vector3(meta.min[0],meta.min[1],meta.min[2]);
+    const rngV=new THREE.Vector3(meta.max[0]-meta.min[0],meta.max[1]-meta.min[1],meta.max[2]-meta.min[2]);
+    const mat=new THREE.MeshLambertMaterial({color:0xffffff});
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.uVatTex={value:_vatCrowd.vatTex};
+      shader.uniforms.uVatMin={value:minV};
+      shader.uniforms.uVatRange={value:rngV};
+      shader.uniforms.uVatRows={value:meta.rows||224.0};
+      shader.vertexShader=shader.vertexShader
+        .replace("#include <common>",`#include <common>
 uniform sampler2D uVatTex;
 uniform vec3 uVatMin;
 uniform vec3 uVatRange;
@@ -160,7 +159,7 @@ attribute vec3 aVatShirt;
 attribute vec3 aVatPants;
 attribute vec3 aVatAccent;
 varying vec3 vVatColor;`)
-          .replace("#include <begin_vertex>",`
+        .replace("#include <begin_vertex>",`
 float _f0 = floor(clamp(aVatAnim.y, 0.0, 31.0));
 float _f1 = min(31.0, _f0 + 1.0);
 float _fr = clamp(aVatAnim.y - _f0, 0.0, 1.0);
@@ -183,44 +182,43 @@ else if (_pid < 5.5) _vc = aVatSkin;
 else _vc = aVatHair;
 float _ao = clamp(0.76 + transformed.y * 0.17, 0.72, 1.05);
 vVatColor = _vc * _ao;`);
-        shader.fragmentShader=shader.fragmentShader
-          .replace("#include <common>",`#include <common>
+      shader.fragmentShader=shader.fragmentShader
+        .replace("#include <common>",`#include <common>
 varying vec3 vVatColor;`)
-          .replace("#include <color_fragment>",`#include <color_fragment>
+        .replace("#include <color_fragment>",`#include <color_fragment>
 diffuseColor.rgb *= vVatColor;`)
-          .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+        .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
 /* 球馆暖色地板漫反射补光：防止背光面或深色衣肤掉成“全黑黑影”，同时保持自然立体明暗 */
 totalEmissiveRadiance += vVatColor * 0.26;`);
-      };
-      mat.customProgramCacheKey=()=>"aiba_spectator_vat_v2";
-      _vatCrowd.mat=mat;
-      _vatCrowd.ready=true;
-      _vatCrowd.loading=false;
-      rebuildVatCrowdMesh();
-      rebuildSpectatorInstances();
     };
-    const fail=err=>{console.warn("VAT crowd load failed:",err);_vatCrowd.failed=true;_vatCrowd.loading=false;};
-    new THREE.GLTFLoader().load("assets/models/spectator_vat.glb",gltf=>{
-      let found=null;
-      gltf.scene.traverse(ch=>{if(ch.isMesh&&!found)found=ch;});
-      if(!found)return fail("no mesh in spectator_vat.glb");
-      _vatCrowd.baseGeo=found.geometry;
-      geoDone=true;finish();
-    },undefined,fail);
-    new THREE.TextureLoader().load("assets/models/spectator_vat.png",tex=>{
-      tex.flipY=false;
-      tex.minFilter=THREE.NearestFilter;
-      tex.magFilter=THREE.NearestFilter;
-      tex.generateMipmaps=false;
-      tex.wrapS=THREE.ClampToEdgeWrapping;
-      tex.wrapT=THREE.ClampToEdgeWrapping;
-      _vatCrowd.vatTex=tex;
-      texDone=true;finish();
-    },undefined,fail);
-    fetch("assets/models/spectator_vat.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{
-      _vatCrowd.meta=j;metaDone=true;finish();
-    }).catch(fail);
-  });
+    mat.customProgramCacheKey=()=>"aiba_spectator_vat_v2";
+    _vatCrowd.mat=mat;
+    _vatCrowd.ready=true;
+    _vatCrowd.loading=false;
+    rebuildVatCrowdMesh();
+    rebuildSpectatorInstances();
+  };
+  const fail=err=>{console.warn("VAT crowd load failed:",err);_vatCrowd.failed=true;_vatCrowd.loading=false;};
+  new THREE.GLTFLoader().load("assets/models/spectator_vat.glb",gltf=>{
+    let found=null;
+    gltf.scene.traverse(ch=>{if(ch.isMesh&&!found)found=ch;});
+    if(!found)return fail("no mesh in spectator_vat.glb");
+    _vatCrowd.baseGeo=found.geometry;
+    geoDone=true;finish();
+  },undefined,fail);
+  new THREE.TextureLoader().load("assets/models/spectator_vat.png",tex=>{
+    tex.flipY=false;
+    tex.minFilter=THREE.NearestFilter;
+    tex.magFilter=THREE.NearestFilter;
+    tex.generateMipmaps=false;
+    tex.wrapS=THREE.ClampToEdgeWrapping;
+    tex.wrapT=THREE.ClampToEdgeWrapping;
+    _vatCrowd.vatTex=tex;
+    texDone=true;finish();
+  },undefined,fail);
+  fetch("assets/models/spectator_vat.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{
+    _vatCrowd.meta=j;metaDone=true;finish();
+  }).catch(fail);
 }
 
 function rebuildVatCrowdMesh(){
@@ -382,37 +380,94 @@ function makeVatSpec(idx,cfg){
   };
 }
 
+const _crowdMomentum={streak:0,lastMakeAt:-99};
+
+function _fanArchetype(idx){
+  // Deterministic dispersed fan personality across sections: ~16% diehard, ~54% regular, ~30% chill
+  const h=(((Math.sin((idx+1)*12.9898)*43758.5453)%1)+1)%1;
+  if(h<0.16)return "diehard";
+  if(h<0.70)return "regular";
+  return "chill";
+}
+
 function triggerVatCrowdEvent(kind,points){
   if(!_vatCrowd.people.length)return;
-  const big=(points||0)>=5||kind==="final"||kind==="streak";
+  const now=crowd.clock||0;
   const miss=kind==="miss"||kind==="oppMiss";
+  if(miss){
+    _crowdMomentum.streak=0;
+  }else{
+    if(now-_crowdMomentum.lastMakeAt>16)_crowdMomentum.streak=1;
+    else _crowdMomentum.streak++;
+    _crowdMomentum.lastMakeAt=now;
+  }
+  const streak=miss?0:Math.max(_crowdMomentum.streak,(typeof G!=="undefined"&&G&&G.streak)||0);
+  const big=(points||0)>=5||kind==="final"||kind==="streak"||streak>=4;
   const list=_vatCrowd.people;
   for(let i=0;i<list.length;i++){
     const p=list[i];
-    const r=((Math.sin((i+1)*73.17+(crowd.clock||0)*19.3)*43758.5453)%1+1)%1;
-    /* 奇偶邻座错峰触发(+0.22s)，防止相邻观众同一帧挥臂互插，同时让波浪更自然 */
-    p.vatDelay=0.03+r*(big?0.34:0.46)+(i%2)*0.22;
+    if(!p.fanType)p.fanType=_fanArchetype(i);
+    const r=(((Math.sin((i+1)*73.17+now*19.3+streak*11.7)*43758.5453)%1)+1)%1;
+    const r2=(((Math.sin((i+1)*191.3+now*7.9)*43758.5453)%1)+1)%1;
     if(p.seated){
-      /* 严格位置约束：坐席 VIP 仅在 sit_stand_clap / sit_stand_fist_pump / sit_fist_pump / sit_idle 中切换，绝不跳舞 */
       if(miss){
-        p.vatNextClip="sit_idle";
-        p.vatNextLoop=true;
-        p.vatNextSpeed=1.35;
-      }else{
-        const standChance=big?0.74:0.56;
-        if(r<standChance){
-          p.vatNextClip=(i%2===0)?"sit_stand_clap":"sit_stand_fist_pump";
-        }else{
-          p.vatNextClip="sit_fist_pump";
+        // Only a small fraction of already-seated/diehard fans react subtly on misses; never snap-reset someone mid-stand
+        const isStanding=p.vatClip==="sit_stand_clap"||p.vatClip==="sit_stand_fist_pump";
+        if(!isStanding&&r<0.28){
+          p.vatDelay=0.10+r2*0.45;
+          p.vatNextClip="sit_idle";
+          p.vatNextLoop=true;
+          p.vatNextSpeed=1.18;
         }
+        continue;
+      }
+      // Tiered stand-up & seated-clap probabilities by fan archetype & streak momentum
+      let standChance=0,sitCheerChance=0;
+      if(p.fanType==="diehard"){
+        standChance=big?0.86:(streak>=3?0.74:(streak===2?0.58:0.42));
+        sitCheerChance=0.88;
+      }else if(p.fanType==="regular"){
+        standChance=big?0.64:(streak>=3?0.42:(streak===2?0.20:0.07));
+        sitCheerChance=big?0.92:(streak>=2?0.62:0.38);
+      }else{ // chill
+        standChance=big?0.34:(streak>=3?0.10:0.0);
+        sitCheerChance=big?0.68:(streak>=2?0.30:0.14);
+      }
+      const isStanding=p.vatClip==="sit_stand_clap"||p.vatClip==="sit_stand_fist_pump";
+      // Prevent robotic "just sat down -> immediately pops back up" loops unless it's a huge/hot-streak shot
+      const onCooldown=(p.standCooldownUntil||0)>now&&!big&&streak<3;
+      if(isStanding){
+        // Already standing & cheering: sustain their energy smoothly instead of snapping back to seat and re-standing!
+        p.vatSpeed=Math.max(0.72,(p.vatSpeed||0.95)*0.88);
+        p.standCooldownUntil=Math.max(p.standCooldownUntil||0,now+8+r2*7);
+        continue;
+      }
+      if(!onCooldown&&r<standChance){
+        // Staggered organic wave: diehards lead (0.08..0.48s), regulars & chill follow (0.24..1.05s)
+        const baseLag=p.fanType==="diehard"?0.08:(p.fanType==="regular"?0.22:0.38);
+        p.vatDelay=baseLag+r2*(big?0.55:0.72)+(i%3)*0.09;
+        p.vatNextClip=((i+streak)%2===0)?"sit_stand_clap":"sit_stand_fist_pump";
         p.vatNextLoop=false;
-        p.vatNextSpeed=0.92+(i%5)*0.06;
+        p.vatNextSpeed=0.86+(i%5)*0.05;
+        p.standCooldownUntil=now+9.0+r2*8.0; // 9~17s personal cooldown before standing again on ordinary makes
+      }else if(r<sitCheerChance){
+        // Seated applause / fist-pump without standing up
+        if(p.vatClip==="sit_idle"){
+          p.vatDelay=0.08+r2*0.62;
+          p.vatNextClip="sit_fist_pump";
+          p.vatNextLoop=false;
+          p.vatNextSpeed=0.90+(i%5)*0.05;
+        }
       }
     }else{
-      /* 严格位置约束：场边站立死忠仅在 stand_cheer / stand_no / stand_idle 中切换，绝不坐下或跳舞 */
-      p.vatNextClip=miss?"stand_no":"stand_cheer";
-      p.vatNextLoop=false;
-      p.vatNextSpeed=0.94+(i%4)*0.07;
+      // Standing courtside fans: staggered & selective so they don't all pump arms in unison every single basket
+      const reactChance=miss?(p.fanType==="diehard"?0.55:0.25):(big?0.85:(streak>=2?0.62:0.34));
+      if(r<reactChance&&p.vatClip==="stand_idle"){
+        p.vatDelay=0.06+r2*0.58;
+        p.vatNextClip=miss?"stand_no":"stand_cheer";
+        p.vatNextLoop=false;
+        p.vatNextSpeed=0.90+(i%4)*0.06;
+      }
     }
   }
 }
@@ -439,12 +494,12 @@ function updateVatCrowd(t,dt){
     if(p.vatT>=cd.dur){
       if(p.vatLoop){
         p.vatT%=cd.dur;
-        /* 空闲期自发活跃：坐席观众每轮结束有 22% 几率来一段坐姿挥拳/偶尔起立鼓掌，站立观众自然切换重心 */
-        if(p.seated&&p.vatClip==="sit_idle"){
-          const wave=Math.sin(t*0.65+p.phase*2.7);
-          if(wave>0.74){
-            p.vatClip=(i%5===0&&wave>0.92)?"sit_stand_fist_pump":"sit_fist_pump";
-            p.vatT=0;p.vatLoop=false;p.vatSpeed=0.95;
+        /* 空闲期克制微动：仅少数狂热球迷偶尔坐姿轻挥拳，绝不在无进球时自行起立 */
+        if(p.seated&&p.vatClip==="sit_idle"&&p.fanType==="diehard"){
+          const wave=Math.sin(t*0.42+p.phase*3.1);
+          if(wave>0.92){
+            p.vatClip="sit_fist_pump";
+            p.vatT=0;p.vatLoop=false;p.vatSpeed=0.92;
           }
         }
       }else{
@@ -472,7 +527,7 @@ let _cachedSpecRigGltf=null;
 let _specRigLoading=false;
 const _pendingHeroRigUpgrades=[];
 const _heroRigColoredGeoCache=new Map();
-const _specSkinMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,skinning:true});
+const _specSkinMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
 const _rqDq=new THREE.Quaternion(),_rqTgt=new THREE.Quaternion(),_rqInv=new THREE.Quaternion(),_rqCur=new THREE.Quaternion();
 const _rvUp=new THREE.Vector3();
 
@@ -633,19 +688,17 @@ function applyPoseToHeroRig(rig,smp,w,opts){
 function loadSpectatorRigModel(){
   if(_cachedSpecRigGltf||_specRigLoading)return;
   _specRigLoading=true;
-  ensureGLTFLoader(()=>{
-    new THREE.GLTFLoader().load("assets/models/spectator_rig.glb",gltf=>{
-      _cachedSpecRigGltf=gltf.scene;
-      _specRigLoading=false;
-      while(_pendingHeroRigUpgrades.length>0){
-        const item=_pendingHeroRigUpgrades.shift();
-        attachHeroRigToPerson(item.person,item.cfg);
-      }
-      rebuildSpectatorInstances();
-    },undefined,err=>{
-      console.warn("Failed to load spectator_rig.glb:",err);
-      _specRigLoading=false;
-    });
+  new THREE.GLTFLoader().load("assets/models/spectator_rig.glb",gltf=>{
+    _cachedSpecRigGltf=gltf.scene;
+    _specRigLoading=false;
+    while(_pendingHeroRigUpgrades.length>0){
+      const item=_pendingHeroRigUpgrades.shift();
+      attachHeroRigToPerson(item.person,item.cfg);
+    }
+    rebuildSpectatorInstances();
+  },undefined,err=>{
+    console.warn("Failed to load spectator_rig.glb:",err);
+    _specRigLoading=false;
   });
 }
 
@@ -697,14 +750,6 @@ function pickCrowdClip(person,mood,forceStandUp){
   }
   /* 严格位置约束：场边站立观众只允许 standing，绝对禁止 seated / sit_stand / dance */
   return D.pickFor({role:"standing_crowd",posture:"standing",mood:mood||"idle",skinned:!!person.heroRig,avoid:person.poseClip});
-}
-
-function ensureGLTFLoader(cb){
-  if(window.THREE&&window.THREE.GLTFLoader)return cb();
-  const s=document.createElement("script");
-  s.src="vendor/GLTFLoader.r128.js";
-  s.onload=cb;
-  document.head.appendChild(s);
 }
 
 function getColoredSpectatorGeo(cfg){
@@ -763,25 +808,23 @@ function getColoredSpectatorGeo(cfg){
 function loadSpectatorSitModel(){
   if(_cachedSpectatorSitMesh||_spectatorSitLoading)return;
   _spectatorSitLoading=true;
-  ensureGLTFLoader(()=>{
-    new THREE.GLTFLoader().load("assets/models/spectator_sit.glb",gltf=>{
-      let foundMesh=null;
-      gltf.scene.traverse(child=>{
-        if(child.isMesh&&!foundMesh)foundMesh=child;
-      });
-      if(!foundMesh){_spectatorSitLoading=false;return;}
-      foundMesh.geometry.computeVertexNormals();
-      _cachedSpectatorSitMesh=foundMesh;
-      _spectatorSitLoading=false;
-      while(_pendingVIPUpgrades.length>0){
-        const item=_pendingVIPUpgrades.shift();
-        applyModelToVIP(item.person,item.cfg,true);
-      }
-      rebuildSpectatorInstances();
-    },undefined,err=>{
-      console.warn("Failed to load spectator_sit.glb:",err);
-      _spectatorSitLoading=false;
+  new THREE.GLTFLoader().load("assets/models/spectator_sit.glb",gltf=>{
+    let foundMesh=null;
+    gltf.scene.traverse(child=>{
+      if(child.isMesh&&!foundMesh)foundMesh=child;
     });
+    if(!foundMesh){_spectatorSitLoading=false;return;}
+    foundMesh.geometry.computeVertexNormals();
+    _cachedSpectatorSitMesh=foundMesh;
+    _spectatorSitLoading=false;
+    while(_pendingVIPUpgrades.length>0){
+      const item=_pendingVIPUpgrades.shift();
+      applyModelToVIP(item.person,item.cfg,true);
+    }
+    rebuildSpectatorInstances();
+  },undefined,err=>{
+    console.warn("Failed to load spectator_sit.glb:",err);
+    _spectatorSitLoading=false;
   });
 }
 
@@ -1506,30 +1549,39 @@ function triggerNearCourtCrowdReaction(kind,points){
     }
   }catch(e){}
   const D=window.AIBADance;
+  const now=crowd.clock||0;
+  const streak=miss?0:Math.max(_crowdMomentum.streak,(typeof G!=="undefined"&&G&&G.streak)||0);
+  const hotBig=big||streak>=4;
   nearCourtCrowd.people.forEach((p,i)=>{
-    p.responseStart=crowd.clock+.05+(Math.sin(p.phase*17+i)+1)*.25;
-    p.responseDuration=2.0+p.amp;
-    p.responseLinger=2.6+p.amp*1.2;
-    p.responseSign=(p.team===scorer?1:-.42)*(miss?-.6:1);
+    if(!p.fanType)p.fanType=p.pose==="hyper"?"diehard":(p.pose==="chill"?"chill":_fanArchetype(i+19));
+    const r=Math.random();
+    const standProb=p.fanType==="diehard"?(hotBig?0.82:(streak>=2?0.56:0.36)):(p.fanType==="regular"?(hotBig?0.58:(streak>=3?0.36:(streak===2?0.18:0.08))):(hotBig?0.30:0.0));
+    const reactProb=p.fanType==="diehard"?0.86:(p.fanType==="regular"?(hotBig?0.88:(streak>=2?0.58:0.36)):(hotBig?0.62:0.16));
+    const onCd=(p.standCooldownUntil||0)>now&&!hotBig&&streak<3;
+    if(!miss&&r>reactProb)return; // Calm/quiet fans stay composed on ordinary single baskets
+    p.responseStart=now+.08+(Math.sin(p.phase*17+i)+1)*.34;
+    p.responseDuration=1.9+p.amp;
+    p.responseLinger=2.4+p.amp*1.1;
+    p.responseSign=(p.team===scorer?1:-.42)*(miss?-.55:1);
     if(D&&D.ready&&(p.heroRig||p.vip||(!p.seated&&!p.staff&&!p.baselineCrew&&(p.kind==="hype"||p.kind==="calm")))){
       const mood=miss?"miss":"cheer";
       if(p.seated){
-        /* 坐席观众：进球触发 sit_stand(起立鼓掌/起身挥拳) 或 seated(坐姿挥拳)，打铁保持坐姿 */
-        if(!miss&&(big||p.pose==="hyper"||p.heroRig)){
-          const clip=pickCrowdClip(p,"cheer",big&&Math.random()<0.78);
+        if(!miss&&!p.poseClip){
+          const wantStand=!onCd&&r<standProb;
+          const clip=pickCrowdClip(p,"cheer",wantStand);
           if(clip){
             p.poseClip=clip;p.poseT=0;p.poseMood="cheer";
             p.poseDur=D.clips[clip]?D.clips[clip].dur:3.2;
-            p.poseBlend=0;p.poseDelay=0.04+(i%7)*0.05;
+            p.poseBlend=0;p.poseDelay=0.08+(i%7)*0.09;
+            if(wantStand)p.standCooldownUntil=now+9.5+Math.random()*7.5;
           }
         }
-      }else{
-        /* 场边站立观众：严格只抽 standing 动作(欢呼/胜利/嚣张/摇头/懊恼) */
+      }else if(!p.poseClip){
         const clip=pickCrowdClip(p,mood,false);
         if(clip){
           p.poseClip=clip;p.poseT=0;p.poseMood=mood;
           p.poseDur=D.clips[clip]?D.clips[clip].dur:2.6;
-          p.poseBlend=0;p.poseDelay=0.03+(i%6)*0.04;
+          p.poseBlend=0;p.poseDelay=0.06+(i%6)*0.08;
         }
       }
     }

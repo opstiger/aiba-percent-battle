@@ -96,3 +96,5 @@ block-3pt-kingv2.47.1[0-4]-modular.html
 # Local secrets written by `elevenlabs onboard`
 /.env
 output/
+
+!CLAUDE.md

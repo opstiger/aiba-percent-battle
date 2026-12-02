@@ -276,7 +276,7 @@ function makeLunarEnvMap(){
   }
   lunarEnvMap=new THREE.CanvasTexture(cv);
   lunarEnvMap.mapping=THREE.EquirectangularReflectionMapping;
-  if(THREE.sRGBEncoding)lunarEnvMap.encoding=THREE.sRGBEncoding;
+  lunarEnvMap.colorSpace=THREE.SRGBColorSpace;
   return lunarEnvMap;
 }
 function makeLunarEnvPMREM(){

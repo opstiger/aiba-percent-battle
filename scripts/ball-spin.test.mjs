@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const context=vm.createContext({console});
-vm.runInContext(fs.readFileSync(path.join(root,'vendor/three.min.r128.js'),'utf8'),context);
+vm.runInContext(fs.readFileSync(path.join(root,'vendor/three.r187.aiba.js'),'utf8'),context);
 const src=fs.readFileSync(path.join(root,'src/gameplay/shots.js'),'utf8');
 vm.runInContext(src.slice(0,src.indexOf('const BALL_FLOOR_PHYSICS')),context);
 const {THREE}=context,up=new THREE.Vector3(0,1,0);

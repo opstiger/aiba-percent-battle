@@ -2,7 +2,7 @@
    非零退出码 = 不通过。
 
    在无头 Chromium 里分别用 physics=real 与 physics=classic，逐个模式（练习 / 三分大赛 /
-   投篮机 / 百分大战 / 绝杀）各投 8 球，力度有准有偏。每个模式跑完立刻打印一行。检查：
+   投篮机 / 百分大战 / 绝杀）最多投 8 球。绝杀固定键盘可玩的总决赛剧情，验证该回合唯一一球。检查：
      - 物理模式不能有报错；每一球都要能回到"可以投下一球"（回合推进没被卡死）
      - 物理模式下玩家的球确实走了物理分支，且每颗物理球都结算了（进 / 不进各触发一次）
      - PH-4 起全部模式都接物理（含绝杀、百分大战对手、三分大赛 AI 表演）；
@@ -28,7 +28,7 @@ for(const base of [import.meta.url,"/opt/homebrew/lib/node_modules/"].concat(
       return fs.readdirSync(n).map(d=>path.join(n,d,"node_modules")+"/");}catch(e){return [];}})())){
   for(const pkg of ["playwright","playwright-core"]){
     let m;try{m=createRequire(base)(pkg);}catch(e){continue;}
-    try{B=await m.chromium.launch({args:["--mute-audio","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});break;}catch(e){}
+    try{B=await m.chromium.launch({channel:process.env.AIBA_CHROME_CHANNEL||undefined,args:["--mute-audio","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});break;}catch(e){}
   }
   if(B)break;
 }
@@ -40,7 +40,7 @@ const MODES=[
   ["投篮机","startRackRush()"],
   /* 正常流程里对手由赛前选人写进 G.battleOpp；直接 startBattle() 会跳过它，对手永远不出手 */
   ["百分大战","if(!G.battleOpp)G.battleOpp=LEGENDS[0];startBattle()"],
-  ["绝杀","beginLastShot(true)"]
+  ["绝杀",'AIBALastShotConfig.pickChallenge("ls-tribute-finals");beginLastShot(true);document.getElementById("lsSkipBtn")?.click()']
 ];
 const POWERS=[74,80,66,90,58,74,77,70];
 /* 每个模式开一个新页面：上一个模式的 setTimeout（比如投篮机关间计时）会串进下一个模式，
@@ -86,6 +86,7 @@ async function run(mode){
   for(const [name,setup] of MODES){
     const t0=Date.now();
     const {ctx,page,errs}=await openPage(mode);
+    const shotPowers=name==="绝杀"?POWERS.slice(0,1):POWERS;
     const row=await page.evaluate(async({setup,POWERS})=>{
       const PLAYABLE=/^(round|tiebreak|battle|rackrush|lastshot)$/;
       const before=window.__errs.length,spawned0=window.__stat.spawned,settled0=window.__stat.settled;
@@ -114,7 +115,7 @@ async function run(mode){
         /* 没结算的物理球：把它的状态带出来，别只报一个数 */
         unsettled:(window.__phys||[]).filter(b=>!b.__counted).map(b=>({t:+b.t.toFixed(2),settleT:b.__settleT,endT:+b.endT.toFixed(2),phase:b.phase,
           inBalls:window.AIBA.runtime.service("gameplay:shots").balls.includes(b),kind:b.physicsKind,ev:b.events.map(e=>e.type+"@"+e.t.toFixed(2)).join(" ")}))};
-    },{setup,POWERS});
+    },{setup,POWERS:shotPowers});
     await ctx.close();
     row.模式=name;row.秒=Math.round((Date.now()-t0)/1000);
     spawned+=row.physicsBalls;for(const k in row.kinds)kinds[k]=(kinds[k]||0)+row.kinds[k];
@@ -200,6 +201,7 @@ real.rows.forEach((row,i)=>{
   if(row.physicsBalls<Math.min(1,row.shots))failures.push(`${name}：投了 ${row.shots} 球只有 ${row.physicsBalls} 颗物理球`);
   /* 还在飞的球（最后一两颗）不算没结算：只要求结算数 ≥ 物理球数 − 2 */
   if(row.settled<row.physicsBalls-2)failures.push(`${name}：${row.physicsBalls} 颗物理球只有 ${row.settled} 颗结算`);
+  if(name==="绝杀"&&(row.shots!==1||c?.shots!==1))failures.push("绝杀：两种物理设置均应完成一球");
   if(name==="百分大战"&&!row.opp)failures.push("百分大战：对手没有物理球");
   if(c&&c.shots&&row.shots<c.shots-1)failures.push(`${name}：物理模式只投出 ${row.shots} 球，经典模式 ${c.shots} 球`);
 });

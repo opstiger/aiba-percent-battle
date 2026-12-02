@@ -166,7 +166,7 @@
   const toonU={kD:{value:new T.Vector3(0,1,0)},rD:{value:new T.Vector3(0,.3,-1)},uS:{value:.8},uA:{value:1},uExp:{value:1.0},uAmb:{value:new T.Vector3(.35,.35,.38)}};
   const SKIN_HEAD="#include <common>\n#include <skinning_pars_vertex>\n";
   function toonMaterial(){
-    return new T.ShaderMaterial({skinning:true,vertexColors:true,uniforms:toonU,
+    return new T.ShaderMaterial({vertexColors:true,uniforms:toonU,
       vertexShader:SKIN_HEAD+`attribute vec3 sn;attribute float ao,mat;uniform float uS,uA;varying vec3 vN,vC,vV;varying float vM;
       void main(){
         #include <skinbase_vertex>
@@ -194,7 +194,7 @@
         gl_FragColor=vec4(pow(c,vec3(1./2.2)),1.);}`});
   }
   function hullMaterial(){
-    return new T.ShaderMaterial({skinning:true,side:T.BackSide,uniforms:{w:{value:.0078}},
+    return new T.ShaderMaterial({side:T.BackSide,uniforms:{w:{value:.0078}},
       vertexShader:SKIN_HEAD+`attribute vec3 sn;attribute float hw;uniform float w;
       void main(){
         #include <skinbase_vertex>
@@ -259,7 +259,7 @@
     const bones=def.S.map((b,i)=>{const B=new T.Bone();B.name="kobe_"+b.name;B.position.copy(I.bind[i].pos);B.quaternion.copy(I.bind[i].q);root.add(B);return B;});
     root.updateMatrixWorld(true);
     const sk=new T.Skeleton(bones);
-    const mat=STYLE==="vox"?toonMaterial():new T.MeshStandardMaterial({vertexColors:true,skinning:true,roughness:.62,metalness:0});
+    const mat=STYLE==="vox"?toonMaterial():new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:0});
     const mesh=new T.SkinnedMesh(I.geo,mat);mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=STYLE!=="vox";
     root.add(mesh);mesh.bind(sk);
     if(STYLE==="vox"){const hull=new T.SkinnedMesh(I.geo,hullMaterial());hull.frustumCulled=false;root.add(hull);hull.bind(sk);I.hull=hull;}

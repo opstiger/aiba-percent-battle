@@ -104,7 +104,7 @@
   let floor=null,floorFar=null,fg=null,ftex=null,floorDirty=false;
   function makeFloor(){
     const cv=document.createElement("canvas");cv.width=Math.round(FW*FK);cv.height=Math.round(FH*FK);fg=cv.getContext("2d");
-    ftex=new THREE.CanvasTexture(cv);ftex.encoding=THREE.sRGBEncoding;ftex.generateMipmaps=false;ftex.minFilter=THREE.LinearFilter;
+    ftex=new THREE.CanvasTexture(cv);ftex.colorSpace=THREE.SRGBColorSpace;ftex.generateMipmaps=false;ftex.minFilter=THREE.LinearFilter;
     const len=COURT.midZ-COURT.nearBaseline;
     floor=new THREE.Mesh(new THREE.PlaneGeometry(COURT.width,len),new THREE.MeshBasicMaterial({map:ftex,transparent:true,depthWrite:false,
       toneMapped:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));

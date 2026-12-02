@@ -24,8 +24,7 @@
     canvas { width: 100% !important; height: 100% !important; display: block; }
     .hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #718096; pointer-events: none; }
   </style>
-  <script src="../../vendor/three.min.r128.js"></script>
-  <script src="../../vendor/GLTFLoader.r128.js"></script>
+  <script src="../../vendor/three.r187.aiba.js"></script>
   <script>
     THREE.OrbitControls = function(object, domElement) {
       this.object = object;
@@ -167,8 +166,8 @@
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(window.devicePixelRatio);
       renderer.setSize(container.clientWidth, container.clientHeight);
-      renderer.outputEncoding = THREE.sRGBEncoding;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.AgXToneMapping;
       renderer.toneMappingExposure = 1.15;
       container.appendChild(renderer.domElement);
 

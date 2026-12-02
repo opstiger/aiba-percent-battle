@@ -122,7 +122,7 @@ function flowerVeinTexture(){
     g.beginPath();g.moveTo(64+i*.64,254);
     g.bezierCurveTo(64+i*3.2,194,64+i*6.8,100+i*i*.5,64+i*6.35,12+i*i*.66);g.stroke();
   }
-  const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;return map;
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return map;
 }
 const FLOWER_FORMS=[
   {petals:10,length:1,width:.37,lift:.02,center:.32,swatches:[0xf7ecd8,0xfff8e7,0xe9e3cf],pollen:0xe2ae41},
@@ -657,50 +657,104 @@ function weatherAdjustedIdeal(shot,withNoise){
 }
 let courtTheaterTexture=null;
 function buildTheater90sAtmosphere(){
-  /* 1) 浓郁多层场馆空气烟幕（紧贴场边广告板外围与看台上空，把硬朗的看台结构与观众柔化成深蓝灰暗幕） */
-  const hazeCanvas=document.createElement("canvas");
-  hazeCanvas.width=512;hazeCanvas.height=256;
-  const ctx=hazeCanvas.getContext("2d");
-  const grad=ctx.createRadialGradient(256,128,16,256,128,250);
-  grad.addColorStop(0,"rgba(76,98,126,0.72)");
-  grad.addColorStop(0.42,"rgba(54,72,96,0.48)");
-  grad.addColorStop(0.76,"rgba(36,49,68,0.22)");
-  grad.addColorStop(1,"rgba(26,36,52,0)");
-  ctx.fillStyle=grad;ctx.fillRect(0,0,512,256);
-  // 叠多层不规则柔光烟团，营造体育馆顶灯穿透烟雾的空气质感
-  for(let i=0;i<24;i++){
-    const cx=64+((i*73)%384),cy=42+((i*53)%172),r=38+((i*29)%68);
-    const g2=ctx.createRadialGradient(cx,cy,4,cx,cy,r);
-    g2.addColorStop(0,"rgba(148,172,202,0.22)");
-    g2.addColorStop(0.6,"rgba(90,114,146,0.09)");
-    g2.addColorStop(1,"rgba(50,68,94,0)");
-    ctx.fillStyle=g2;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();
-  }
-  const hazeTex=new THREE.CanvasTexture(hazeCanvas);
-  hazeTex.encoding=THREE.sRGBEncoding;
-  const hazeLayers=[];
-  const hazeSpecs=[
-    // 球场上空与篮筐周围的轻薄漫射空气烟雾（让球员、篮架与地板呼吸同一层空气，彻底消除“免除烟雾”的割裂感）
-    {x:0,y:3.6,z:-6.2,w:22,h:8.5,ry:0,op:0.13,spd:0.20,ph:0.8},
-    {x:-3.8,y:2.8,z:-2.4,w:18,h:7.0,ry:0.22,op:0.09,spd:0.26,ph:2.9},
-    {x:3.8,y:2.8,z:-2.4,w:18,h:7.0,ry:-0.22,op:0.09,spd:0.23,ph:4.1},
-    // 近场看台前沿厚烟幕（紧贴底线/边线广告板外，将看台与观众席自然融进深蓝灰暗幕）
-    {x:0,y:4.8,z:-11.6,w:34,h:12.5,ry:0,op:0.46,spd:0.18,ph:0.2},
-    {x:-6.5,y:6.2,z:-13.8,w:28,h:13.0,ry:0.14,op:0.42,spd:0.24,ph:1.7},
-    {x:6.5,y:6.2,z:-13.8,w:28,h:13.0,ry:-0.14,op:0.42,spd:0.21,ph:3.4},
-    {x:0,y:9.2,z:-16.5,w:42,h:14.0,ry:0,op:0.52,spd:0.14,ph:2.6},
-    {x:-11.6,y:5.4,z:-1.0,w:30,h:12.5,ry:Math.PI/2,op:0.44,spd:0.20,ph:2.1},
-    {x:11.6,y:5.4,z:-1.0,w:30,h:12.5,ry:-Math.PI/2,op:0.44,spd:0.20,ph:4.5}
-  ];
-  hazeSpecs.forEach(s=>{
-    const m=new THREE.Mesh(
-      new THREE.PlaneGeometry(s.w,s.h),
-      new THREE.MeshBasicMaterial({map:hazeTex,transparent:true,opacity:s.op,depthWrite:false,side:THREE.DoubleSide,fog:false})
-    );
-    m.position.set(s.x,s.y,s.z);m.rotation.y=s.ry;m.renderOrder=2;
-    environmentRoot.add(m);
-    hazeLayers.push({mesh:m,baseX:s.x,baseZ:s.z,spd:s.spd,ph:s.ph,ry:s.ry});
+  /* 1) 无缝 360° 环形看台薄烟穹幕（单张平滑圆柱罩在看台外围，彻底消灭任何交叉平面“烟雾墙”穿帮！） */
+  const veilUniforms={uTime:{value:0}};
+  const veilMat=new THREE.ShaderMaterial({
+    uniforms:veilUniforms,
+    transparent:true,depthWrite:false,side:THREE.BackSide,fog:false,
+    vertexShader:`
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main(){
+        vUv=uv;
+        vec4 wp=modelMatrix*vec4(position,1.0);
+        vWorldPos=wp.xyz;
+        gl_Position=projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader:`
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      float hHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float hNoise(vec2 p){
+        vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+        return mix(mix(hHash(i),hHash(i+vec2(1,0)),f.x),mix(hHash(i+vec2(0,1)),hHash(i+vec2(1,1)),f.x),f.y);
+      }
+      float hFbm(vec2 p){
+        float v=0.0,a=0.5;
+        for(int i=0;i<3;i++){v+=a*hNoise(p);p=p*2.03+vec2(5.1,3.7);a*=0.5;}
+        return v;
+      }
+      void main(){
+        float ang=atan(vWorldPos.x,vWorldPos.z);
+        vec2 p=vec2(ang*2.4+uTime*0.025,vUv.y*2.6-uTime*0.014);
+        float w=hFbm(p+vec2(hFbm(p*1.4)*0.65,-hFbm(p*1.2+4.2)*0.45));
+        // Smooth vertical feathering so top and bottom edges vanish completely into the arena air
+        float vMask=smoothstep(0.0,0.28,vUv.y)*(1.0-smoothstep(0.68,1.0,vUv.y));
+        float density=vMask*(0.24+0.34*smoothstep(0.24,0.82,w));
+        vec3 col=mix(vec3(0.14,0.20,0.28),vec3(0.32,0.42,0.56),smoothstep(0.35,0.85,w));
+        gl_FragColor=vec4(col,density*0.58);
+      }`
   });
+  const veilGeo=new THREE.CylinderGeometry(18.5,21.5,15.5,48,1,true);
+  const veilMesh=new THREE.Mesh(veilGeo,veilMat);
+  veilMesh.position.set(0,7.2,-1.5);
+  veilMesh.renderOrder=2;
+  environmentRoot.add(veilMesh);
+
+  /* 1b) 球场上空与顶灯光晕的极柔和面向相机烟团（Billboard Points，带近相机淡出，绝无交叉纸片与空气墙） */
+  const puffCount=44;
+  const puffPos=new Float32Array(puffCount*3);
+  const puffBase=new Float32Array(puffCount*3);
+  const puffSeed=new Float32Array(puffCount*3);
+  for(let i=0;i<puffCount;i++){
+    const a=(i/puffCount)*Math.PI*2+((i*17)%11)*0.19;
+    const rad=3.2+((i*37)%100)/100*12.5;
+    const px=Math.cos(a)*rad;
+    const py=3.6+((i*53)%100)/100*7.2;
+    const pz=-3.5+Math.sin(a)*rad*0.82;
+    puffPos[i*3]=puffBase[i*3]=px;
+    puffPos[i*3+1]=puffBase[i*3+1]=py;
+    puffPos[i*3+2]=puffBase[i*3+2]=pz;
+    puffSeed[i*3]=a;
+    puffSeed[i*3+1]=0.12+((i*23)%100)/100*0.18;
+    puffSeed[i*3+2]=0.75+((i*41)%100)/100*0.75;
+  }
+  const puffGeo=new THREE.BufferGeometry();
+  puffGeo.setAttribute("position",new THREE.BufferAttribute(puffPos,3));
+  puffGeo.setAttribute("aSize",new THREE.BufferAttribute(new Float32Array(puffCount).map((_,i)=>puffSeed[i*3+2]),1));
+  const puffMat=new THREE.ShaderMaterial({
+    uniforms:{uPr:{value:Math.min(2,window.devicePixelRatio||1)}},
+    transparent:true,depthWrite:false,fog:false,
+    vertexShader:`
+      attribute float aSize;
+      uniform float uPr;
+      varying float vFade;
+      void main(){
+        vec4 wp=modelMatrix*vec4(position,1.0);
+        vec4 mv=viewMatrix*wp;
+        float dist=-mv.z;
+        // Soft-particle proximity & floor feathering so smoke dissolves seamlessly near ground and camera
+        float groundSoft=smoothstep(0.35,2.2,wp.y);
+        vFade=groundSoft*smoothstep(4.5,11.5,dist)*(1.0-smoothstep(24.0,38.0,dist));
+        gl_PointSize=clamp((190.0*aSize*uPr)/max(3.5,dist),12.0,220.0);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying float vFade;
+      void main(){
+        vec2 d=gl_PointCoord-0.5;
+        float r2=dot(d,d);
+        if(r2>0.25)discard;
+        float soft=exp(-r2*14.5)*smoothstep(0.25,0.06,r2);
+        vec3 col=vec3(0.36,0.46,0.60);
+        gl_FragColor=vec4(col,soft*vFade*0.068);
+      }`
+  });
+  const puffPts=new THREE.Points(puffGeo,puffMat);
+  puffPts.frustumCulled=false;puffPts.renderOrder=2;
+  environmentRoot.add(puffPts);
+  const hazeLayers=[];
 
   /* 2) 悬在暗蓝烟雾中的独立细小发光广告灯箱（无粗黑外框，复刻参考图 New Era / PUMA / Tissot 悬浮发光块） */
   const badges=[
@@ -717,7 +771,7 @@ function buildTheater90sAtmosphere(){
     bx.fillStyle=b.bg;bx.fillRect(0,0,256,64);
     bx.fillStyle=b.fg;bx.font="bold 28px sans-serif";bx.textAlign="center";bx.textBaseline="middle";
     bx.fillText(b.txt,128,33);
-    const bt=new THREE.CanvasTexture(bc);bt.encoding=THREE.sRGBEncoding;
+    const bt=new THREE.CanvasTexture(bc);bt.colorSpace=THREE.SRGBColorSpace;
     const bm=new THREE.Mesh(new THREE.PlaneGeometry(b.w,b.h),new THREE.MeshBasicMaterial({map:bt,fog:false}));
     bm.position.set(b.x,b.y,b.z);bm.renderOrder=3;
     environmentRoot.add(bm);
@@ -729,7 +783,7 @@ function buildTheater90sAtmosphere(){
   bgx.fillStyle="#222936";bgx.fillRect(0,0,1024,128);
   bgx.fillStyle="rgba(226,232,240,0.82)";bgx.font="italic bold 34px sans-serif";bgx.textAlign="center";bgx.textBaseline="middle";
   for(let i=0;i<3;i++)bgx.fillText("aiBA CLASSIC",170+i*341,66);
-  const boardTex=new THREE.CanvasTexture(boardC);boardTex.encoding=THREE.sRGBEncoding;
+  const boardTex=new THREE.CanvasTexture(boardC);boardTex.colorSpace=THREE.SRGBColorSpace;
   const boardMat=new THREE.MeshStandardMaterial({map:boardTex,roughness:0.72,metalness:0.05});
   const backBoard=new THREE.Mesh(new THREE.PlaneGeometry(19.2,1.02),boardMat);
   backBoard.position.set(0,0.51,-11.05);environmentRoot.add(backBoard);
@@ -765,17 +819,90 @@ function buildTheater90sAtmosphere(){
   environmentRoot.add(motes);
 
   environmentRoot.userData.theaterHaze=hazeLayers;
+  environmentRoot.userData.theaterVeil=veilUniforms;
+  environmentRoot.userData.theaterPuffs={points:puffPts,base:puffBase,seed:puffSeed};
   environmentRoot.userData.theaterMotes={points:motes,base:motePos.slice(),seed:moteSeed};
+  buildArenaVolumetricBeams("theater90s");
+}
+function buildArenaVolumetricBeams(mode){
+  // r187 WebGL2 + AgX soft Fresnel volumetric spotlight shafts (zero hard cone edges; skipped on coarse touch/low)
+  if(typeof AA_COARSE_POINTER!=="undefined"&&AA_COARSE_POINTER)return;
+  const isTheater=mode==="theater90s";
+  const beamUniforms={
+    uTime:{value:0},
+    uStrength:{value:isTheater?0.105:0.068}
+  };
+  const beamMat=new THREE.ShaderMaterial({
+    uniforms:beamUniforms,
+    transparent:true,depthWrite:false,side:THREE.FrontSide,
+    blending:THREE.AdditiveBlending,fog:false,
+    vertexShader:`
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      void main(){
+        vUv=uv;
+        vec4 mv=modelViewMatrix*vec4(position,1.0);
+        vNormalV=normalize(normalMatrix*normal);
+        vViewDir=normalize(-mv.xyz);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewDir;
+      uniform float uTime,uStrength;
+      void main(){
+        // Fresnel edge falloff to 0 at silhouettes: completely eliminates hard cone borders from every angle!
+        float fresnel=pow(max(0.0,abs(dot(normalize(vNormalV),normalize(vViewDir)))),2.85);
+        // Smooth vertical attenuation: brightest near upper rafters, softly dissipating above the maple floor
+        float vGrad=smoothstep(0.02,0.34,vUv.y)*smoothstep(1.0,0.16,vUv.y);
+        // Subtle slow-drifting dust wisps inside the light shaft
+        float wisp=0.82+0.18*sin(vUv.x*18.849+uTime*0.35+vUv.y*4.5)*cos(vUv.y*6.283-uTime*0.22);
+        vec3 col=mix(vec3(0.76,0.84,0.96),vec3(1.0,0.92,0.76),vUv.y*0.65);
+        float alpha=fresnel*vGrad*wisp*uStrength;
+        gl_FragColor=vec4(col,alpha);
+      }`
+  });
+  const specs=isTheater?[
+    {from:[0,16.5,-4.5],to:[0,0.5,-8.0],topR:1.4,botR:5.4},
+    {from:[-5.8,16.2,1.2],to:[-1.8,0.5,-3.6],topR:1.3,botR:5.2},
+    {from:[5.8,16.2,1.2],to:[1.8,0.5,-3.6],topR:1.3,botR:5.2}
+  ]:[
+    {from:[0,17.5,-4.2],to:[0,0.6,-8.0],topR:1.6,botR:6.0},
+    {from:[4.8,17.2,2.2],to:[0.6,0.6,-3.2],topR:1.5,botR:5.8}
+  ];
+  const up=new THREE.Vector3(0,1,0);
+  specs.forEach(sp=>{
+    const a=new THREE.Vector3(...sp.from),b=new THREE.Vector3(...sp.to);
+    const dir=b.clone().sub(a),len=dir.length();
+    const geo=new THREE.CylinderGeometry(sp.topR,sp.botR,len,32,1,true);
+    const m=new THREE.Mesh(geo,beamMat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(up,dir.clone().normalize().negate());
+    m.renderOrder=3;
+    m.frustumCulled=false;
+    environmentRoot.add(m);
+  });
+  environmentRoot.userData.arenaBeams=beamUniforms;
 }
 function updateTheater90s(dt){
-  const layers=environmentRoot.userData.theaterHaze;
   const t=(environmentRoot.userData.theaterClock=(environmentRoot.userData.theaterClock||0)+(dt||0));
-  if(layers&&layers.length){
-    for(const l of layers){
-      const drift=Math.sin(t*l.spd+l.ph)*1.15;
-      if(Math.abs(l.ry)>0.8)l.mesh.position.z=l.baseZ+drift;
-      else l.mesh.position.x=l.baseX+drift;
+  const veil=environmentRoot.userData.theaterVeil;
+  if(veil)veil.uTime.value=t;
+  const beams=environmentRoot.userData.arenaBeams;
+  if(beams)beams.uTime.value=t;
+  const pf=environmentRoot.userData.theaterPuffs;
+  if(pf&&pf.points){
+    const attr=pf.points.geometry.attributes.position,arr=attr.array,base=pf.base,seed=pf.seed;
+    const n=seed.length/3;
+    for(let i=0;i<n;i++){
+      const ph=seed[i*3],spd=seed[i*3+1];
+      arr[i*3]=base[i*3]+Math.sin(t*spd+ph)*0.95;
+      arr[i*3+1]=base[i*3+1]+Math.cos(t*spd*0.7+ph)*0.32;
+      arr[i*3+2]=base[i*3+2]+Math.cos(t*spd*0.85+ph*1.3)*0.85;
     }
+    attr.needsUpdate=true;
   }
   const mt=environmentRoot.userData.theaterMotes;
   if(mt&&mt.points){
@@ -816,6 +943,11 @@ function applyScenePreset(name,opts){
     if(outdoor&&!courtOutdoorTexture)courtOutdoorTexture=makeCourtTexture("outdoorSunny");
     if(name==="theater90s"&&!courtTheaterTexture)courtTheaterTexture=makeCourtTexture("theater90s");
     courtFloor.material.map=outdoor?courtOutdoorTexture:(name==="theater90s"?courtTheaterTexture:courtIndoorTexture);
+    if(courtFloor.material.isMeshPhysicalMaterial){
+      // Court grain runs along the plane's local Y. Preserve the separate mirror pass.
+      courtFloor.material.anisotropy=name==="indoor"?.46:name==="theater90s"?.26:0;
+      courtFloor.material.anisotropyRotation=Math.PI/2;
+    }
     courtFloor.material.color.setHex(name==="theater90s"?0xd8c4a4:(rainy?0x9aa7ad:(beach?0xc0a9a0:0xffffff)));if(window.AIBAVisual)AIBAVisual.tuneCourt(courtFloor,name);courtFloor.material.needsUpdate=true;
   }
   if(typeof scene!=="undefined"&&scene){
@@ -1041,6 +1173,7 @@ function applyScenePreset(name,opts){
        灯光按相机 layers 收集,无 selective lighting),该方案已撤销。 */
     rim.intensity=0;rim.position.set(-5,4.5,-15);
     camFill.intensity=0.25;camFill.distance=12;camFill.position.set(0,-.15,1);
+    buildArenaVolumetricBeams("indoor");
     updJumbo();
   }
   document.documentElement.dataset.scenePreset=name;

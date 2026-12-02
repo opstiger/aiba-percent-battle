@@ -20,7 +20,7 @@ const CHECK_ONLY = process.argv.includes("--check");
 const EPSILON = 1e-6;
 
 const require = createRequire(import.meta.url);
-const THREE = require(path.join(GAME_ROOT, "vendor", "three.min.r128.js"));
+const THREE = require(path.join(GAME_ROOT, "vendor", "three.r187.aiba.js"));
 const DOWN = new THREE.Vector3(0, -1, 0);
 const HAND_BASIS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
 

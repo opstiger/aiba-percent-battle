@@ -8,20 +8,27 @@ const AA_COARSE_POINTER=(()=>{
   }catch(e){return false;}
 })();
 const HI_MOBILE_DPR=AA_COARSE_POINTER&&Math.min(window.devicePixelRatio||1,3)>=2.5;
-const renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:!AA_COARSE_POINTER,powerPreference:"high-performance"});
+const renderer=(()=>{
+  try{
+    return new THREE.WebGLRenderer({canvas:$("c"),antialias:!AA_COARSE_POINTER,powerPreference:"high-performance"});
+  }catch(cause){
+    const error=new Error("此设备或浏览器无法启动 WebGL 2。请启用硬件加速，或使用支持 WebGL 2 的浏览器。");
+    error.code="AIBA_WEBGL2_UNAVAILABLE";error.cause=cause;
+    throw error;
+  }
+})();
 renderer.setPixelRatio(1);
-if(THREE.sRGBEncoding)renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
 /* 色调映射。之前完全没开(默认 NoToneMapping),意味着亮度超过 1 的部分被**硬切**成白 ——
    顶灯照亮的地板、篮板高光、灯箱这些本该有层次的亮部全糊成死白一片,
    这是"低成本感"和"没有电影感"最大的单一来源。
-   ACESFilmic 会把高光平滑地压回可显示范围,暗部保留过渡,整体观感接近转播/电影。
-   代价是整体偏暗(它本来就压中间调),所以 exposure 同步提到 1.25 补偿。
+   AgX 保留高光和颜色渐变。场地后期继续用各自的曝光、对比度和饱和度。
    A/B:?tonemap=0 关掉、?exposure=1.4 现场改曝光。 */
 const TONE_MAP=(()=>{
   try{return new URLSearchParams(location.search).get("tonemap")==="0"
-    ?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;}catch(e){return THREE.NoToneMapping;}
+    ?THREE.NoToneMapping:THREE.AgXToneMapping;}catch(e){return THREE.NoToneMapping;}
 })();
-if(THREE.ACESFilmicToneMapping)renderer.toneMapping=TONE_MAP;
+renderer.toneMapping=TONE_MAP;
 /* 1.25→1.08。试过压地板 albedo(0xc7bfb6→0xb0a798,降约 12%)和砍反射,
    A/B 实测场地均值 160.1→162.3 —— 完全没动。原因是地板亮度由**入射光**决定,
    不是反照率;再叠加 ACES 在高亮区的压缩,albedo 那点降幅直接被吃掉。
@@ -275,7 +282,7 @@ const SHADOWS=(()=>{
 })();
 if(SHADOWS){
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
   /* spot 不再投影。它是全场最强的方向性光源,只要它投影,画面里就永远有一条
      "指向某个方向"的主影,四盏阵列填不平它。现在它只负责一点点方向感,
      落地感交给灯阵的浅接触影。 */

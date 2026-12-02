@@ -42,7 +42,7 @@ function pixTex(w,h,draw,opt){
   if(smooth&&renderer.capabilities&&renderer.capabilities.getMaxAnisotropy){
     t.anisotropy=Math.min((opt&&opt.anisotropy)||4,renderer.capabilities.getMaxAnisotropy());
   }
-  if(THREE.sRGBEncoding&&!(opt&&opt.linear))t.encoding=THREE.sRGBEncoding;
+  if(!(opt&&opt.linear))t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }
 
@@ -443,9 +443,17 @@ let texFlowerBall=null;
 const texGold=triBallTex();
 const texDeep=realBallTex("#54e05a","#1f7a26",false);
 const texBallRelief=ballReliefTex();
-const matBall=new THREE.MeshPhongMaterial({map:texBall,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x191513});
-const matGold=new THREE.MeshPhongMaterial({map:texGold,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x222020});
-const matDeep=new THREE.MeshPhongMaterial({map:texDeep,bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:0x142c16});
+// r187 Physical Pebbled Leather Basketballs: rich matte pebble grain + restrained clearcoat & warm sheen (no outdoor blow-out)
+const _ballPhysOpts=(map,sheenHex)=>({
+  map,bumpMap:texBallRelief,bumpScale:0.0042,
+  roughness:0.68,metalness:0.0,
+  clearcoat:0.07,clearcoatRoughness:0.48,
+  sheen:0.14,sheenRoughness:0.74,sheenColor:new THREE.Color(sheenHex),
+  envMapIntensity:0.22
+});
+const matBall=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texBall,0xffd2ad));
+const matGold=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texGold,0xffe8d6));
+const matDeep=new THREE.MeshPhysicalMaterial(_ballPhysOpts(texDeep,0xbff5c8));
 const ballGeo=(()=>{
   const geo=new THREE.SphereGeometry(0.16,64,48);
   const pos=geo.attributes.position,halfCore=0.0145,halfBevel=0.028;
@@ -485,9 +493,12 @@ function syncBallVenue(name){
   if(wantLunar&&!texLunarBall)texLunarBall=realBallTex("#c95a2e","#77351c","lunar");
   if(wantFlower&&!texFlowerBall)texFlowerBall=realBallTex("#5b6f7d","#2e3b45","flower");
   const target=wantLunar?texLunarBall:(wantFlower?texFlowerBall:texBall);
+  if(matBall.sheenColor){
+    matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
+    matBall.envMapIntensity=0.22;
+  }
   if(matBall.map!==target){
     matBall.map=target;
-    matBall.specular.setHex(wantFlower?0x162028:0x191513);
     matBall.needsUpdate=true;
   }
 }
@@ -514,8 +525,7 @@ function superBallMaterial(index){
     const tint=(color,local)=>"#"+new THREE.Color(color).lerp(new THREE.Color(local),.20).getHexString();
     const base=palette?tint(c.base,palette[0]):c.base;
     const dark=palette?tint(c.dark,palette[1]):c.dark;
-    superBallMats.set(key,new THREE.MeshPhongMaterial({map:realBallTex(base,dark,palette?.[2]),
-      bumpMap:texBallRelief,bumpScale:.003,shininess:2.2,specular:c.spec}));
+    superBallMats.set(key,new THREE.MeshPhysicalMaterial(_ballPhysOpts(realBallTex(base,dark,palette?.[2]),c.base)));
   }
   return superBallMats.get(key);
 }

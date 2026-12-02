@@ -72,6 +72,11 @@ function attribution(trailers) {
   return pairs;
 }
 
+function checkCommitMessage(file) {
+  const trailers = git("interpret-trailers", "--parse", "--no-divider", "--", path.resolve(file));
+  attribution(trailers.trimEnd().split("\n").join(valueSeparator));
+}
+
 function entries(source) {
   const result = new Map();
   for (const match of source.matchAll(/^\| `([^`]+\.html)` \| (production|tool|experiment|legacy) \|\s*([^|\n]*\S)\s*\|$/gmi)) {
@@ -85,7 +90,7 @@ function entries(source) {
 function requiresRelease(file, registered) {
   if (file === "index.html" || file === "vercel.json" || file === ".nojekyll") return true;
   if (registered.has(file)) return false;
-  if (/\.md$/i.test(file) || file === ".gitignore" || TOOLING.test(file)) return false;
+  if (/\.md$/i.test(file) || [".gitignore", ".githooks/commit-msg"].includes(file) || TOOLING.test(file)) return false;
   return true;
 }
 
@@ -187,8 +192,9 @@ if (require.main === module) {
   const [command, first, second, ...rest] = process.argv.slice(2);
   try {
     if (command === "check" && first && second && !rest.length) check(first, second);
+    else if (command === "commit-message" && first && !second) checkCommitMessage(first);
     else if (command === "report" && !second) report(first || "HEAD");
-    else throw new Error("Usage: node scripts/governance.js check <base> <head> | report [revision-range]");
+    else throw new Error("Usage: node scripts/governance.js check <base> <head> | report [revision-range] | commit-message <file>");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

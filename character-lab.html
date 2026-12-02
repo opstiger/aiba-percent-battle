@@ -40,7 +40,7 @@
   <div class="row" id="views"><label>显示</label></div>
 </div>
 
-<script src="vendor/three.min.r128.js"></script>
+<script src="vendor/three.r187.aiba.js"></script>
 <script>
 /* 与 viewer.html 同一套前置：materials.js 加载时就要 renderer / V3 */
 window.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
@@ -71,10 +71,10 @@ document.body.dataset.hud=Q.get("nohud")==="1"?"0":"1";
 
 /* ---------- 渲染器 / 场景 ---------- */
 renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
-renderer.outputEncoding=THREE.sRGBEncoding;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.AgXToneMapping;renderer.toneMappingExposure=1.05;
 renderer.physicallyCorrectLights=false;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 document.getElementById("stage").appendChild(renderer.domElement);
 const scene=new THREE.Scene();window.scene=scene;
 scene.background=new THREE.Color(0x0e1117);
@@ -130,7 +130,7 @@ function ballMaterial(){
   g.beginPath();g.moveTo(0,256);g.lineTo(1024,256);g.stroke();
   for(const u of [256,768]){g.beginPath();g.moveTo(u,0);g.lineTo(u,512);g.stroke();}
   for(const u0 of [0,512,1024]){g.beginPath();for(let y=0;y<=512;y+=4){const t=y/512*Math.PI;const x=u0+Math.sin(t)*150*(u0===512?1:u0===0?1:-1);y?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
-  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
   _ballMat=new THREE.MeshStandardMaterial({map:t,roughness:.72,metalness:0,envMapIntensity:.4});
   return _ballMat;
 }

@@ -33,7 +33,7 @@
   <div id="rows"></div>
 </div>
 
-<script src="../../vendor/three.min.r128.js"></script>
+<script src="../../vendor/three.r187.aiba.js"></script>
 <script>
 /* 与 character-lab.html 同一套前置：materials.js 加载时就要 renderer / V3 */
 window.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
@@ -62,9 +62,9 @@ window.G=window.G||{};
   const PANEL=()=>document.body.dataset.hud==="1"&&innerWidth>720?312:0;
 
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
-  renderer.outputEncoding=THREE.sRGBEncoding;
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.AgXToneMapping;renderer.toneMappingExposure=1.08;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   document.getElementById("stage").appendChild(renderer.domElement);
   const scene=new THREE.Scene(),BG=new THREE.Color(0x14161b),BG_SIL=new THREE.Color(0xe9e6df);
   scene.background=BG;

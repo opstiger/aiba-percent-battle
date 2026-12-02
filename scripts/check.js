@@ -92,7 +92,7 @@ const requiredFiles=[
   "assets/aiba-brand/aiba-percent-battle-logo-v3.webp",
   "docs/ARCHITECTURE.md",
   "docs/MODULAR_REFACTOR_PLAN.md",
-  "vendor/three.min.r128.js",
+  "vendor/three.r187.aiba.js",
   "assets/aiba-vision/pose_landmarker_lite.task"
 ];
 
@@ -131,6 +131,9 @@ for(const [file, markersFor] of Object.entries(MIRRORS)){
   if(/src="src\/[^"?]+\.js"/.test(rawEntryHtml))fail("every src/*.js script must carry ?v=");
 }
 const entryHtml=rawEntryHtml.replace(/\?v=[^"]*"/g,'"');
+if(!entryHtml.includes('<script src="vendor/three.r187.aiba.js"></script>')||
+   /three\.min\.r128|three@0\.128/.test(entryHtml))
+  fail("the main entry must use the pinned local Three.js r187 runtime");
 if(entryHtml.includes('<base href='))fail("entry must not use base href");
 if(entryHtml.includes("__AIBA_NEXT__")||entryHtml.includes("__AIBA_DISABLE_PRODUCTION_WRITES__"))fail("entry must not carry experimental flags");
 if(!entryHtml.includes('<meta name="aiba-entry" content="main">'))fail("entry marker meta missing");
@@ -1064,7 +1067,7 @@ const renderingCore=read("src/rendering/core.js");
 for(const token of ['runtime.register("rendering:core"',"WebGLRenderer","RENDER_QUALITY","updateRenderQuality","dampRig","visualViewport","AmbientLight"])
   if(!renderingCore.includes(token))fail("rendering core token missing "+token);
 const renderingMaterials=read("src/rendering/materials.js");
-for(const token of ['runtime.register("rendering:materials"',"function pixTex","function realBallTex","function triBallTex","function spaldingPanelCurve","function paintBasketballChannels","function paintTriBallPanels","MeshPhongMaterial","bumpMap:texBallRelief","const ballGeo="])
+for(const token of ['runtime.register("rendering:materials"',"function pixTex","function realBallTex","function triBallTex","function spaldingPanelCurve","function paintBasketballChannels","function paintTriBallPanels","MeshPhysicalMaterial","bumpMap:texBallRelief","const ballGeo="])
   if(!renderingMaterials.includes(token))fail("rendering materials token missing "+token);
 for(const source of [renderingMaterials]){
   for(const token of ["pixTex(512,256","spaldingPanelCurve(720)","candidateMeridianA.push([.75,k])","candidateMeridianAOpposite.push([.25,k])","paintTriBallPanels","rotatedTriColorIndex","labels.fill(-1)","panelVotes","turn=Math.PI/2","BALL_LINE_DEBUG","full ring 1","full ring A","double curve","Math.hypot(x,y,z)<radius","LinearMipmapLinearFilter","anisotropy:8","ballTextureRng(0x8badf00d)","SphereGeometry(0.16,64,48)","channelDistance3D(nx,ny,nz)"])
@@ -1174,7 +1177,8 @@ if(!read("src/shot-motion.js").includes("const parent=player.ballGrips&&player.b
 if(/parent===player\.elbows\[0\]|pBall\.position\.set\(\.01,-\.105,\.065\)/.test(read("src/shot-motion.js")))
   fail("legacy elbow ball anchor fallback remains");
 try{
-  const THREE=require(path.join(root,"vendor/three.min.r128.js"));
+  const THREE=require(path.join(root,"vendor/three.r187.aiba.js"));
+  if(THREE.REVISION!=="187"||!THREE.GTAOPass||!THREE.GLTFLoader)fail("the pinned r187 runtime must include the game renderer addons");
   let motionApi=null;
   const motionSandbox={
     THREE,

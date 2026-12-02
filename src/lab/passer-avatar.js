@@ -4,7 +4,6 @@
   "use strict";
 
   const MODEL_URL = "assets/models/passer_qingzi.glb";
-  const LOADER_URL = "vendor/GLTFLoader.r128.js";
 
   const THROW_RELEASE_TIME=.34,THROW_DURATION=.72;
 
@@ -38,79 +37,69 @@
   const _pq = new THREE.Quaternion();
   const _eul = new THREE.Euler();
 
-  function ensureLoader(cb){
-    if(global.THREE && global.THREE.GLTFLoader) return cb();
-    const s = document.createElement("script");
-    s.src = LOADER_URL;
-    s.onload = cb;
-    document.head.appendChild(s);
-  }
-
   function loadModel(){
     if(state.loading || state.ready) return;
     state.loading = true;
-    ensureLoader(()=>{
-      new global.THREE.GLTFLoader().load(MODEL_URL, gltf=>{
-        const root = new THREE.Group();
-        root.name = "qingziPasserAvatar";
-        root.add(gltf.scene);
+    new global.THREE.GLTFLoader().load(MODEL_URL, gltf=>{
+      const root = new THREE.Group();
+      root.name = "qingziPasserAvatar";
+      root.add(gltf.scene);
 
-        let mesh = null;
-        const bones = {}, restLocal = {}, restWorld = {};
-        const maxAniso = (typeof renderer !== "undefined" && renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy)
-          ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-        gltf.scene.traverse(child=>{
-          child.frustumCulled = false;
-          if(child.isSkinnedMesh && !mesh) mesh = child;
-          if(child.isBone){
-            const bn = child.name.replace(/^mixamorig:?/, "");
-            bones[bn] = child;
-          }
-          if(child.isMesh){
-            child.castShadow = true;
-            child.receiveShadow = true;
-            if(child.material){
-              child.material.roughness = 0.65;
-              child.material.metalness = 0.1;
-              if(child.material.map){
-                child.material.map.anisotropy = maxAniso;
-                child.material.map.needsUpdate = true;
-              }
+      let mesh = null;
+      const bones = {}, restLocal = {}, restWorld = {};
+      const maxAniso = (typeof renderer !== "undefined" && renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy)
+        ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+      gltf.scene.traverse(child=>{
+        child.frustumCulled = false;
+        if(child.isSkinnedMesh && !mesh) mesh = child;
+        if(child.isBone){
+          const bn = child.name.replace(/^mixamorig:?/, "");
+          bones[bn] = child;
+        }
+        if(child.isMesh){
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if(child.material){
+            child.material.roughness = 0.65;
+            child.material.metalness = 0.1;
+            if(child.material.map){
+              child.material.map.anisotropy = maxAniso;
+              child.material.map.needsUpdate = true;
             }
           }
-        });
-        // 记录骨骼初始局部/世界旋转（供舞蹈、投篮与还原传球待机使用）
-        gltf.scene.updateMatrixWorld(true);
-        for(const bn in bones){
-          restLocal[bn] = bones[bn].quaternion.clone();
-          restWorld[bn] = bones[bn].getWorldQuaternion(new THREE.Quaternion());
         }
-        const hipPos = bones.Hips ? bones.Hips.getWorldPosition(new THREE.Vector3()) : null;
-        state.hipY = hipPos && hipPos.y > 0.3 ? hipPos.y : 0.95;
-        state.bones = bones;
-        state.restLocal = restLocal;
-        state.restWorld = restWorld;
-
-        state.root = root;
-        state.mesh = mesh;
-        for(const side of ["Left","Right"]){
-          const arm=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
-          const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"],foot=bones[side+"Foot"];
-          if(!arm||!elbow||!hand||!thigh||!shin||!foot)continue;
-          state.chains[side]={
-            arm:bindChain(arm,elbow,hand,v(0,.58,1)),leg:bindChain(thigh,shin,foot,v(0,0,1)),
-            palm:bindPalm(side,bones,hand),
-            foot:root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()))
-          };
-        }
-        state.ready = true;
-        state.loading = false;
-
-        checkAttach();
-      }, undefined, err=>{
-        console.warn("[passer-avatar] Failed to load qingzi model:", err);
-        state.loading = false;
       });
+      // 记录骨骼初始局部/世界旋转（供舞蹈、投篮与还原传球待机使用）
+      gltf.scene.updateMatrixWorld(true);
+      for(const bn in bones){
+        restLocal[bn] = bones[bn].quaternion.clone();
+        restWorld[bn] = bones[bn].getWorldQuaternion(new THREE.Quaternion());
+      }
+      const hipPos = bones.Hips ? bones.Hips.getWorldPosition(new THREE.Vector3()) : null;
+      state.hipY = hipPos && hipPos.y > 0.3 ? hipPos.y : 0.95;
+      state.bones = bones;
+      state.restLocal = restLocal;
+      state.restWorld = restWorld;
+
+      state.root = root;
+      state.mesh = mesh;
+      for(const side of ["Left","Right"]){
+        const arm=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
+        const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"],foot=bones[side+"Foot"];
+        if(!arm||!elbow||!hand||!thigh||!shin||!foot)continue;
+        state.chains[side]={
+          arm:bindChain(arm,elbow,hand,v(0,.58,1)),leg:bindChain(thigh,shin,foot,v(0,0,1)),
+          palm:bindPalm(side,bones,hand),
+          foot:root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()))
+        };
+      }
+      state.ready = true;
+      state.loading = false;
+
+      checkAttach();
+    }, undefined, err=>{
+      console.warn("[passer-avatar] Failed to load qingzi model:", err);
+      state.loading = false;
     });
   }
 

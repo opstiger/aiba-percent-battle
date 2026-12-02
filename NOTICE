@@ -50,7 +50,8 @@ aiBA, or use the aiBA name or logo as its own product brand.
 --------------------------------------------------------------------------
 4. Third-party components
 --------------------------------------------------------------------------
-    vendor/three.min.r128.js   Three.js — MIT
+    vendor/three.r187.aiba.js  Three.js, GLTFLoader and GTAOPass — MIT (vendor/three.r187.LICENSE)
+    vendor/three.min.r128.js   Earlier Three.js snapshot — MIT
     vendor/mediapipe/          MediaPipe — Apache-2.0
 
 These remain under their own licenses.
