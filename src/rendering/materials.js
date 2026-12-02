@@ -490,13 +490,17 @@ function syncBallVenue(name){
   if(matDeep.map!==deepMap){matDeep.map=deepMap;matDeep.needsUpdate=true;}
   const wantLunar=name==="lunarCrater";
   const wantFlower=name==="flowerCourt";
+  const highEvSky=wantFlower||name==="walkingCastle";
+  const ballEnvInt=highEvSky?0.048:0.22;
   if(wantLunar&&!texLunarBall)texLunarBall=realBallTex("#c95a2e","#77351c","lunar");
   if(wantFlower&&!texFlowerBall)texFlowerBall=realBallTex("#5b6f7d","#2e3b45","flower");
   const target=wantLunar?texLunarBall:(wantFlower?texFlowerBall:texBall);
   if(matBall.sheenColor){
-    matBall.sheenColor.setHex(wantFlower?0xbdd6e8:0xffd2ad);
-    matBall.envMapIntensity=0.22;
+    matBall.sheenColor.setHex(wantFlower?0x7c98ad:0xffd2ad);
+    matBall.envMapIntensity=ballEnvInt;
   }
+  if(matGold&&matGold.isMeshPhysicalMaterial)matGold.envMapIntensity=ballEnvInt;
+  if(matDeep&&matDeep.isMeshPhysicalMaterial)matDeep.envMapIntensity=ballEnvInt;
   if(matBall.map!==target){
     matBall.map=target;
     matBall.needsUpdate=true;
