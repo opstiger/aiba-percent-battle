@@ -373,7 +373,7 @@ function extEnsureSrc(k){
   const a=extA[k];if(!a||a.getAttribute("src"))return false;
   try{a.src=EXT_AUDIO[k];a.load();return true;}catch(e){return false;}
 }
-const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","chainSwish","chainSwish2","chainRimMake","chainClank","chainClank2","nbaBoard","nbaBoard2","nbaBoard3","nbaRim","nbaRim2","nbaRimMake","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle"];
+const GAMEPLAY_SFX_KEYS=["startWhistle","buzzer","shoeSqueak","bounce","bounce2","bounceSequence","swish","swish2","swish3","chainSwish","chainSwish2","chainRimMake","chainClank","chainClank2","nbaBoard","nbaBoard2","nbaBoard3","nbaRim","nbaRim2","nbaRimMake","clank","clank2","rimMake","applause","boo","meadowThunder","meadowCow","meadowSheep","gengarSpectral","eerieWolf","startledBirds","canopyRustle","christmasBells"];
 const decodedGameplaySfx=Object.create(null),decodedGameplaySfxLoads=Object.create(null);
 function syncGameplaySfxDebug(){
   try{
@@ -470,6 +470,9 @@ function playMeadowFloorBounce(impulse,event){
 }
 function impactSfx(kind,impulse,event){
   const J=Math.max(0,Number(impulse)||0);
+  if(currentScenePreset==="christmasEve"&&(kind==="rim"||kind==="rimMake"||kind==="board"||kind==="connector")){
+    AIBAChristmasCourt.hoopHit(kind,event,J);
+  }
   const gain=kind==="floor"?Math.max(.22,Math.min(1.15,.2+J/12)):Math.max(.3,Math.min(1.3,.28+J/4.5));
   const prev=sfxImpactGain;sfxImpactGain=gain;
   try{
@@ -502,9 +505,43 @@ function playDecodedGameplaySfx(k,maxMs){
     return true;
   }catch(error){noteAudioIssue("sfx-buffer-"+k,error);return false;}
 }
+const christmasBellVoices=new Set();
+let christmasBellGeneration=0;
+function playChristmasBells(strength,kind){
+  if(currentScenePreset!=="christmasEve"||MUTED||!AC||AC.state!=="running")return false;
+  const context=AC,generation=christmasBellGeneration;
+  const strike=buffer=>{
+    if(!buffer||AC!==context||AC.state!=="running"||MUTED||currentScenePreset!=="christmasEve"||
+      generation!==christmasBellGeneration||christmasBellVoices.size>=4)return false;
+    const source=AC.createBufferSource(),gain=AC.createGain();
+    source.buffer=buffer;source.playbackRate.value=.96+Math.random()*.09;
+    gain.gain.value=(kind==="net"?.89:.66)*clamp(strength,.22,1.12);
+    source.connect(gain);gain.connect(mediaBusForKey("christmasBells"));
+    const voice={source,gain};christmasBellVoices.add(voice);
+    source.onended=()=>{
+      christmasBellVoices.delete(voice);source.disconnect();gain.disconnect();
+    };
+    source.start();
+    return true;
+  };
+  if(decodedGameplaySfx.christmasBells)return strike(decodedGameplaySfx.christmasBells);
+  const loading=decodeGameplaySfx("christmasBells");
+  if(!loading)return false;
+  loading.then(strike);
+  return true;
+}
+function stopChristmasBells(){
+  christmasBellGeneration++;
+  for(const {source,gain} of christmasBellVoices){
+    const now=source.context.currentTime;
+    gain.gain.setTargetAtTime(0,now,.026);
+    source.stop(now+.12);
+  }
+}
 function prewarmGameplaySfx(){
   syncGameplaySfxDebug();
   for(const k of GAMEPLAY_SFX_KEYS){
+    if(k==="christmasBells"&&currentScenePreset!=="christmasEve")continue;
     /* 只预热 WebAudio 那一路。以前这里还会 extEnsureSrc + a.load()，
        等于把同一个文件再用 <audio> 下一遍。真要播而解码没成时，
        extPlay 会自己懒赋 src。 */
@@ -764,6 +801,7 @@ function syncSceneAmbience(){
   if(isMeadow){decodeGameplaySfx("meadowCow");decodeGameplaySfx("meadowSheep");}
   if(currentScenePreset==="rainforest"){decodeGameplaySfx("gengarSpectral");decodeGameplaySfx("eerieWolf");decodeGameplaySfx("startledBirds");decodeGameplaySfx("canopyRustle");}
   if(currentScenePreset==="walkingCastle"){extEnsureSrc("castleBgm");}
+  if(currentScenePreset==="christmasEve")decodeGameplaySfx("christmasBells");
   const beach=currentScenePreset==="beachSunset";
   const coast=beach||currentScenePreset==="medCliff";
   if(!coast)extStop("gull");

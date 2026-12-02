@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>哈尔城堡 · 篮架试投</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #171918; color: #f3eddf; }
+  * { box-sizing: border-box; }
+  body { display: grid; grid-template-rows: auto 1fr; height: 100dvh; margin: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px; border-bottom: 1px solid #3d4038; }
+  h1 { margin: 0; font-size: 15px; font-weight: 670; }
+  [role=group] { display: flex; flex-wrap: wrap; gap: 5px; }
+  button { appearance: none; border: 1px solid #585a50; border-radius: 5px; padding: 5px 10px; background: #282b27; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+  button[aria-pressed=true], #practice { color: #211c13; background: #e2c89b; border-color: #e2c89b; font-weight: 650; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid #fff6da; outline-offset: 2px; }
+  #status { font-size: 12px; color: #c1c4b6; }
+  iframe { border: 0; width: 100%; height: 100%; min-height: 0; visibility: hidden; }
+  iframe.ready { visibility: visible; }
+</style>
+<header>
+  <h1>哈尔城堡 · 篮架试投</h1>
+  <div role="group" aria-label="篮架版本">
+    <button data-version="original" aria-pressed="false" disabled>原版</button>
+    <button data-version="crafted" aria-pressed="true" disabled>Blender 样件</button>
+  </div>
+  <div role="group" aria-label="对比机位">
+    <button data-view="side" aria-pressed="true" disabled>篮架侧后</button>
+    <button data-view="detail" aria-pressed="false" disabled>抱箍特写</button>
+    <button data-view="play" aria-pressed="false" disabled>比赛机位</button>
+  </div>
+  <button id="practice" disabled>静音试投</button>
+  <span id="status" role="status">正在加载球场…</span>
+</header>
+<iframe id="game" title="哈尔城堡球场"></iframe>
+<script>
+  const frame = document.getElementById('game');
+  const status = document.getElementById('status');
+  const practice = document.getElementById('practice');
+  const versions = [...document.querySelectorAll('[data-version]')];
+  const views = [...document.querySelectorAll('[data-view]')];
+  let api;
+  const highlight = (buttons, key, value) => {
+    for (const button of buttons) button.setAttribute('aria-pressed', button.dataset[key] === value);
+  };
+  const view = name => {
+    api.view(name);
+    highlight(views, 'view', name);
+    if (name === 'play') frame.contentWindow.focus();
+  };
+  function inject(path) {
+    return new Promise((resolve, reject) => {
+      const script = frame.contentDocument.createElement('script');
+      script.src = new URL(path, location.href).href;
+      script.onload = resolve;
+      script.onerror = reject;
+      frame.contentDocument.head.append(script);
+    });
+  }
+  frame.addEventListener('load', async () => {
+    try {
+      await inject('../../scripts/silence-browser.js');
+      await inject('preview.js');
+      api = frame.contentWindow.castleHoopCraft;
+      const ready = await api.ready;
+      frame.classList.add('ready');
+      for (const button of [...versions, ...views, practice]) button.disabled = false;
+      if (!ready) {
+        api.version('original');
+        highlight(versions, 'version', 'original');
+        versions[1].disabled = true;
+      }
+      status.textContent = ready ? '可切换版本，或开始静音投篮' : '样件加载失败，已显示原版';
+    } catch (error) {
+      status.textContent = '预览加载失败，请刷新重试';
+      console.error(error);
+    }
+  }, {once: true});
+  for (const button of versions) button.addEventListener('click', () => {
+    api.version(button.dataset.version);
+    highlight(versions, 'version', button.dataset.version);
+    if (views[2].getAttribute('aria-pressed') === 'true') frame.contentWindow.focus();
+  });
+  for (const button of views) button.addEventListener('click', () => view(button.dataset.view));
+  practice.addEventListener('click', () => {
+    view('play');
+    api.practice();
+    status.textContent = '按住空格蓄力，松开出手';
+  });
+  const params = new URLSearchParams({intro: '0', seed: '20261202'});
+  if (new URLSearchParams(location.search).get('quality') === 'low') params.set('quality','low');
+  frame.src = '../../index.html?' + params;
+</script>
+</html>

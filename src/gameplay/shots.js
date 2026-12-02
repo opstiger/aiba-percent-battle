@@ -321,7 +321,8 @@ function canonicalRelease(pos,star){
 }
 function newPhysicsBall(p0,L,res,material,fields){
   const mesh=new THREE.Mesh(ballGeo,material);
-  mesh.castShadow=true;mesh.position.copy(p0);scene.add(mesh);
+  mesh.castShadow=true;mesh.position.copy(p0);
+  AIBAChristmasCourt.displayBall(mesh);scene.add(mesh);
   const blob=new THREE.Mesh(blobGeo,blobMat.clone());
   blob.rotation.x=-Math.PI/2;blob.position.set(p0.x,0.02,p0.z);scene.add(blob);
   const b=Object.assign({mesh,blob,p0:p0.clone(),v0:new THREE.Vector3(L.v[0],L.v[1],L.v[2]),t:0,
@@ -470,7 +471,7 @@ function releaseShot(power,shot,automatic=false,meterPower=power){
   const v0=V3((T.x-p0.x)/tf,(T.y-p0.y)/tf+4.9*tf,(T.z-p0.z)/tf);
   const mesh=new THREE.Mesh(ballGeo,shotMat(shot));
   mesh.castShadow=true;   // 飞行中的球在地板上扫过一道影子,是很便宜的一条运动线索
-  mesh.position.copy(p0);scene.add(mesh);
+  mesh.position.copy(p0);AIBAChristmasCourt.displayBall(mesh);scene.add(mesh);
   const blob=new THREE.Mesh(blobGeo,blobMat.clone());
   blob.rotation.x=-Math.PI/2;blob.position.set(p0.x,0.02,p0.z);scene.add(blob);
   const hot=G.streak>=3;

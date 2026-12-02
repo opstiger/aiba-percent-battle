@@ -8,6 +8,7 @@
 | `character-lab.html` | tool | 角色负责人。角色模型、姿势和截图，`scripts/character-lab.shots.mjs` 使用。 |
 | `viewer.html` | tool | 角色与装备负责人。装备外观、独立模型、截图和模型回归脚本使用。 |
 | `viewer/3d-compare/index.html` | tool | 角色负责人。3D 角色对比，清理前核实分享路径。 |
+| `experiments/castle-hoop-craft/index.html` | experiment | 场景负责人。城堡篮架 Sand3D 和 Blender 样件，同场同机位切换及静音试投。 |
 | `experiments/facet/index.html` | experiment | 角色负责人。Facet 角色实验。 |
 | `experiments/facet/roster.html` | experiment | 角色负责人。Facet 球员阵容实验。 |
 | `experiments/kobe/index.html` | experiment | 角色负责人。科比模型实验。 |

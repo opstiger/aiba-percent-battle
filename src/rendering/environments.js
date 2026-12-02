@@ -649,6 +649,7 @@ function meadowBallWetness(){
 function splashMeadowBall(x,z,force){
   const court=environmentRoot.userData.placeState?.meadow?.court;
   if(court)AIBAMeadowCourt.ballImpact(court,x,z,force);
+  if(currentScenePreset==="christmasEve")AIBAChristmasCourt.floor(x,z,force);
 }
 function weatherAdjustedIdeal(shot,withNoise){
   const mod=WEATHER_SHOT_MODIFIERS[currentWeather]||WEATHER_SHOT_MODIFIERS.none;
@@ -920,9 +921,12 @@ function applyScenePreset(name,opts){
   opts=opts||{};
   if(!SCENE_PRESETS[name]||(name==="walkingCastle"&&!window.AIBAWalkingCastle))name="indoor";
   cosmicGroundFX.reset();
+  if(currentScenePreset==="christmasEve"&&name!==currentScenePreset)window.stopChristmasBells?.();
+  const christmas=name==="christmasEve",hadChristmas=currentScenePreset==="christmasEve";
   currentScenePreset=name;
+  if(christmas||hadChristmas)AIBAChristmasCourt.syncBalls(name);
   if(typeof camera!=="undefined"&&camera){
-    const wantFar=name==="tokyoRooftop"?920:name==="walkingCastle"?820:name==="flowerCourt"?630:name==="medCliff"?520:name==="rainforest"?290:160;
+    const wantFar=name==="tokyoRooftop"?920:name==="walkingCastle"?820:name==="flowerCourt"?630:name==="medCliff"?520:name==="rainforest"?290:christmas?310:160;
     const wantNear=name==="rainforest"?.065:.28;
     if(camera.far!==wantFar||camera.near!==wantNear){
       camera.far=wantFar;camera.near=wantNear;camera.updateProjectionMatrix();
@@ -937,7 +941,7 @@ function applyScenePreset(name,opts){
   rainState=null;
   sun.castShadow=false;
   if(window.AIBAWorldPlaces)AIBAWorldPlaces.restore();
-  disposeEnvironmentRoot(environmentRoot);disposeEnvironmentRoot(weatherRoot);if(outdoor&&!rainforest&&!flower&&!castle&&window.AIBAVisual)environmentRoot.add(AIBAVisual.makeSkyDome(THREE,name,COURT.midZ));
+  disposeEnvironmentRoot(environmentRoot);disposeEnvironmentRoot(weatherRoot);if(outdoor&&!rainforest&&!flower&&!castle&&!christmas&&window.AIBAVisual)environmentRoot.add(AIBAVisual.makeSkyDome(THREE,name,COURT.midZ));
   resetStreetCrowd();
   if(courtFloor){
     if(outdoor&&!courtOutdoorTexture)courtOutdoorTexture=makeCourtTexture("outdoorSunny");
@@ -1011,6 +1015,12 @@ function applyScenePreset(name,opts){
         sun.shadow.bias=-.0004;sun.shadow.normalBias=.010;sun.shadow.radius=1.5;
         sun.shadow.camera.updateProjectionMatrix();
       }
+    }else if(christmas){
+      scene.background.setHex(0x354960);scene.fog.color.setHex(0x8897b4);scene.fog.near=9.5;scene.fog.far=118;
+      ambient.color.setHex(0xb0bed9);ambient.intensity=.43;
+      hemi.color.setHex(0xb6d5fa);hemi.groundColor.setHex(0x64738c);hemi.intensity=.86;
+      sun.color.setHex(0xb7cbe3);sun.intensity=1.35;sun.position.set(-13,19,7);spot.intensity=0;camFill.intensity=.19;
+      arenaLights.forEach(light=>{light.intensity=0;});
     }else if(name==="arcticSnow"){
       scene.background.setHex(0x081524);scene.fog.color.setHex(0x536c7c);scene.fog.near=8;scene.fog.far=155;
       ambient.color.setHex(0xb8d1e5);ambient.intensity=.44;
@@ -1109,7 +1119,7 @@ function applyScenePreset(name,opts){
       sun.shadow.bias=-0.0005;sun.shadow.normalBias=0.028;sun.shadow.radius=1.8;
       sun.shadow.camera.updateProjectionMatrix();
     }
-    const place=window.AIBAWorldPlaces&&(AIBAWorldPlaces.enabled||flower||rainforest||castle);
+    const place=window.AIBAWorldPlaces&&(AIBAWorldPlaces.enabled||flower||rainforest||castle||christmas);
     if(place){
       AIBAWorldPlaces.build(environmentRoot,name);
       if(rainy)buildRainWeather();
@@ -1119,7 +1129,7 @@ function applyScenePreset(name,opts){
       else{buildOutdoorPark(rainy,flower);if(rainy)buildRainWeather();if(flower)buildFlowerCourt();}
       if(window.AIBAEnvironmentCraft)AIBAEnvironmentCraft.build(environmentRoot,name);
     }
-    if(!rainforest&&!castle)buildStreetCrowd({beach,rainy,flower,place:place?name:null});
+    if(!rainforest&&!castle&&!christmas)buildStreetCrowd({beach,rainy,flower,place:place?name:null});
   }else if(name==="theater90s"){
     /* 90s/00s NBA 复古剧院灯光转播馆（斯台普斯/联合中心质感）：
        全场连续空气透视雾（near 2.5m 起步，球员、地板、篮架与看台呼吸同一层烟雾）+ 沉稳琥珀枫木舞台 + 悬浮独立小灯箱 */
@@ -1176,11 +1186,14 @@ function applyScenePreset(name,opts){
     buildArenaVolumetricBeams("indoor");
     updJumbo();
   }
+  setHoopRimTheme(name);
+  window.AIBAModelDetail?.setArenaHoopStyle(name);
   document.documentElement.dataset.scenePreset=name;
   document.documentElement.dataset.weather=currentWeather;
   document.documentElement.dataset.progression=preset.progression;
   if(!flower){delete document.documentElement.dataset.flowerCount;delete document.documentElement.dataset.flowerGround;delete document.documentElement.dataset.flowerStructure;delete document.documentElement.dataset.flowerMeadow;delete document.documentElement.dataset.weedCount;}
-  if(!beach&&!flower)delete document.documentElement.dataset.environmentPhase;
+  if(!beach&&!flower&&!christmas)delete document.documentElement.dataset.environmentPhase;
+  if(!christmas)delete document.documentElement.dataset.snowWeather;
   if(opts.persist!==false)try{localStorage.setItem("aiba-scene-preset",name);}catch(e){}
   if(opts.announce){
     let rainHintSeen=false;

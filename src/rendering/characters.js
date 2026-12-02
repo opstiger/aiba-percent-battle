@@ -166,6 +166,7 @@ function updateFootShadows(o,groundY,preset,skinned){
     const hasSole=skinned?.footContact(o,side,_footTmpA);
     const found=hasSole||resolveFootWorldPos(o,side,_footTmpA);
     const footLift=found?Math.max(0,_footTmpA.y-(hasSole?groundY:0.06)):Infinity;
+    if(preset==="christmasEve")AIBAChristmasCourt.foot(o,side,_footTmpA,o.g.rotation.y,footLift);
     const fade=Math.max(0,1-footLift/0.32);
     shadow.visible=fade>0.02;
     if(!shadow.visible)continue;

@@ -516,9 +516,11 @@
     hazardTex.wrapS=hazardTex.wrapT=THREE.RepeatWrapping;
     hazardTex.colorSpace=THREE.SRGBColorSpace;
 
-    // 3. 月球就地取材粗糙圆形玄武岩石板贴图 (1024×1024：月岩坑洼、裂纹、粗糙碎边 + 工业喷漆残缺靶框)
-    const sCv=document.createElement("canvas");sCv.width=1024;sCv.height=1024;
-    const sg=sCv.getContext("2d"),SW=1024,SH=1024;
+    // 3. Basalt atlas: the left half is the playing face; the right is bare stone.
+    const sCv=document.createElement("canvas"),SW=1024,SH=1024;
+    sCv.width=SW*2;sCv.height=SH;
+    const sg=sCv.getContext("2d");
+    sg.save();sg.beginPath();sg.rect(0,0,SW,SH);sg.clip();
     const sGr=sg.createRadialGradient(SW*.46,SH*.42,SW*.05,SW*.5,SH*.5,SW*.56);
     sGr.addColorStop(0,"#84878d");sGr.addColorStop(0.55,"#6b6e74");sGr.addColorStop(0.88,"#52555b");sGr.addColorStop(1,"#3e4046");
     sg.fillStyle=sGr;sg.fillRect(0,0,SW,SH);
@@ -546,6 +548,7 @@
       for(let k=0;k<7;k++){ang+=(rr()-.5)*.7;fx+=Math.cos(ang)*(18+rr()*32);fy+=Math.sin(ang)*(18+rr()*32);sg.lineTo(fx,fy);}
       sg.stroke();
     }
+    sg.restore();sg.drawImage(sCv,0,0,SW,SH,SW,0,SW,SH);
     // 就地手工工业喷漆靶框（略带斑驳、风化、不规整的硬核喷涂质感）
     const paintWeatheredRect=(x,y,w,h,lw,col)=>{
       sg.save();sg.strokeStyle=col;sg.lineWidth=lw;
@@ -619,13 +622,17 @@
         depth,bevelEnabled:true,bevelThickness:0.028,bevelSize:0.032,bevelSegments:2,curveSegments:1
       });
       geo.translate(0,0,-depth*0.5);
-      // 重新计算平面 UV 到 [0,1] 并给表面增加细微粗糙凿岩凹凸
+      // ExtrudeGeometry places the rear cap before the front cap in the lid group.
       const pos=geo.attributes.position,uv=geo.attributes.uv;
+      const cap=geo.groups[0],front=cap.start+cap.count/2,end=cap.start+cap.count;
+      const inset=.5/SW;
       for(let i=0;i<pos.count;i++){
         const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
         const roughZ=(Math.sin(x*14.0+y*11.0)*0.008+Math.cos(x*23.0-y*19.0)*0.005);
         pos.setZ(i,z+roughZ);
-        if(uv)uv.setXY(i,(x/(rx*2.18))+0.5,(y/(ry*2.18))+0.5);
+        const bare=i<front||i>=end;
+        const u=clamp01(x/(rx*2.18)+.5);
+        uv.setXY(i,(bare?.5:0)+inset+u*(.5-2*inset),y/(ry*2.18)+.5);
       }
       geo.computeVertexNormals();
       return geo;
@@ -800,7 +807,6 @@
       supports.add(AIBAModelDetail.batchFixedHardware(rigGrp));
     });
     root.add(supports);
-    if(typeof setHoopRimTheme==="function")setHoopRimTheme("lunarCrater");
     setPlaceHoops(true,true);
   }
   function makeWeatheredSteelTex(){
@@ -2680,33 +2686,34 @@
     const b=batch(),builder=({outdoorSunny:city,rainyCourt:rainTown,shonanCoast:shonan,medCliff:med,beachSunset:coast})[name];
     if(name==="walkingCastle")AIBAWalkingCastle.build(s,batch,hoopSupports(),surface(name));
     else if(name==="rainforest")AIBARainforest.build(s,batch);
+    else if(name==="christmasEve")AIBAChristmasCourt.build(s,hoopSupports());
     else if(builder)builder(s,b);
     else AIBAWorldWonders.build(s,b,{batch,tree,facing,lunarMarkings});
-    if(name!=="walkingCastle")AIBAWorldLife.build(s,b,{batch,rng});
+    if(name!=="walkingCastle"&&!s.christmas)AIBAWorldLife.build(s,b,{batch,rng});
     if(name==="walkingCastle"){
-      setPlaceHoops(true,true);setHoopRimTheme(name);
+      setPlaceHoops(true,true);
     }else if(name==="flowerCourt"){
       s.meadow.court=AIBAMeadowCourt.build(s,hoopSupports(),batch);
-      setPlaceHoops(true,true);setHoopRimTheme(name);
+      setPlaceHoops(true,true);
     }else if(name==="lunarCrater"){
       buildLunarAerospaceHoops(s,root);
     }else if(name==="medCliff"){
       buildAngelsGateHoops(s,root);
-    }else if(name==="rainforest"){
-      setPlaceHoops(true,true);setHoopRimTheme(name);
+    }else if(name==="rainforest"||s.christmas){
+      setPlaceHoops(true,true);
     }else{
       themeHoops(s,b);
     }
     const architecture=b.finish(root,`placeArchitecture:${name}`);
     if(name==="rainforest"&&architecture)architecture.castShadow=true;
-    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="medCliff"&&name!=="walkingCastle"){clouds(s);}
-    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="rainforest"){makeBirdPool(s);}
+    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="medCliff"&&name!=="walkingCastle"&&!s.christmas){clouds(s);}
+    if(name!=="lunarCrater"&&name!=="tokyoRooftop"&&name!=="rainforest"&&!s.christmas){makeBirdPool(s);}
     if(name==="outdoorSunny"){scene.fog.near=52;scene.fog.far=145;}
     if(name==="shonanCoast"){scene.fog.near=58;scene.fog.far=190;}
     if(name==="medCliff"){scene.fog.near=135;scene.fog.far=440;}
     if(name==="lunarCrater"){scene.fog.near=160;scene.fog.far=380;}
     if(name==="tokyoRooftop"){scene.fog.near=210;scene.fog.far=820;}
-    if(name!=="lunarCrater"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="walkingCastle"){
+    if(name!=="lunarCrater"&&name!=="flowerCourt"&&name!=="rainforest"&&name!=="walkingCastle"&&!s.christmas){
       const tex=surface(name),m=courtFloor.material;courtFloor.userData.placeTexture=tex;m.map=tex;m.color.setHex(0xffffff);
       if(name==="medCliff"){
         const pbr=makeConcretePBRMaps();
@@ -2725,13 +2732,15 @@
     }
     if(name==="outdoorSunny"||name==="beachSunset")buildViceAtmosphere(s);
     const hidden=["courtZone","courtLine","courtMark","nearCourtCrowdRoot"];
-    if(name==="lunarCrater"||name==="flowerCourt"||name==="rainforest"||name==="walkingCastle")hidden.push("courtFloor");
+    if(name==="lunarCrater"||name==="flowerCourt"||name==="rainforest"||name==="walkingCastle"||s.christmas)hidden.push("courtFloor");
     scene.traverse(o=>{if(hidden.includes(o.name)){o.userData.placeHidden=o.visible;o.visible=false;}});
+    if(s.christmas)AIBAChristmasCourt.update(s,0);
     document.documentElement.dataset.worldPlace=name;return s;
   }
   function update(dt,progress){
     const s=environmentRoot.userData.placeState;if(!s)return;s.time+=dt;
     if(s.castle){AIBAWalkingCastle.update(s);birds(s,dt);return;}
+    if(s.christmas){AIBAChristmasCourt.update(s,dt);return;}
     AIBAWorldWonders.update(s,dt,progress);
     if(s.rainforest)AIBARainforest.update(s,dt,progress);
     s.plants.forEach(p=>{const t=s.time,phase=p.phase;p.pivot.rotation.z=(Math.sin(t*.8+phase)+.32*Math.sin(t*1.73+phase*2))*p.amp;p.pivot.rotation.x=Math.sin(t*.61+phase)*p.amp*.55;});

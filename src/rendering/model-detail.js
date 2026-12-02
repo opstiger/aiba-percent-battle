@@ -326,6 +326,66 @@
     },{smooth:true,mipmaps:true});
     return stanchionLogoTexCache;
   }
+  // Paint and relief share the same tapered centerline, measured along the wood fibers.
+  function dryWoodChecks(paint,relief,random,{x,y,width,height,vertical=false,count=4}){
+    const length=vertical?height:width,span=vertical?width:height;
+    for(let i=0;i<count;i++){
+      const across=span*(.11+random()*.78),reach=length*(.13+random()*.46);
+      const start=i===0?0:i===1?length-reach:random()*(length-reach);
+      const line=Array.from({length:9},(_,j)=>{
+        const f=j/8;
+        return [start+f*reach,across+Math.sin(f*7+i)*span*.018+(random()-.5)*span*.023];
+      });
+      const thickness=(.85+random()*1.6+span*.011)*(i<2?1.18:.64);
+      for(const [ctx,shade,lip] of [[paint,"#302d2a","#c8c8bf"],[relief,"#222222","#aaaaaa"]]){
+        ctx.save();ctx.translate(x,y);
+        if(vertical)ctx.transform(0,1,1,0,0,0);
+        ctx.strokeStyle=lip;ctx.globalAlpha=i<2?.62:.40;ctx.lineWidth=.85;
+        ctx.beginPath();line.forEach(([u,v],j)=>j?ctx.lineTo(u,v+1.3):ctx.moveTo(u,v+1.3));ctx.stroke();
+        ctx.fillStyle=shade;ctx.globalAlpha=i<2?.85:.54;
+        ctx.beginPath();line.forEach(([u,v],j)=>j?ctx.lineTo(u,v):ctx.moveTo(u,v));
+        for(let j=line.length-1;j>=0;j--){
+          const [u,v]=line[j],f=j/(line.length-1);
+          const taper=i===0?1-f:i===1?f:Math.sin(f*Math.PI);
+          ctx.lineTo(u,v+thickness*taper*(.53+.47*Math.sin(i+j*1.2)**2));
+        }
+        ctx.closePath();ctx.fill();ctx.restore();
+      }
+    }
+  }
+
+  const arenaBackstops=[],arenaBackstopFiles=new Map();
+  let arenaBackstopStyle;
+  function showArenaBackstops(style){
+    arenaBackstopStyle=style;
+    for(const rig of arenaBackstops){
+      for(const [key,mesh] of rig.models)mesh.visible=key===style;
+      rig.asset.visible=rig.models.has(style);
+      rig.fallback.visible=!rig.asset.visible;
+    }
+    if(!THREE.GLTFLoader||!arenaBackstops.some(rig=>!rig.models.has(style)))return;
+    if(!arenaBackstopFiles.has(style)){
+      const file=new THREE.GLTFLoader().loadAsync(`assets/arena-backstops/${style}.glb`)
+        .then(gltf=>gltf.scene,()=>null);
+      arenaBackstopFiles.set(style,file);
+    }
+    arenaBackstopFiles.get(style).then(model=>{
+      if(!model||arenaBackstopStyle!==style)return;
+      for(const rig of arenaBackstops){
+        if(!rig.models.has(style)){
+          const support=model.clone(true);
+          support.name=style==="modern"?"nbaHydraulicBackstop":"vintageArenaBackstop";
+          support.traverse(node=>{if(node.isMesh)node.receiveShadow=true;});
+          rig.asset.add(support);rig.models.set(style,support);
+        }
+        rig.asset.visible=true;rig.fallback.visible=false;
+      }
+    });
+  }
+  function setArenaHoopStyle(venue){
+    if(venue==="indoor"||venue==="theater90s")showArenaBackstops(venue==="indoor"?"modern":"vintage");
+  }
+
   function hoopHardware(parent,boardZ,baseZ,dir,frameMat){
     const g=new THREE.Group();g.name="detailHoopHardware";
     // 对照 NBA Spalding Arena Renegade 实物纯正深邃哑光炭黑配色
@@ -362,43 +422,48 @@
       .14,.09,darkSteel
     );                                                       // 背部上端斜撑臂
 
+    const fallback=new THREE.Group(),asset=new THREE.Group();
+    fallback.name="arenaBackstopFallback";asset.name="arenaBackstopSupport";
+    asset.position.z=boardZ;asset.rotation.y=dir>0?0:Math.PI;asset.visible=false;
+    g.add(fallback,asset);
+    arenaBackstops.push({fallback,asset,models:new Map()});
     // 3. 斜伸双层主大臂（从立柱顶罩后方凹槽 y=1.90 斜向上伸至篮板底部中央 y=3.02，绝不穿出正面护垫顶罩）
-    beam(g,
+    beam(fallback,
       new THREE.Vector3(0,1.90,baseZ-dir*.02),
       new THREE.Vector3(0,3.02,boardZ-dir*.12),
       .24,.20,darkSteel
     );
     // 主大臂下方的平行副拉杆（双连杆机构）
-    beam(g,
+    beam(fallback,
       new THREE.Vector3(0,1.68,baseZ+dir*.03),
       new THREE.Vector3(0,2.90,boardZ-dir*.16),
       .13,.08,steel
     );
     // 篮板底部中央与大臂交汇处的水平托盘座
-    box(g,.28,.10,.34,0,2.98,boardZ-dir*.20,darkSteel);
+    box(fallback,.28,.10,.34,0,2.98,boardZ-dir*.20,darkSteel);
 
     // 4. 阶梯式哑光黑配重底座 + 梯形收窄立柱护垫（复刻参考图下半部分三段式黑色护垫与后延配重箱）
     // 4a. 底部全宽橡胶防撞群边（y=0..0.06）
-    box(g,1.04,.06,1.76,0,.03,baseZ-dir*.18,blackPad);
+    box(fallback,1.04,.06,1.76,0,.03,baseZ-dir*.18,blackPad);
     // 4b. 前段主梯形底座箱（y=0.06..0.68，向上收窄）
-    prism(g,1.02,.62,.94,0,.37,baseZ+dir*.20,blackBase,0.78,0.82,-dir*.05);
+    prism(fallback,1.02,.62,.94,0,.37,baseZ+dir*.20,blackBase,0.78,0.82,-dir*.05);
     // 4c. 后段阶梯斜顶配重延伸箱（y=0.06..0.58，向篮板反方向延伸并带斜切顶盖）
-    prism(g,.96,.52,.84,0,.32,baseZ-dir*.62,blackBase,0.84,0.86,dir*.10);
+    prism(fallback,.96,.52,.84,0,.32,baseZ-dir*.62,blackBase,0.84,0.86,dir*.10);
     // 底座侧面竖向拼缝装饰条
     for(const sx of [-1,1]){
-      box(g,.025,.56,.03,sx*.46,.32,baseZ-dir*.22,blackPad);
+      box(fallback,.025,.56,.03,sx*.46,.32,baseZ-dir*.22,blackPad);
     }
     // 4d. 立柱正面三段式黑色防撞护垫（下段梯形收腰 y=0.68..1.14 + 中段垂直 NBA 标志柱面 y=1.14..1.88 + 上段斜切顶罩 y=1.88..2.04）
-    prism(g,.68,.46,.42,0,.91,baseZ+dir*.18,blackPad,0.68,0.86,-dir*.03);
-    box(g,.462,.74,.36,0,1.51,baseZ+dir*.15,blackPad);
-    prism(g,.462,.16,.36,0,1.96,baseZ+dir*.15,blackPad,0.82,0.72,-dir*.04);
+    prism(fallback,.68,.46,.42,0,.91,baseZ+dir*.18,blackPad,0.68,0.86,-dir*.03);
+    box(fallback,.462,.74,.36,0,1.51,baseZ+dir*.15,blackPad);
+    prism(fallback,.462,.16,.36,0,1.96,baseZ+dir*.15,blackPad,0.82,0.72,-dir*.04);
     // 4e. 护垫后方双侧深灰钢制立柱槽钢与铰接轴销（y=0.68..2.14）
     for(const sx of [-1,1]){
-      box(g,.085,1.46,.22,sx*.15,1.41,baseZ-dir*.05,darkSteel);
+      box(fallback,.085,1.46,.22,sx*.15,1.41,baseZ-dir*.05,darkSteel);
     }
-    box(g,.38,.12,.18,0,2.08,baseZ-dir*.06,darkSteel);
-    box(g,.42,.04,.04,0,1.88,baseZ-dir*.02,chrome);
-    box(g,.40,.035,.035,0,1.42,baseZ-dir*.14,chrome);
+    box(fallback,.38,.12,.18,0,2.08,baseZ-dir*.06,darkSteel);
+    box(fallback,.42,.04,.04,0,1.88,baseZ-dir*.02,chrome);
+    box(fallback,.40,.035,.035,0,1.42,baseZ-dir*.14,chrome);
 
     // 5. 篮板正上方：24 秒进攻计时器塔（Shot Clock Tower，由中央脊柱向上延伸）
     const scZ=boardZ-dir*.14;
@@ -406,7 +471,7 @@
     box(g,.64,.58,.20,0,4.62,scZ,darkSteel);                // 计时器主机箱
     prism(g,.70,.07,.26,0,4.94,scZ,steel,0.92,0.88,0);      // 顶部遮光檐
     box(g,.66,.035,.22,0,4.99,scZ,ledFrame);                // 顶部蜂鸣红黄灯条
-    batch(g);
+    batch(g);batch(fallback);
 
     // 6. 独立贴图面片（24秒双面 LED 屏 + 立柱正面官方 NBA Logoman 垂直徽标）
     const scMat=new THREE.MeshBasicMaterial({map:shotClockTex(),color:0xd8e0ea});
@@ -420,7 +485,7 @@
     const padFace=new THREE.Mesh(new THREE.PlaneGeometry(.22,.44),logoMat);
     padFace.position.set(0,1.50,baseZ+dir*.334);
     padFace.rotation.y=dir>0?0:Math.PI;
-    g.add(padFace);
+    fallback.add(padFace);
 
     parent.add(g);return g;
   }
@@ -476,6 +541,6 @@
     return parts;
   }
 
-  global.AIBAModelDetail=Object.freeze({enabled,revision:"model-detail-03",profile,rack,pedestal,net,hoopHardware,box,prism,batch,batchFixedHardware,railParts,pressRow,stdMat,
+  global.AIBAModelDetail=Object.freeze({enabled,revision:"model-detail-03",profile,rack,pedestal,net,hoopHardware,setArenaHoopStyle,dryWoodChecks,box,prism,batch,batchFixedHardware,railParts,pressRow,stdMat,
     RACK_SLOTS,RACK_SLOT_DX,RACK_SLOT_DROP,rackSlotLocal});
 })(window);

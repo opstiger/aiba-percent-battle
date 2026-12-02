@@ -22,6 +22,7 @@
     flowerCourt:{boardMat:"wood",netMat:"chain",rimBase:352,rimBright:0.94,rimDecay:0.24,boardBody:158,boardRing:410,roomSec:0.36,roomWet:0.08,lpHz:5200,poleHz:122,valleyEcho:0.14},
     rainforest:{boardMat:"wood",netMat:"chain",rimBase:336,rimBright:0.86,rimDecay:0.22,boardBody:146,boardRing:360,roomSec:0.44,roomWet:0.12,lpHz:4400,poleHz:118,valleyEcho:0.08},
     beachSunset:{boardMat:"acrylic",rimBase:350,rimBright:1.0,rimDecay:0.22,boardBody:152,boardRing:620,roomSec:0.26,roomWet:0.07,lpHz:5300,poleHz:116,valleyEcho:0},
+    christmasEve:{boardMat:"wood",netMat:"chain",rimBase:342,rimBright:.91,rimDecay:.24,boardBody:148,boardRing:395,roomSec:.38,roomWet:.08,lpHz:5600,poleHz:112,valleyEcho:.06},
     arcticSnow:{boardMat:"glass",rimBase:376,rimBright:1.10,rimDecay:0.26,boardBody:124,boardRing:1620,roomSec:0.55,roomWet:0.14,lpHz:5800,poleHz:104,valleyEcho:0.10},
     medCliff:{boardMat:"glass",rimBase:344,rimBright:0.98,rimDecay:0.21,boardBody:121,boardRing:1150,roomSec:0.24,roomWet:0.04,lpHz:6900,poleHz:107,valleyEcho:0},
     lunarCrater:{boardMat:"metal",rimBase:258,rimBright:0.65,rimDecay:0.26,boardBody:86,boardRing:390,roomSec:0.12,roomWet:0.015,lpHz:1360,poleHz:78,valleyEcho:0,contactGain:.57}

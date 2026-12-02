@@ -32,3 +32,8 @@
 | 移动城堡蒸汽机呼吸 `castle-steam` | ElevenLabs SFX v3 合成：蒸汽机活塞排气与锅炉运转无缝循环 |
 | 移动城堡悠扬田园声 `castle-pasture` | ElevenLabs SFX v3 合成：高山牧场微风铜铃与悠扬百灵虫鸟鸣叫循环 |
 | 洛杉矶海崖场边高光反应 `sideline-cheer` | [HowardV · small crowd cheering](https://freesound.org/s/264377/) |
+
+
+## 圣诞球场
+
+`christmas-brass-bells.mp3` 使用 [ElevenLabs Sound Effects v3](https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert) 生成。描述为三枚小黄铜雪橇铃先齐响，随后轻抖两次，温暖的金属余音渐弱。运行文件为单声道，裁去起始静段，保留自然衰减并加入低电平的短反射，用于入网和篮圈碰撞。

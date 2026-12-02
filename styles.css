@@ -453,6 +453,7 @@ h2.sub{font-size:13px;color:#8fd0ff;margin-top:8px;text-shadow:2px 2px 0 #000;le
 .sceneSwatch.medCliff{background-image:url("assets/aiba-covers/venues/medCliff.jpg"),linear-gradient(#79b9e6 0 48%,#e6d7be 48% 66%,#3a78a8 66%)}
 .sceneSwatch.shonanCoast{background-image:url("assets/aiba-covers/venues/shonanCoast.jpg"),linear-gradient(#74c6eb 0 50%,#2c7fb8 50% 72%,#6a717a 72%)}
 .sceneSwatch.beachSunset{background-image:url("assets/aiba-covers/venues/beachSunset.jpg"),radial-gradient(circle at 72% 42%,#ffe08a 0 5px,transparent 6px),linear-gradient(#915f92 0 42%,#ef8c5c 42% 58%,#4a7390 58% 76%,#304f67 76%)}
+.sceneSwatch.christmasEve{background-image:url("assets/aiba-covers/venues/christmasEve.jpg"),radial-gradient(ellipse at 67% 52%,#e5a45c 0%,#73574d 22%,transparent 50%),linear-gradient(#1f3150 0 52%,#536c86 53% 66%,#bcc9d7 67%)}
 .sceneSwatch.arcticSnow{background-image:url("assets/aiba-covers/venues/arcticSnow.jpg"),linear-gradient(#6f99bd 0 45%,#d7e7f4 45% 75%,#9eb6cb 75%)}
 .sceneSwatch.spanishQuarter{background-image:url("assets/aiba-covers/venues/spanishQuarter.jpg"),linear-gradient(#6ab8e8 0 45%,#c9855a 45% 75%,#7f6a56 75%)}
 .sceneSwatch.lunarCrater{background-image:url("assets/aiba-covers/venues/lunarCrater.jpg"),radial-gradient(circle at 74% 34%,#4ea3ff 0 5px,#143d78 6px,transparent 7px),radial-gradient(circle at 22% 24%,#fff 0 1px,transparent 1.5px),radial-gradient(circle at 46% 18%,#cfe2ff 0 1px,transparent 1.5px),linear-gradient(#04060c 0 58%,#6e7176 58% 72%,#52555a 72%)}

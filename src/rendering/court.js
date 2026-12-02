@@ -160,11 +160,11 @@ function buildCourtZones(){
 
 function makeCourtTexture(theme){
   const PXM=48,W=32,D=COURT.floorMaxZ-COURT.floorMinZ;
-  const outdoor=theme==="outdoorSunny",theater=theme==="theater90s";
+  const christmas=theme==="christmasEve",outdoor=theme==="outdoorSunny"||christmas,theater=theme==="theater90s";
   return pixTex(W*PXM,D*PXM,(g)=>{
     const u=x=>(x+W/2)*PXM,v=z=>(z-COURT.floorMinZ)*PXM;
     if(outdoor){
-      g.fillStyle="#43535c";g.fillRect(0,0,W*PXM,D*PXM);
+      g.fillStyle=christmas?"#37414b":"#43535c";g.fillRect(0,0,W*PXM,D*PXM);
       for(let i=0;i<1800;i++){
         const c=70+((Math.random()*45)|0);g.fillStyle="rgba("+c+","+(c+5)+","+(c+8)+","+rnd(.08,.2)+")";
         const s=Math.random()<.86?1:2;g.fillRect((Math.random()*W*PXM)|0,(Math.random()*D*PXM)|0,s,s);
@@ -176,7 +176,7 @@ function makeCourtTexture(theme){
     const bx0=u(-9.4),bx1=u(9.4),bz0=v(COURT.nearBaseline-1.85),bz1=v(COURT.farBaseline+1.85);
     if(outdoor){
       const oax0=u(-7.9),oax1=u(7.9),oaz0=v(COURT.nearBaseline-.32),oaz1=v(COURT.farBaseline+.32);
-      g.fillStyle="rgba(20,68,62,.72)";
+      g.fillStyle=christmas?"rgba(35,48,59,.66)":"rgba(20,68,62,.72)";
       g.fillRect(0,0,W*PXM,oaz0);
       g.fillRect(0,oaz1,W*PXM,D*PXM-oaz1);
       g.fillRect(0,oaz0,oax0,oaz1-oaz0);
@@ -249,7 +249,7 @@ function makeCourtTexture(theme){
     const nearFreeThrowZ=COURT.nearBaseline+5.79;
     const farFreeThrowZ=COURT.farBaseline-5.79;
     // 近端三秒区：常规室内为湖人紫金，90s 复古剧院馆为沉稳复古公牛酒红
-    g.fillStyle=outdoor?"rgba(23,92,88,.26)":(theater?"rgba(138,32,44,.76)":"rgba(52,22,90,.46)");
+    g.fillStyle=outdoor?(christmas?"rgba(55,70,80,.49)":"rgba(23,92,88,.26)"):(theater?"rgba(138,32,44,.76)":"rgba(52,22,90,.46)");
     g.fillRect(u(-2.45),v(COURT.nearBaseline),4.9*PXM,5.79*PXM);
     if(!outdoor&&!theater){
       g.strokeStyle="rgba(253,185,39,0.82)";g.lineWidth=3;

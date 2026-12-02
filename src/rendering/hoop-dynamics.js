@@ -73,7 +73,7 @@
     // 1. 顶部纤细主钢圈（前沿纤细轻盈，不再是粗圆环）
     const ring=new THREE.Mesh(new THREE.TorusGeometry(RIM.R,RIM.tube,12,44),mat);
     ring.rotation.x=Math.PI/2;ring.position.copy(center);ring.name="rimRing";
-    ring.castShadow=true;parent.add(ring);
+    ring.castShadow=true;ring.receiveShadow=true;parent.add(ring);
 
     // 2. 圈底连续纤细挂网导轨细环（偏下偏内一点点）
     const tieRail=new THREE.Mesh(new THREE.TorusGeometry(RIM.R-.003,.0042,8,36),mat);
@@ -126,6 +126,8 @@
       h.position.set(center.x+Math.cos(a)*(RIM.R-.003),center.y-RIM.tube-.010,center.z+Math.sin(a)*(RIM.R-.003));
       parent.add(h);hooks.push(h);
     }
+    // The rim and its mounting plates sit under the same canopy or shade as the board.
+    for(const part of parent.children)if(part.material===mat)part.receiveShadow=true;
     return {ring,conn,hooks};
   }
 

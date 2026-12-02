@@ -22,6 +22,7 @@
     flowerCourt:{foot:["foot-grass",.46,3600,1],ball:["ball-soft",.63,1150,.94],voice:"open",crowd:["sideline-rural-cheer",.34,2400,1]},
     walkingCastle:{foot:["foot-wood",.46,5700,.97],ball:["ball-hard",.62,3100,.92],voice:"open"},
     lunarCrater:{foot:["foot-moon",.52,1450,.82],ball:["ball-moon-dust",.46,580,.72],voice:"radio"},
+    christmasEve:{foot:["foot-moon",.42,2750,1.08],ball:["ball-soft",.58,2050,.91],voice:"open"},
     rainforest:{foot:["foot-forest",.46,4350,.97],ball:["ball-soft",.57,1900,1.04],voice:"forest"},
     medCliff:{foot:["foot-asphalt",.56,5400,1.03],ball:["ball-hard",.78,5650,1],voice:"open",crowd:["sideline-cheer",.42,3200,1]}
   };

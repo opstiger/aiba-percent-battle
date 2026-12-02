@@ -770,10 +770,25 @@
         float ferric=clamp(dot(pat,vec3(.70,.23,.07))*2.2,0.,1.);
         float brush=paintBrush(cPos+vec3(surfaceSeed*5.0));
         ${f?.timber?`
-          vec2 grainUv=${f.timber==="horizontal"?"vec2(side.y*.74,side.x*.25+cPos.z*.12)":"vec2(side.x*.82,side.y*.30)"};
+          vec2 grainUv=${f.timber==="vertical"?"vec2(side.x*.82,side.y*.30)":"vec2(side.y*.74,side.x*.25+cPos.z*.12)"};
           vec3 woodGrain=surfaceSample(grainUv,vec2(0.,0.));
           diffuseColor.rgb=cTint*(.66+1.15*dot(woodGrain,vec3(.35,.53,.12)))+woodGrain*.14;
           diffuseColor.rgb*=mix(.92,1.08,brush);
+          ${f.timber==="board"?`
+            float woodValue=dot(woodGrain,vec3(.35,.53,.12));
+            diffuseColor.rgb=mix(cTint,vec3(.242,.251,.259),.54)*(.59+woodValue*1.5)*mix(.86,1.13,brush);
+            float fibers=sin(cPos.y*267.+sin(cPos.x*4.+cPos.y*29.)*1.4);
+            float wideGrain=sin(cPos.y*82.+sin(cPos.x*2.1+cPos.y*18.)*1.2);
+            diffuseColor.rgb*=.93+.063*wideGrain+.045*fibers;
+            float row=floor((cPos.y+.045)*12.);
+            float fromEnd=row-mod(row,2.)<row?1.+cPos.x:1.-cPos.x;
+            float split=fract(sin(row*27.16+1.)*4358.54);
+            float seamY=(row+.47)/12.-.045+sin(cPos.x*18.+row)*.005+cos(cPos.x*47.+row*.6)*.0019;
+            float longCheck=1.-smoothstep(.14+split*.48,.25+split*.54,fromEnd);
+            float darkSeam=(1.-smoothstep(.001,.0045,abs(cPos.y-seamY)))*longCheck;
+            float raisedEdge=(1.-smoothstep(.001,.003,abs(cPos.y-seamY-.006)))*longCheck;
+            diffuseColor.rgb=diffuseColor.rgb*(1.-darkSeam*.59)+vec3(.095,.096,.089)*raisedEdge;
+          `:""}
         `:armor?`
           float oxide=smoothstep(.009,.094,pat.r-pat.b*.86)*smoothstep(.058,.27,ferric);
           vec3 steel=cTint*(.68+1.8*ferric)+vec3(.006,.009,.012)*(1.0-oxide);
@@ -2110,9 +2125,38 @@
       links.instanceMatrix.needsUpdate=true;
     };
   }
+  let hoopFittingsFile;
+  async function loadHoopFittings(s,supports,fallback){
+    if(!THREE.GLTFLoader)return false;
+    if(!hoopFittingsFile){
+      hoopFittingsFile=fetch("assets/castle/forged-hoop-fittings.glb").then(response=>{
+        if(!response.ok)throw Error("HTTP "+response.status);
+        return response.arrayBuffer();
+      }).catch(error=>{hoopFittingsFile=null;throw error;});
+    }
+    try{
+      const data=await hoopFittingsFile;
+      if(s.root.userData.placeState!==s)return false;
+      const {scene:model}=await new THREE.GLTFLoader().parseAsync(data,"");
+      if(s.root.userData.placeState!==s){disposeEnvironmentRoot(model);return false;}
+
+      const group=new THREE.Group();group.name="castleForgedFittings";
+      model.traverse(part=>{if(part.isMesh){part.castShadow=true;part.receiveShadow=true;}});
+      supports.forEach(([z,dir],i)=>{
+        const mount=i?model.clone(true):model;
+        mount.position.z=z-dir*2.4;mount.rotation.y=dir>0?0:Math.PI;
+        group.add(mount);
+      });
+      s.root.add(group);fallback.visible=false;
+      return true;
+    }catch(error){
+      console.warn("Castle hoop fittings unavailable",error);
+      return false;
+    }
+  }
   function hoops(s,kit,supports){
     const timber=builder(kit),fittings=builder(kit);
-    const grain=[0x937250,0x806047,0x9a7857,0x735542,0x8b6a4e];
+    const grain=[0x83817a,0x726f68,0x8a8b86,0x6d6b67,0x7d807f];
     const nearPivot=scene.getObjectByName("boardPivot");
     let movingBoard=null;
     for(const [z,dir] of supports){
@@ -2150,7 +2194,7 @@
         for(const side of [-1,1])for(const x of [side*(.69+(i%3)*.024),side*.49]){
           fasteners.b.add("blob",0x63594d,x,bottom+.060,.067+inset,.029,.027,.020);
         }
-        const pale=0xa99775,fore=.064+inset;
+        const pale=0xbab5a8,fore=.064+inset;
         for(const side of [-1,1]){
           const a=Math.max(.124,bottom+.019),b=Math.min(.474,top-.015);
           if(a<b)fasteners.rod(v(side*.286,a,fore),v(side*.284,b,fore),.026,pale);
@@ -2172,7 +2216,7 @@
       for(const x of [-.32,.32]){
         fasteners.b.box(0x5b5d53,x,.56,-.108,.070,1.085,.038,0,0,x*.107);
       }
-      finishSurface(s,boards.b.finish(panel,"castleBasketBackboards"),false,{timber:"horizontal"});
+      finishSurface(s,boards.b.finish(panel,"castleBasketBackboards"),false,{timber:"board"});
       finishSurface(s,fasteners.b.finish(panel,"backboardPaintAndFasteners"));
 
       // One shipwright's timber and a second-hand pipe share the load.
@@ -2203,7 +2247,9 @@
       }
     }
     finishSurface(s,timber.b.finish(s.root,"salvagedHoopTimbers"),false,{timber:"vertical"});
-    finishSurface(s,fittings.b.finish(s.root,"forgedHoopFittings"));
+    const fallback=fittings.b.finish(s.root,"forgedHoopFittings");
+    finishSurface(s,fallback);
+    s.hoopFittingsReady=loadHoopFittings(s,supports,fallback);
     s.chainNets=[chainBasket(s,true),chainBasket(s,false)];
     return movingBoard;
   }
