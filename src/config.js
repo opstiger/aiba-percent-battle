@@ -31,6 +31,7 @@
     medCliff:{name:"午后 · 洛杉矶海崖",type:"outdoor",weather:"sunny",progression:"none",desc:"洛杉矶天使之门海崖水泥外场，逆光蓝天与层叠体积云下，弧形旧钢篮架倒影落满水泥地，背后是波光粼粼的太平洋"},
     shonanCoast:{name:"夏末 · 湘南海岸",type:"outdoor",weather:"sunny",progression:"none",desc:"海边高校的水泥外场，铁丝网外是防波堤、电车线与夕照的海平线"},
     beachSunset:{name:"夕阳 · 罪城海滩",type:"outdoor",weather:"sunny",progression:"sunsetToNight",desc:"海洋大道棕榈海岸，随比分从落日金滩步入粉紫霓虹夜海，火烈鸟掠过晚霞、快艇破浪、远空飞艇巡航"},
+    christmasEve:{name:"圣诞 · 雪松平安夜",type:"outdoor",weather:"snow",progression:"christmasNight",desc:"从暮色打到入夜，礼盒擦板抖落积雪，铁链篮网带响铜铃，脚印慢慢被新雪盖住。"},
     arcticSnow:{name:"极光 · 雪原冰湖",type:"outdoor",weather:"none",progression:"none",desc:"扫雪硬场与冰湖林线，静夜极光在头顶缓慢舒展"},
     spanishQuarter:{name:"红土 · 西班牙老街",type:"outdoor",weather:"sunny",progression:"none",desc:"陶土红街场嵌入老城住宅，百叶窗、阳台与巷口都是生活"},
     lunarCrater:{name:"静海 · 月球陨石坑",type:"outdoor",weather:"none",progression:"lunarEclipse",desc:"在静海投篮，唤醒月壤中的晶群。探月器将载着访客降落，远处的地球渐渐遮住太阳。"},
@@ -40,7 +41,8 @@
   const WEATHER_SHOT_MODIFIERS=Object.freeze({
     none:{idealBias:0,noiseMin:0,noiseMax:0},
     sunny:{idealBias:0,noiseMin:0,noiseMax:0},
-    rain:{idealBias:3.5,noiseMin:-1,noiseMax:1.5}
+    rain:{idealBias:3.5,noiseMin:-1,noiseMax:1.5},
+    snow:{idealBias:0,noiseMin:0,noiseMax:0}
   });
 
   const CLASSIC_LEGENDS=Object.freeze([

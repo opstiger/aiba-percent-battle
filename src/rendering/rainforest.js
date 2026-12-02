@@ -559,22 +559,24 @@
   function reclaimedBoardTexture(planks,seed){
     const r=mulberry32(seed),w=1024,h=768,cv=document.createElement("canvas");
     cv.width=w;cv.height=h;
-    const g=cv.getContext("2d");
+    const heightMap=document.createElement("canvas");heightMap.width=w;heightMap.height=h;
+    const g=cv.getContext("2d"),relief=heightMap.getContext("2d"),checks=mulberry32(seed+927);
+    relief.fillStyle="#999999";relief.fillRect(0,0,w,h);
     const px=x=>(x+1.09)*w/2.18,py=y=>(4.30-y)*h/1.40;
-    const colors=["#6e6551","#998066","#745e49","#8e816a","#a89070","#7c6852","#8c7157","#77644f","#8f775c"];
-    g.fillStyle="#746451";g.fillRect(0,0,w,h);
+    const colors=["#71777a","#93989b","#666a6e","#85898a","#959694","#777c7d","#838486","#6e7071","#8b9091"];
+    g.fillStyle="#747778";g.fillRect(0,0,w,h);
     for(const [plank,{left:x0,right:x1,outline,top}] of planks.entries()){
       const left=px(x0),right=px(x1),span=right-left;
       g.save();g.beginPath();g.rect(left,0,span,h);g.clip();
       const stain=g.createLinearGradient(left,0,right,h);
-      stain.addColorStop(0,colors[plank]);stain.addColorStop(.57,colors[plank]);stain.addColorStop(1,"#4d4f3e");
+      stain.addColorStop(0,colors[plank]);stain.addColorStop(.57,colors[plank]);stain.addColorStop(1,"#454647");
       g.fillStyle=stain;g.fillRect(left,0,span,h);
       const grainBase=left+r()*span,grainY=128+r()*538;
       for(let i=0;i<180;i++){
         let x=left+r()*span,y=-50+r()*(h+50);
         const len=37+r()*610,wiggle=(r()-.5)*14;
         const k=Math.exp(-(((x-grainBase)/(span*.31))**2))*Math.sin((y-grainY)*.017)*(plank%2?11:6);
-        g.strokeStyle=i%4===0?"rgba(227,202,153,.19)":"rgba(48,35,27,.20)";
+        g.strokeStyle=i%4===0?"rgba(213,217,217,.22)":"rgba(33,35,36,.21)";
         g.lineWidth=.46+r()*2.0;g.beginPath();g.moveTo(x,y);
         g.bezierCurveTo(x+wiggle+k,y+len*.34,x-wiggle+k*.66,y+len*.65,x+wiggle*.38,y+len);
         g.stroke();
@@ -582,7 +584,7 @@
       if(plank%3!==2){
         g.save();g.translate(left+span*(.24+r()*.51),grainY);g.rotate((r()-.5)*.31);
         for(let j=11;j>0;j--){
-          g.strokeStyle=j%2?"rgba(52,39,27,.36)":"rgba(194,161,112,.24)";
+          g.strokeStyle=j%2?"rgba(40,38,35,.36)":"rgba(173,172,162,.22)";
           g.lineWidth=.9;g.beginPath();g.ellipse(0,0,2+j*1.27,3+j*3.31,.03,0,TAU);g.stroke();
         }
         g.fillStyle="rgba(44,34,25,.60)";g.beginPath();g.ellipse(0,0,2.9,7.3,0,0,TAU);g.fill();
@@ -614,6 +616,9 @@
         g.lineWidth=.9+r()*1.65;g.beginPath();g.moveTo(xx,yy);
         g.lineTo(xx+(r()-.5)*4,yy-4-r()*22);g.stroke();
       }
+      const start=Math.min(...top.map(([,y])=>py(y)));
+      const end=Math.max(...outline.map(([,y])=>py(y)));
+      AIBAModelDetail.dryWoodChecks(g,relief,checks,{x:left,y:start,width:span,height:end-start,vertical:true,count:5});
       g.restore();
     }
     for(let i=0;i<60;i++){
@@ -624,7 +629,7 @@
     }
     const aim=document.createElement("canvas");aim.width=w;aim.height=h;
     const a=aim.getContext("2d");
-    a.strokeStyle="#cfc3a6";a.globalAlpha=.76;a.lineWidth=12;a.lineCap="round";a.lineJoin="round";
+    a.strokeStyle="#e5e4da";a.globalAlpha=.90;a.lineWidth=13;a.lineCap="round";a.lineJoin="round";
     a.beginPath();a.moveTo(px(-.294),py(3.072));a.lineTo(px(-.309),py(3.411));a.lineTo(px(.309),py(3.428));
     a.lineTo(px(.303),py(3.076));a.lineTo(px(-.294),py(3.072));a.stroke();
     a.globalCompositeOperation="destination-out";
@@ -637,11 +642,12 @@
     }
     g.drawImage(aim,0,0);
     for(let i=0;i<7600;i++){
-      g.fillStyle=i%3?"rgba(50,43,32,.12)":"rgba(238,216,170,.14)";
+      g.fillStyle=i%3?"rgba(38,39,38,.13)":"rgba(222,224,217,.14)";
       g.fillRect(r()*w,r()*h,.3+r()*2,.6+r()*4);
     }
     const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=5;
-    return map;
+    const bump=new THREE.CanvasTexture(heightMap);
+    return {map,bump};
   }
 
   function reclaimedHoops(s,uniforms){
@@ -697,10 +703,9 @@
       panel.position.set(0,-panelRig.position.y,z-panelRig.position.z);
       panel.rotation.y=dir===1?0:Math.PI;
       if(dir===1&&nearPivot)s.rainforest.boardMotion={panelRig,nearPivot};
-      const map=reclaimedBoardTexture(planks,68179+dir*373);
-      const bump=map.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;
+      const {map,bump}=reclaimedBoardTexture(planks,68179+dir*373);
       const timber=new THREE.MeshPhongMaterial({map,bumpMap:bump,bumpScale:.019,
-        shininess:8,specular:0x31291f});
+        shininess:6,specular:0x292b29});
       surfaceLight(timber,uniforms);
       const plankDepth=face-back;
       for(const [j,{outline}] of planks.entries()){
@@ -730,7 +735,7 @@
           }
         }
       }
-      const fastenerMat=new THREE.MeshPhongMaterial({color:0xb6aaa0,shininess:14,specular:0x463c32});
+      const fastenerMat=new THREE.MeshPhongMaterial({color:0x99918a,shininess:10,specular:0x36312e});
       for(const [name,size,thickness,sides,zOffset] of [["oldWashers",.020,.008,10,0],["oldBolts",.012,.014,6,.009]]){
         const mesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(size,size,thickness,sides),fastenerMat,fasteners.length);
         const stamp=new THREE.Object3D();

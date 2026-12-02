@@ -85,6 +85,7 @@
     else if(preset.progression==="sunsetToNight")reset=resetBeach();
     else if(preset.progression==="rainforestNight")reset=resetRainforest();
     else if(preset.progression==="lunarEclipse")reset=resetLunar();
+    else if(preset.progression==="christmasNight")reset=window.AIBAChristmasCourt?.reset(environmentRoot.userData.placeState);
     if(!reset){applyScenePreset(currentScenePreset,{persist:false});return false;}
     environmentRoot.userData.progress=0;
     return true;

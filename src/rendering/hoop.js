@@ -67,7 +67,7 @@ function buildVenueChainBasket(near){
 }
 
 function syncVenueChainNets(venue){
-  const want=venue==="flowerCourt"||venue==="rainforest";
+  const want=venue==="flowerCourt"||venue==="rainforest"||venue==="christmasEve";
   if(want&&!venueChainNets){
     venueChainNets=[buildVenueChainBasket(true),buildVenueChainBasket(false)];
   }
@@ -79,6 +79,9 @@ function syncVenueChainNets(venue){
         // Weathered outdoor galvanized rural steel chain with subtle sunlit silver & light rust patina
         item.mat.roughness=.46;item.mat.metalness=.80;
         item.setPalette([0xaeb5bc,0x959ea6,0xc4c9ce,0x857d75,0x7c858e]);
+      }else if(venue==="christmasEve"){
+        item.mat.roughness=.48;item.mat.metalness=.79;
+        item.setPalette([0x868e9b,0x9b9e9e,0x71777f,0xa5a7a7,0x616873]);
       }else{
         // Damp dark mossy rainforest forged iron chain
         item.mat.roughness=.62;item.mat.metalness=.72;
@@ -91,37 +94,41 @@ function syncVenueChainNets(venue){
   venueChainTheme=want?venue:null;
 }
 
+// Powder-coated competition rims, exposed outdoor iron and lunar titanium
+// react differently to the venue lights and should never share the arena probe.
+const hoopFinishes=Object.freeze({
+  indoor:[0xb33e22,.50,.12,.22],theater90s:[0xa83c26,.61,.10,.13],
+  outdoorSunny:[0xa84636,.60,.10,.13],beachSunset:[0xb4444b,.55,.10,.15],
+  rainyCourt:[0x894737,.60,.23,.11],spanishQuarter:[0xa4513b,.68,.16,.08],
+  tokyoRooftop:[0xae3c32,.55,.15,.16],medCliff:[0xac4a2e,.68,.16,.08],
+  shonanCoast:[0xa7523c,.68,.16,.08],arcticSnow:[0x874638,.69,.17,.08],
+  flowerCourt:[0x4b423c,.82,.24,.015],rainforest:[0x302824,.88,.17,.015],
+  walkingCastle:[0x49352c,.88,.25,.02],christmasEve:[0x493b38,.83,.27,.025],
+  lunarCrater:[0x818c9d,.56,.56,.10]
+});
 function setHoopRimTheme(venue){
   if(!hoopRimMat)return;
-  const castle=venue==="walkingCastle";
-  const usesChain=castle||venue==="flowerCourt"||venue==="rainforest";
-  // Keep the Verlet nodes active behind the iron chain nets (castle, flowerCourt & rainforest).
+  const usesChain=venue==="walkingCastle"||venue==="flowerCourt"||venue==="rainforest"||venue==="christmasEve";
+  const [color,roughness,metalness,clearcoat]=hoopFinishes[venue]||hoopFinishes.indoor;
+  const lunar=venue==="lunarCrater",arena=venue==="indoor"||venue==="theater90s";
   for(const net of [netMesh,farNet])if(net)net.material.visible=!usesChain;
   syncVenueChainNets(venue);
-  if(venue==="lunarCrater"){
-    hoopRimMat.color.setHex(0xc8ccd4);
-    if(hoopRimMat.isMeshStandardMaterial){
-      const lEnv=window.AIBALunarMetal?window.AIBALunarMetal.makeEnvPMREM():null;
-      hoopRimMat.roughness=0.22;hoopRimMat.metalness=0.88;
-      if(lEnv){hoopRimMat.envMap=lEnv;hoopRimMat.envMapIntensity=1.18;}
+  hoopRimMat.color.setHex(color);
+  if(hoopRimMat.isMeshStandardMaterial){
+    const previous=hoopRimMat.envMap;
+    const env=lunar?window.AIBALunarMetal?.makeEnvPMREM():arena?makeArenaEnvPMREM():null;
+    hoopRimMat.envMap=env||null;
+    hoopRimMat.envMapIntensity=env?(lunar?.40:.25):0;
+    hoopRimMat.roughness=roughness;hoopRimMat.metalness=metalness;
+    if(hoopRimMat.isMeshPhysicalMaterial){
+      hoopRimMat.clearcoat=clearcoat;hoopRimMat.clearcoatRoughness=.49;
+      hoopRimMat.specularIntensity=usesChain?.19:arena?.52:.42;
     }
-    if(netMesh?.material?.color)netMesh.material.color.setHex(0xd8dce4);
-    if(farNet?.material?.color)farNet.material.color.setHex(0xd8dce4);
-  }else{
-    hoopRimMat.color.setHex(castle?0x6f4931:0xe04819);
-    if(castle)hoopRimMat.color.convertSRGBToLinear();
-    if(hoopRimMat.isMeshStandardMaterial){
-      const env=typeof makeArenaEnvPMREM==="function"?makeArenaEnvPMREM():null;
-      hoopRimMat.roughness=castle?.91:.30;hoopRimMat.metalness=castle?.23:.26;
-      hoopRimMat.envMap=env;hoopRimMat.envMapIntensity=env?(castle?.012:.55):0;
-    }
-    if(netMesh?.material?.color)netMesh.material.color.setHex(0xecece6);
-    if(farNet?.material?.color)farNet.material.color.setHex(0xecece6);
+    if(previous!==hoopRimMat.envMap)hoopRimMat.needsUpdate=true;
   }
-  hoopRimMat.needsUpdate=true;
+  for(const net of [netMesh,farNet])net?.material?.color?.setHex(lunar?0xcad2dc:0xecece6);
 }
 function setPlaceHoops(active,replaceBoard=false){
-  if(!active)setHoopRimTheme("indoor");
   const setVisible=child=>{
     if(child.userData.keepOutdoor)return;
     if(active){if(child.userData.indoorVisibility===undefined)child.userData.indoorVisibility=child.visible;child.visible=false;}
@@ -166,6 +173,7 @@ function hoopDynamicsOn(){
 }
 function pulseNet(value,dir){
   const amount=Math.max(0,Math.min(1.4,Number(value)||0));
+  if(amount>0&&currentScenePreset==="christmasEve")AIBAChristmasCourt.ring(amount,"net",HOOP.z,dir);
   /* 绳网：由球真实推动；这里只给过场/回放/旧系统一个兜底的"甩一下" */
   if(hoopDynamicsOn()&&netMesh&&netMesh.name==="clothNet"){
     if(amount>0)AIBAHoopDynamics.kick(amount,dir);else AIBAHoopDynamics.reset();

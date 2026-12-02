@@ -29,6 +29,14 @@ await fetch("scripts/silence-browser.js").then(r => r.text()).then(eval);
 
 在项目根目录启动本地静态服务，再用 `AIBA_QA_URL=http://127.0.0.1:4176 node scripts/three-renderer.test.mjs` 验证全部球场。已安装 Playwright 时可直接运行，也可用 `AIBA_PLAYWRIGHT` 指向其父级 `node_modules/`。设置 `AIBA_RENDER_CAPTURE_DIR` 可保存静音对照截图。
 
+## Blender 与 Sand3D 离线建模
+
+需要近看接缝、板厚、倒角或真实磨损的场边道具，优先试做一个 Blender 样件。有尺寸关系、重复构件或活动关节时，用 Sand3D 在 `bpy` 上搭带名称和枢轴的结构，再在 Blender 做造型、UV、材质和必要的烘焙。自然物可直接用 Blender 雕刻、节点或 Python。离线导出 GLB，游戏仍用 r187 的 `GLTFLoader`，由 Three.js 驱动风场、投篮碰撞和赛事动画。 [Sand3D 项目](https://github.com/Sandflow-ai/sand3d/blob/main/README.md) · [设计取用与验收](AESTHETICS_AND_CRAFT_GUIDE.md#十离线建模与场地质感)
+
+- 先从游戏取目标件尺寸、局部原点、朝向、接触面和碰撞坐标。Sand3D 默认毫米，GLB 为米。活动件的节点名和枢轴保留到导出，关节元数据在 GLB 节点的 `extras`。入库前核对网格尺寸、材质槽、贴图色彩空间和游戏内接地。 [导出文档](https://sand3d.sandflow.ai/reference/export.html)
+- 保留可编辑的脚本或 `.blend`、工具版本、生成参数、参考实拍与资产许可。可以在独立 Python 环境运行，也可以使用本机 Blender 后台执行脚本。城堡篮架试样把 Sand3D 单独装到临时目录，运行命令见[试样说明](../experiments/castle-hoop-craft/README.md)。雪场的原生 Blender 管线见[资产说明](../assets/christmas/SOURCES.md)。
+- 用同天气、同曝光、同机位的弧顶、侧翼和近景验收材质。记录 GLB 体积、三角面和 draw call；高频小零件能合批就合批。留出加载失败时的原版外观，确认低画质、投篮和切场后资源释放。
+
 ## 看外观：viewer + 自动截图
 
 改装备/角色外观时，不要再进游戏、开更衣室、手改 CSS 把试衣镜放大了。

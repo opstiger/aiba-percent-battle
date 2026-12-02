@@ -22,27 +22,28 @@
 
   function woodMap(random){
     const canvas=document.createElement("canvas");canvas.width=768;canvas.height=448;
-    const g=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
-    const beige=["#856c50","#9d8058","#957b56","#7e674b","#a6875e"];
-    g.fillStyle=beige[0];g.fillRect(0,0,w,h);
+    const heightMap=document.createElement("canvas");heightMap.width=canvas.width;heightMap.height=canvas.height;
+    const g=canvas.getContext("2d"),relief=heightMap.getContext("2d"),w=canvas.width,h=canvas.height;
+    const shades=["#777872","#898b84","#7d807b","#6b6e6a","#8b8b82"],checks=courtWoodRng(6703);
+    g.fillStyle=shades[0];g.fillRect(0,0,w,h);relief.fillStyle="#999999";relief.fillRect(0,0,w,h);
     for(let row=0;row<5;row++){
       const y=h*row/5,dh=h/5;
-      g.fillStyle=beige[row];g.fillRect(0,y,w,dh);
-      // Warm sun-bleached top edge & damp lower wood stain per horizontal spruce slab.
+      g.fillStyle=shades[row];g.fillRect(0,y,w,dh);
       const grad=g.createLinearGradient(0,y,0,y+dh);
-      grad.addColorStop(0,"rgba(235,204,158,.14)");
+      grad.addColorStop(0,"rgba(219,218,207,.19)");
       grad.addColorStop(.75,"rgba(0,0,0,0)");
       grad.addColorStop(1,"rgba(52,40,26,.24)");
       g.fillStyle=grad;g.fillRect(0,y,w,dh);
       for(let i=0;i<185;i++){
         const x=random()*w,yy=y+random()*dh,end=Math.min(w,x+22+random()*340);
-        g.strokeStyle=i%4?"rgba(55,36,21,.19)":"rgba(243,212,166,.22)";
+        g.strokeStyle=i%4?"rgba(45,43,40,.20)":"rgba(213,215,206,.23)";
         g.lineWidth=.3+random()*1.8;g.beginPath();g.moveTo(x,yy);
         g.bezierCurveTo(lerp(x,end,.30),yy+random()*2.2,lerp(x,end,.60),yy-random()*4.2,end,yy+random()*3.2);g.stroke();
       }
       // Subtle weathered cracks & seam darkening between horizontal slabs.
-      g.fillStyle="#3a2e1f";g.fillRect(0,y,w,2+random()*3.5);
-      g.fillStyle="rgba(234,198,144,.48)";g.fillRect(0,y+4.5,w,1);
+      g.fillStyle="#373632";g.fillRect(0,y,w,2+random()*3.5);
+      g.fillStyle="rgba(203,205,196,.48)";g.fillRect(0,y+4.5,w,1);
+      AIBAModelDetail.dryWoodChecks(g,relief,checks,{x:0,y:y+4,width:w,height:dh-8,count:5});
     }
     // Natural spruce knots.
     for(const [x,y,rx,ry] of [[143,88,16,6.5],[611,208,23,7.5],[478,342,13,4.5],[240,266,11,4]]){
@@ -51,9 +52,6 @@
         g.lineWidth=1.1;g.strokeStyle=i?"rgba(60,38,21,.24)":"#4e331c";g.stroke();
       }
     }
-    // Hand-brushed pasture lime-white aiming box only (leave outer live-edge wood raw and natural).
-    g.strokeStyle="#e4d6b0";g.lineWidth=10;g.lineJoin="round";
-    g.strokeRect(w*(.5-.31/1.9),h*(1-(3.44-2.95)/1.1),w*.62/1.9,h*.36/1.1);
     // Dry-brush flaking & ball scuffs around the aiming box.
     for(let i=0;i<90;i++){
       const x=34+random()*(w-68),y=random()*h;
@@ -74,9 +72,17 @@
       grad.addColorStop(0,"rgba(96,58,34,.75)");grad.addColorStop(1,"rgba(81,48,29,0)");
       g.fillStyle=grad;g.fillRect(x-3,y,6,45);
     }
-    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+    function twoFaces(image){
+      const atlas=document.createElement("canvas");atlas.width=w*2;atlas.height=h;
+      const ctx=atlas.getContext("2d");ctx.drawImage(image,0,0);ctx.drawImage(image,w,0);
+      return ctx;
+    }
+    const faces=twoFaces(canvas);
+    faces.strokeStyle="#dbd8cc";faces.lineWidth=10;faces.lineJoin="round";
+    faces.strokeRect(w+w*(.5-.31/1.9),h*(1-(3.44-2.95)/1.1),w*.62/1.9,h*.36/1.1);
+    const map=new THREE.CanvasTexture(faces.canvas);map.colorSpace=THREE.SRGBColorSpace;
     map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    const bump=new THREE.CanvasTexture(canvas);bump.colorSpace=THREE.NoColorSpace;
+    const bump=new THREE.CanvasTexture(twoFaces(heightMap).canvas);
     return {map,bump};
   }
 
@@ -157,7 +163,14 @@
       shape.closePath();
       const geo=new THREE.ExtrudeGeometry(shape,{depth:.082,steps:1,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:1});
       const p=geo.attributes.position,uv=geo.attributes.uv;
-      for(let i=0;i<p.count;i++)uv.setXY(i,clamp(.5+p.getX(i)/2.04,0,1),clamp(p.getY(i)/1.12,0,1));
+      // The bevel and rear share bare wood. Only the forward flat cap gets the painted atlas half.
+      const cap=geo.groups[0],front=cap.start+cap.count/2,end=cap.start+cap.count;
+      const inset=1/material.map.image.width;
+      for(let i=0;i<p.count;i++){
+        const half=i>=front&&i<end?.5:0;
+        const u=lerp(inset,.5-inset,clamp(.5+p.getX(i)/2.04,0,1));
+        uv.setXY(i,half+u,clamp(p.getY(i)/1.12,0,1));
+      }
       const slab=new THREE.Mesh(geo,material);
       slab.name="meadowHorizontalSlab";slab.position.set(0,0,-.041+zOff);
       slab.rotation.z=tilt;

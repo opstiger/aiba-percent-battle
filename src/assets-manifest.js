@@ -41,6 +41,7 @@
     swish:"assets/aiba-audio/sfx/swish-01.mp3",
     swish2:"assets/aiba-audio/sfx/swish-02.mp3",
     swish3:"assets/aiba-audio/sfx/swish-03.mp3",
+    christmasBells:"assets/aiba-audio/courts/christmas-brass-bells.mp3",
     chainSwish:"assets/aiba-audio/sfx/chain-swish-01.mp3",
     chainSwish2:"assets/aiba-audio/sfx/chain-swish-02.mp3",
     chainRimMake:"assets/aiba-audio/sfx/chain-rim-make.mp3",

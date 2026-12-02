@@ -1,4 +1,8 @@
-# 移动城堡声音素材
+# 移动城堡素材
+
+## 篮架铁件
+
+- `forged-hoop-fittings.glb` 是项目原创的铸铁底鞋、钢板抱箍、法兰及折弯管，由 Sand3D 1.7.0 和 Blender 5.2 生成。模型以米为单位，原点在甲板面，正 Z 朝向篮板。[重建和对比说明](../../experiments/castle-hoop-craft/README.md)
 
 ## BGM
 

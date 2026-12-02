@@ -289,6 +289,44 @@
     if(glow){glow.material.color.setScalar(.55);s.lights.push({mesh:glow,threshold:.5});}
     s.wonder={kind:"spanish"};
   }
+  const lunarGlbCache=Object.create(null);
+  function loadLunarGlb(url,alive,onLoad){
+    if(!THREE.GLTFLoader)return;
+    if(!lunarGlbCache[url]){
+      lunarGlbCache[url]=fetch(url)
+        .then(res=>{if(!res.ok)throw Error("HTTP "+res.status);return res.arrayBuffer();})
+        .catch(err=>{lunarGlbCache[url]=null;throw err;});
+    }
+    lunarGlbCache[url].then(data=>{
+      if(!alive())return null;
+      return new THREE.GLTFLoader().parseAsync(data,"");
+    }).then(gltf=>{
+      if(!gltf)return;
+      if(!alive()){
+        if(typeof disposeEnvironmentRoot==="function")disposeEnvironmentRoot(gltf.scene);
+        return;
+      }
+      gltf.scene.traverse(o=>{
+        if(!o.isMesh)return;
+        o.castShadow=true;o.receiveShadow=true;
+        const m=o.material;
+        if(!m||!m.isMeshStandardMaterial)return;
+        const mn=m.name||"";
+        if(/KaptonGold/i.test(mn)){
+          m.envMapIntensity=2.8;
+          m.roughness=0.17;
+          m.metalness=0.88;
+          m.emissive=new THREE.Color(0x4a3408);
+          m.emissiveIntensity=0.14;
+        }else if(/KaptonSilver|InconelSilver|AerospaceAluminum|Plaque/i.test(mn)){
+          m.envMapIntensity=2.4;
+        }else{
+          m.envMapIntensity=Math.max(m.envMapIntensity||1.0,1.5);
+        }
+      });
+      onLoad(gltf.scene);
+    }).catch(err=>console.warn(`[Lunar crater] ${url}:`,err.message));
+  }
   function lunarLander(s,batch,terrain){
     const lander=new THREE.Group();lander.name="lunarLander";
     const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
@@ -301,128 +339,27 @@
     lander.rotation.y=-.22;
     s.root.add(lander);lander.updateWorldMatrix(true,false);
 
-    const shell=batch(),up=new THREE.Vector3(0,1,0),e=new THREE.Euler(),q=new THREE.Quaternion();
     const point=(x,y,z)=>new THREE.Vector3(x,y,z);
-    const beam=(color,a,b,width,depth=width)=>{
-      const d=b.clone().sub(a),length=d.length(),mid=a.clone().lerp(b,.5);
-      e.setFromQuaternion(q.setFromUnitVectors(up,d.normalize()));
-      shell.box(color,mid.x,mid.y,mid.z,width,length,depth,e.x,e.y,e.z);
-    };
-    // One mesh per surface finish. Explicit facets model the angled skin and the insulation folds.
-    const panels=()=>{
-      const pos=[],colors=[],c=new THREE.Color();
-      const triangle=(a,b,c0,tint)=>{
-        c.set(tint).convertSRGBToLinear();
-        for(const v of [a,b,c0]){pos.push(v.x,v.y,v.z);colors.push(c.r,c.g,c.b);}
-      };
-      const quad=(a,b,c,d,tint)=>{triangle(a,b,c,tint);triangle(a,c,d,tint);};
-      const finish=(name,params)=>{
-        const geometry=new THREE.BufferGeometry();
-        geometry.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-        geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
-        geometry.computeVertexNormals();
-        const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,...params}));
-        mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;lander.add(mesh);
-        return mesh;
-      };
-      return {triangle,quad,finish};
-    };
-    const outline=[[1,-.55],[1,.5],[.72,1],[-.72,1],[-1,.5],[-1,-.55],[-.62,-1],[.62,-1]];
-    const ring=(y,w,d,z=0)=>outline.map(([x,v])=>point(x*w,y,z+v*d));
-    const hull=panels(),rows=[ring(3.09,1.22,1.0),ring(3.70,1.58,1.34,.14),ring(4.62,1.52,1.14,.14),ring(5.16,1.00,.86,-.08)];
-    const sides=[0xaab0ae,0x858b8e,0xbfc2b9,0x8e9597,0xaeb5b5,0x656d74,0x545d62,0x7b8488];
-    for(let r=0;r<rows.length-1;r++)for(let i=0;i<8;i++){
-      const j=(i+1)%8;
-      hull.quad(rows[r][i],rows[r+1][i],rows[r+1][j],rows[r][j],r===0?0x535758:sides[i]);
-    }
-    for(let i=0;i<8;i++)hull.triangle(point(0,5.16,-.08),rows[3][(i+1)%8],rows[3][i],0xbfc4c3);
-    const window=panels(),frontZ=y=>1.48-(y-3.70)*(.20/.92);
-    for(const side of [-1,1]){
-      const outline=[[.18,4.43],[.93,4.36],[.80,3.92]];
-      if(side===1)outline.reverse();
-      const glazed=(scale,offset,tint)=>window.triangle(...outline.map(([x,y])=>{
-        const u=.64+(x-.64)*scale,v=4.23+(y-4.23)*scale;
-        return point(side*u,v,frontZ(v)+offset);
-      }),tint);
-      glazed(1,.014,0x323a3e);glazed(.80,.024,0x71949f);glazed(.60,.030,0x263e4a);
-    }
-    window.finish("lunarLanderWindows",{roughness:.28,emissive:0x385968,emissiveIntensity:.10});
-    hull.finish("lunarLanderCabin",{roughness:.54,metalness:.09,emissive:0x697173,emissiveIntensity:.06});
-    shell.box(0x50565a,0,3.53,1.43,.78,.41,.12,-.12);
-    shell.box(0xb3a992,0,3.58,1.51,.57,.26,.06,-.12);
-    shell.box(0x343b40,.25,3.58,1.56,.07,.07,.07);
-    shell.box(0xb5b8b5,0,5.21,-.25,1.0,.18,.97);
-    shell.box(0x5d676b,0,5.33,-.25,.69,.09,.66);
-    for(const side of [-1,1]){
-      shell.box(0x363e45,side*1.61,4.07,.31,.43,.43,.44);
-      shell.box(0x89928e,side*1.87,4.05,.31,.27,.09,.12);
-      shell.box(0x9ca4a2,side*1.36,4.02,-.81,.25,.63,.42);
-    }
-
-    const foil=panels(),lower=ring(1.34,1.54,1.48),upper=ring(3.10,1.72,1.68);
-    const cols=s.mobile?9:14,rowsOfFoil=s.mobile?5:8,crease=[0xd1a257,0xd7a756,0xd5a859,0xc99747,0xdbad5d];
-    for(let i=0;i<8;i++){
-      const j=(i+1)%8,edge=lower[j].clone().sub(lower[i]),normal=point(edge.z,0,-edge.x).normalize();
-      const fold=(col,row)=>{
-        const u0=col/cols,v0=row/rowsOfFoil,belt=Math.sin(u0*Math.PI)*Math.sin(v0*Math.PI);
-        const u=u0+belt*.24*Math.sin(col*1.7+row*1.2+i)/cols;
-        const v=v0+belt*.27*Math.cos(col*2.1-row*.83+i)/rowsOfFoil;
-        const p=lower[i].clone().lerp(lower[j],u).lerp(upper[i].clone().lerp(upper[j],u),v);
-        p.addScaledVector(normal,belt*(.060*Math.sin(col*2.7+row*.83+i)+.042*Math.cos(row*1.6-col*1.4+i)));
-        p.y+=belt*.039*Math.cos(col*2.1+row+i);
-        return p;
-      };
-      for(let row=0;row<rowsOfFoil;row++)for(let col=0;col<cols;col++){
-        const a=fold(col,row),b=fold(col,row+1),c=fold(col+1,row+1),d=fold(col+1,row);
-        foil.quad(a,b,c,d,crease[(i+col+row*3)%crease.length]);
-      }
-    }
-    for(let i=0;i<8;i++)foil.triangle(point(0,3.10,0),upper[(i+1)%8],upper[i],0x96703e);
-    foil.finish("lunarLanderFoil",{roughness:.47,metalness:.20,emissive:0x8d571b,emissiveIntensity:.12});
-    shell.box(0x494038,0,1.38,0,2.82,.14,2.76);
-    shell.add("cone",0x3d4448,0,.95,0,1.35,.76,1.35,Math.PI);
-
-    const padProfile=[[0,-.050],[.40,-.050],[.56,.012],[.56,.074],[.46,.136],[.25,.19],[.12,.17],[0,.17]];
-    const padGeometry=new THREE.LatheGeometry(padProfile.map(p=>new THREE.Vector2(...p)),s.mobile?14:22);
-    const padPos=padGeometry.getAttribute("position"),padColors=[];
-    const dust=new THREE.Color(0x817974).convertSRGBToLinear(),metal=new THREE.Color(0xaf8a51).convertSRGBToLinear(),shade=new THREE.Color();
-    for(let i=0;i<padPos.count;i++){
-      shade.copy(dust).lerp(metal,THREE.MathUtils.smoothstep(padPos.getY(i),.027,.155));
-      padColors.push(shade.r,shade.g,shade.b);
-    }
-    padGeometry.setAttribute("color",new THREE.Float32BufferAttribute(padColors,3));
-    const pads=new THREE.InstancedMesh(padGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:.06}),4);
-    pads.name="lunarLanderFootpads";pads.castShadow=true;pads.receiveShadow=true;pads.frustumCulled=false;lander.add(pads);
-    const padDust=[],matrix=new THREE.Matrix4();
+    const padDust=[],padOffsets=[];
     let ladderExit;
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2,dx=Math.sin(a),dz=Math.cos(a);
       const pad=point(dx*3.17,0,dz*3.17),p=lander.localToWorld(pad.clone());
       p.y=floorY(p.x,p.z);
       pad.y=p.y-lander.position.y;
-      pads.setMatrixAt(i,matrix.makeTranslation(pad.x,pad.y,pad.z));
+      padOffsets.push(pad.y);
       padDust.push([p.x,p.z,.78,.68,i*.74]);
-      const joint=point(pad.x,pad.y+.17,pad.z),anchor=point(dx*1.47,2.92,dz*1.47);
-      beam(0xa9b2b4,anchor,joint,.123);
-      beam(0x757d7b,anchor,anchor.clone().lerp(joint,.53),.19);
-      for(const side of [-1,1])beam(0x929995,point(dx*1.49+dz*.6*side,1.70,dz*1.49-dx*.6*side),joint.clone().lerp(anchor,.30),.083);
-      if(i===0){
-        const foot=point(0,pad.y+.28,pad.z-.05),top=point(0,3.29,1.73);
-        for(const side of [-1,1])beam(0xa3aaa6,foot.clone().add(point(side*.25,0,0)),top.clone().add(point(side*.25,0,0)),.055);
-        for(let j=0;j<8;j++){
-          const step=foot.clone().lerp(top,j/7);
-          shell.box(0xbfc4b9,0,step.y,step.z,.50,.065,.072);
-        }
-        ladderExit=lander.localToWorld(point(.12,0,pad.z+.57));
-      }
+      if(i===0)ladderExit=lander.localToWorld(point(.12,0,pad.z+.57));
     }
-    pads.instanceMatrix.needsUpdate=true;
-    beam(0x929b9d,point(.69,5.16,.38),point(.86,5.84,.48),.071);
-    const dish=new THREE.Mesh(new THREE.LatheGeometry([[0,0],[.18,.024],[.41,.13],[.60,.29]].map(p=>new THREE.Vector2(...p)),s.mobile?12:18),
-      new THREE.MeshStandardMaterial({color:0xc3c7c4,roughness:.61,side:THREE.DoubleSide}));
-    dish.name="lunarLanderAntenna";dish.position.set(.86,5.82,.48);dish.rotation.set(.63,0,.31);
-    dish.castShadow=true;lander.add(dish);
-    const braces=shell.finish(lander,"lunarLanderStructure");braces.castShadow=true;braces.receiveShadow=true;
+
+    loadLunarGlb("assets/lunar/apollo-lander.glb",()=>!!(lander.parent&&s.root.parent),sceneRoot=>{
+      const model=sceneRoot.getObjectByName("ApolloLunarLander")||sceneRoot;
+      for(let i=0;i<4;i++){
+        const fp=model.getObjectByName(`Footpad_${i}`);
+        if(fp)fp.position.y=padOffsets[i];
+      }
+      lander.add(model);
+    });
 
     const route=new THREE.CubicBezierCurve(
       new THREE.Vector2(ladderExit.x,ladderExit.z),new THREE.Vector2(ladderExit.x+2.6,ladderExit.z+1.3),
@@ -926,34 +863,28 @@
       cornerBeacons.push(lensMat);
     }
 
-    // 8. 自主巡视六轮阿耳忒弥斯月球车 (Autonomous 6-Wheel Artemis Lunar Rover)
+    // 8. 自主巡视六轮阿耳忒弥斯月球车 (Autonomous 6-Wheel Artemis Lunar Rover, Blender GLB)
     const rover=new THREE.Group();rover.name="lunarAutonomousRover";
-    // 车体底盘（拉丝钛灰骨架 + 金色隔热电池舱 + 太阳能后甲板）
-    addPart(new THREE.BoxGeometry(1.18,0.22,1.88),outTi,0,0.42,0,0,0,0,rover);
-    addPart(new THREE.BoxGeometry(0.92,0.26,0.96),outGold,0,0.58,-0.12,0,0,0,rover);
-    addPart(new THREE.BoxGeometry(1.06,0.04,0.78),outSolar,0,0.56,-0.52,-0.12,0,0,rover);
-    // 前部立体导航相机桅杆 + 呼吸遥测灯 + 旋转高增益天线
-    addPart(new THREE.CylinderGeometry(0.038,0.048,0.68,8),outSil,-0.22,0.86,0.64,0,0,0,rover);
-    addPart(new THREE.BoxGeometry(0.28,0.12,0.16),outGun,-0.22,1.22,0.66,0,0,0,rover);
     const roverBeaconMat=beaconAmber.clone();
     addPart(new THREE.SphereGeometry(0.042,8,6),roverBeaconMat,-0.22,1.32,0.68,0,0,0,rover);
     const roverDish=new THREE.Group();roverDish.position.set(0.28,0.72,0.48);rover.add(roverDish);
-    addPart(new THREE.CylinderGeometry(0.028,0.035,0.38,8),outSil,0,0.16,0,0,0,0,roverDish);
-    addPart(new THREE.LatheGeometry([[0,0],[0.14,0.02],[0.34,0.11],[0.46,0.22]].map(p=>new THREE.Vector2(...p)),12),outSil,0,0.38,0.04,0.65,0,0,roverDish);
-    // 6 个钛金属网轮与悬架摇臂
     const roverWheels=[];
-    const wheelGeo=new THREE.CylinderGeometry(0.26,0.26,0.17,14);wheelGeo.rotateZ(Math.PI/2);
-    const hubGeo=new THREE.CylinderGeometry(0.12,0.12,0.19,10);hubGeo.rotateZ(Math.PI/2);
     for(const sx of [-1,1])for(const wz of [-0.68,0,0.68]){
-      addPart(new THREE.BoxGeometry(0.26,0.06,0.08),outGun,sx*0.62,0.34,wz,0,0,-sx*0.25,rover);
-      addPart(new THREE.BoxGeometry(0.24,0.04,0.42),outTi,sx*0.74,0.54,wz,0,0,0,rover); // 挡泥板
       const wg=new THREE.Group();wg.position.set(sx*0.76,0.26,wz);rover.add(wg);
-      addPart(wheelGeo,outGun,0,0,0,0,0,0,wg);
-      addPart(hubGeo,outGold,0,0,0,0,0,0,wg);
       roverWheels.push(wg);
     }
     rover.position.set(6,terrainY(6,-28.5),-28.5);
     s.root.add(rover);
+    loadLunarGlb("assets/lunar/lunar-rover.glb",()=>!!(rover.parent&&s.root.parent),sceneRoot=>{
+      const chassis=sceneRoot.getObjectByName("RoverChassis");
+      if(chassis)rover.add(chassis);
+      const dishNode=sceneRoot.getObjectByName("RoverDish");
+      if(dishNode){dishNode.position.set(0,0,0);roverDish.add(dishNode);}
+      for(let i=0;i<6;i++){
+        const wn=sceneRoot.getObjectByName(`Wheel_${i}`);
+        if(wn&&roverWheels[i]){wn.position.set(0,0,0);roverWheels[i].add(wn);}
+      }
+    });
 
     // 8B. 远处环形山脊上的 SEC-07 月球采矿桁架塔与深空警示信标 (Distant Industrial Lunar Mining Derrick)
     const derrick=new THREE.Group();derrick.name="lunarMiningDerrick";
@@ -1539,30 +1470,7 @@
     // 15. 轨道补给着陆器垂直反推降落 + 采矿塔 1/6G 尘柱 + 日全食篮筐工业补光灯
     const lander=new THREE.Group();lander.name="lunarSupplyLander";
     const lx=5.2,lz=-19.8,ly0=terrainY(lx,lz);
-    // Leave the near facet open. The sealed hatch becomes the actual boarding ramp.
-    for(const [top,bottom,height,y,mat] of [[1.30,1.48,1.38,1.55,outGold],[1.16,1.30,1.04,2.76,outTi]]){
-      addPart(new THREE.CylinderGeometry(top,bottom,height,7,1,true,Math.PI/8,Math.PI*1.75),mat,0,y,0,0,0,0,lander);
-    }
-    addPart(new THREE.CylinderGeometry(1.46,1.4,.16,8),outGun,0,.85,0,0,Math.PI/8,0,lander);
-    addPart(new THREE.CylinderGeometry(1.15,1.19,.14,8),outSil,0,3.28,0,0,Math.PI/8,0,lander);
-    addPart(new THREE.BoxGeometry(2.16,2.38,.18),outGun,0,2.06,-.4,0,0,0,lander);
-    for(const side of [-1,1]){
-      addPart(new THREE.BoxGeometry(.11,2.28,.14),outSil,side*.59,2.04,1.14,0,0,0,lander);
-      addPart(new THREE.BoxGeometry(.34,.30,.08),outGun,side*.87,2.64,.94,0,side*.65,0,lander);
-      addPart(new THREE.BoxGeometry(.24,.19,.09),outSolar,side*.88,2.64,.97,0,side*.65,0,lander);
-    }
-    addPart(new THREE.BoxGeometry(1.24,.12,.19),outGold,0,3.17,1.04,0,0,0,lander);
     const hatch=new THREE.Group();hatch.position.set(0,.92,1.26);lander.add(hatch);
-    addPart(new THREE.BoxGeometry(1.08,2.28,.11),outTi,0,1.14,0,0,0,0,hatch);
-    for(let i=0;i<7;i++)addPart(new THREE.BoxGeometry(.94,.046,.044),outGun,0,.22+i*.30,-.072,0,0,0,hatch);
-    for(const side of [-1,1])addPart(new THREE.BoxGeometry(.052,2.25,.13),outGold,side*.526,1.14,0,0,0,0,hatch);
-    for(const a of [0.78,2.35,3.92,5.50]){
-      const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,1.8,8),outSil);
-      leg.position.set(Math.cos(a)*1.45,0.75,Math.sin(a)*1.45);
-      leg.rotation.set(-Math.sin(a)*.53,0,Math.cos(a)*.53);
-      lander.add(leg);
-      addPart(new THREE.CylinderGeometry(0.22,0.28,0.08,10),outGun,Math.cos(a)*1.95,0.04,Math.sin(a)*1.95,0,0,0,lander);
-    }
     const flameMat=new THREE.MeshBasicMaterial({color:0x7ad8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
     const flameCone=new THREE.Mesh(new THREE.ConeGeometry(0.65,3.8,12,1,true),flameMat);
     flameCone.position.set(0,-1.1,0);flameCone.rotation.x=Math.PI;lander.add(flameCone);
@@ -1571,8 +1479,13 @@
     dustRing.rotation.x=-Math.PI/2;dustRing.position.set(lx,ly0+0.12,lz);
     s.root.add(dustRing);
     lander.position.set(lx,ly0+36,lz);lander.visible=false;
-    AIBAModelDetail.batch(hatch);
     s.root.add(lander);
+    loadLunarGlb("assets/lunar/supply-lander.glb",()=>!!(lander.parent&&s.root.parent),sceneRoot=>{
+      const hull=sceneRoot.getObjectByName("SupplyHull");
+      if(hull)lander.add(hull);
+      const hNode=sceneRoot.getObjectByName("SupplyHatch");
+      if(hNode){hNode.position.set(0,0,0);hatch.add(hNode);}
+    });
 
     // 采矿塔 1/6G 钻探尘柱
     const plumeMat=new THREE.MeshBasicMaterial({color:0xbec4ce,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
