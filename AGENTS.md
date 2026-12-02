@@ -2,7 +2,7 @@
 
 ## Before the First Edit (Mandatory)
 
-1. **Read the development rules for every change.** Read this file and [the developer notes](docs/DEVELOPMENT.zh-CN.md). Read the latest handoff in [PROJECT_STATE.md](docs/PROJECT_STATE.md) when it is available in the checkout. Confirm the intended entry point, check the working tree for existing edits, and choose how to verify the change before touching project files.
+1. **Read the development rules for every change.** Read this file and [the developer notes](docs/DEVELOPMENT.zh-CN.md). Read the latest handoff in [PROJECT_STATE.md](docs/PROJECT_STATE.md) when it is available in the checkout. Check the shared [project baseline](docs/CURRENT_STATE.md), confirm `index.html` as the game entry, check the working tree for existing edits, and choose how to verify the change before touching project files.
 2. **Read the design guide before any change that may affect the player-facing visuals.** Read [the aesthetics and craft guide](docs/AESTHETICS_AND_CRAFT_GUIDE.md) before editing courts, venues, lighting, materials, cameras, character animation, or UI/HUD. This also applies to shared code that changes what the player sees. Identify the existing assets or conventions to reuse and the viewpoints to review. For substantial visual changes, capture muted baseline screenshots before editing so the result can be compared under the same conditions.
 3. **State the scope and verification in one line before editing.** Then proceed with the authorized work. For example, “Update the castle deck material and compare muted before/after shots from the top of the key and the corner.”
 
@@ -21,3 +21,9 @@ The craft guide is a living reference. Intentional visual explorations may depar
 - **Authentic materials & wear**: Reuse `src/rendering/court.js` (`makeCourtTexture`) for NBA staggered maple strips; use organic weathered PBR & subtle seams rather than clean/uniform/grid-like surfaces.
 - **Respect curated assets**: Keep T-stage poses (e.g. `dunk_air_jordan`) and unified Mixamo locomotion (`common_run.json`, `common_backstep.json`) as authoritative defaults.
 - **Visual self-check**: Always render and visually inspect actual gameplay screenshots (muted) and run `node scripts/stamp-versions.js && node scripts/check.js`.
+
+## PRs, Attribution and Releases
+
+- Follow the [collaboration and release rules](docs/COLLABORATION.md). Put `Agent: <actual agent>` and then `Model: <actual model>` at the end of each contribution commit. Add one pair per contributor and use `none` for both fields on human-only commits.
+- Describe contributions, verification and pending checks in the PR. Keep individual contribution commits when merging.
+- For player-facing changes, bump the game version, update [CHANGELOG.md](CHANGELOG.md), and validate the release. Register HTML changes in the [entry inventory](docs/HTML_ENTRIES.md).

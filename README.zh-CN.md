@@ -71,7 +71,7 @@ node scripts/check.js
 ## 项目结构
 
 - `index.html`：正式入口——约 200 行的模块化外壳，游戏全部从 `src/` 加载（v2.0 完成切换）。
-- `block-3pt-kingv2.48.0-modular.html`：当前版本快照，和 `index.html` 保持一致。旧快照只留在 git 历史和 tag 里，不进工作树。
+- [HTML 入口清单](docs/HTML_ENTRIES.md) 登记游戏和开发页面。版本见 [更新日志](CHANGELOG.md)，整版代码按 Git tag 或发布记录的提交查找。
 - `styles.css`：游戏 HUD、首页、面板和移动端样式。
 - `src/`：游戏本体，已完全模块化：
   - `core/` 运行时、状态与迁移桥接 · `modes/` 百分大战、RACK RUSH、三分赛、练习 · `rendering/` Three.js 场景核心 · `ui/` 菜单、面板、赛前流程 · `gameplay/`、`presentation/`、`services/`、`data/` 支撑层
@@ -82,7 +82,7 @@ node scripts/check.js
 
 ## 说明
 
-项目还在快速迭代，README 只保留稳定信息，不维护详细 changelog，具体版本变化以 Git 历史为准。
+参与开发先读 [当前状态](docs/CURRENT_STATE.md) 和 [协作与迭代规范](docs/COLLABORATION.md)。版本变化维护在 [CHANGELOG.md](CHANGELOG.md)。
 
 Three.js 按其 MIT License 使用。第三方音频、视觉模型与 Orbitron 字体的来源和独立许可见：[`assets/aiba-audio/SOURCE.md`](assets/aiba-audio/SOURCE.md)、[`assets/aiba-vision/SOURCE.md`](assets/aiba-vision/SOURCE.md)、[`assets/fonts/orbitron/SOURCE.md`](assets/fonts/orbitron/SOURCE.md)。
 

@@ -1,0 +1,45 @@
+name: aiBA PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    name: PR 规范和静态检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check attribution, version, and HTML inventory
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/governance.js check "$PR_BASE" "$PR_HEAD"
+      - run: node --test scripts/governance.test.cjs
+      - run: node scripts/stamp-versions.js --check
+      - run: node scripts/check.js
+  browser-smoke:
+    name: 正式入口静音冒烟
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm exec --yes --package=playwright@1.62.1 -- playwright install --with-deps chromium
+      - run: node scripts/rng-determinism.test.mjs --reduced-rendering

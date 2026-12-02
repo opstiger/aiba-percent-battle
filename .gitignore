@@ -5,8 +5,11 @@ backup/
 # QA 截图/审计产物：本地证据,不进仓库(当前已 122MB)
 artifacts/
 docs/*
-# 公开仓库只保留架构说明与代码/测试直接引用的文档。
-# 其余是带日期的内部计划、AI 会话交接日志与迭代记录,留在本地。
+# 公开规范和当前状态供所有协作者读取。内部计划、会话交接与迭代记录留在本地。
+!docs/CURRENT_STATE.md
+!docs/COLLABORATION.md
+!docs/AESTHETICS_AND_CRAFT_GUIDE.md
+!docs/HTML_ENTRIES.md
 !docs/ARCHITECTURE.md
 !docs/MODULAR_REFACTOR_PLAN.md
 !docs/MODELING_PLAN-20260908.md
@@ -93,3 +96,5 @@ block-3pt-kingv2.47.1[0-4]-modular.html
 # Local secrets written by `elevenlabs onboard`
 /.env
 output/
+
+!CLAUDE.md

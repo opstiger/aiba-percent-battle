@@ -23,7 +23,7 @@ await fetch("scripts/silence-browser.js").then(r => r.text()).then(eval);
 
 ## Three.js r187
 
-正式入口和当前版本快照从本地加载 `vendor/three.r187.aiba.js`，需要 WebGL 2。GLTFLoader 与 GTAOPass 随同一版本打包。AgX 默认启用，桌面完整画质使用半分辨率 GTAO；触屏和轻量画质保留原有画质预算。NBA 和复古剧院的枫木材质沿木纹加入各向异性高光。
+正式入口从本地加载 `vendor/three.r187.aiba.js`，需要 WebGL 2。GLTFLoader 与 GTAOPass 随同一版本打包。AgX 默认启用，桌面完整画质使用半分辨率 GTAO；触屏和轻量画质保留原有画质预算。NBA 和复古剧院的枫木材质沿木纹加入各向异性高光。
 
 修改引擎兼容层后，用 `node scripts/build-three-r187.mjs` 重新构建本地包，再运行 `node scripts/stamp-versions.js && node scripts/check.js`。打包脚本锁定依赖版本，并仅为主后期和地板倒影的显示空间目标保留写入色调映射。其他离屏目标沿用 r187 默认行为。
 

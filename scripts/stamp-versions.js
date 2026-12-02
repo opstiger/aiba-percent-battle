@@ -5,11 +5,8 @@
    没改的文件 v 不动，浏览器缓存照常命中。
 
    用法：
-     node scripts/stamp-versions.js          重写 index.html，并同步当前发版快照
-     node scripts/stamp-versions.js --check  只检查，有过期的 v 就列出来并退出 1
-
-   发版快照(block-3pt-kingv*-modular.html)不在这里写死：盖章前与 index.html
-   逐字节相同的那份就是当前快照，盖完一起更新。check.js 会校验两份仍然一致。 */
+     node scripts/stamp-versions.js          更新正式入口 index.html
+     node scripts/stamp-versions.js --check  只检查，有过期的 v 就列出来并退出 1 */
 
 const fs=require("fs");
 const path=require("path");
@@ -38,12 +35,6 @@ function stamp(html){
   return {html:out,refs};
 }
 
-function snapshotsOf(html){
-  return fs.readdirSync(root)
-    .filter(f=>/^block-3pt-kingv.*-modular\.html$/.test(f))
-    .filter(f=>fs.readFileSync(path.join(root,f),"utf8")===html);
-}
-
 if(require.main===module){
   const checkOnly=process.argv.includes("--check");
   const before=fs.readFileSync(path.join(root,ENTRY),"utf8");
@@ -55,12 +46,9 @@ if(require.main===module){
     console.log(`versions ok: ${refs.length} refs`);
     process.exit(0);
   }
-  const snaps=snapshotsOf(before);
   fs.writeFileSync(path.join(root,ENTRY),html);
-  snaps.forEach(f=>fs.writeFileSync(path.join(root,f),html));
   stale.forEach(r=>console.log(`${r.rel}: ${r.v} -> ${r.want}`));
-  console.log(`stamped ${stale.length}/${refs.length} refs in ${[ENTRY].concat(snaps).join(", ")}`);
-  if(!snaps.length)console.warn("warning: no release snapshot matched index.html before stamping; sync it by hand");
+  console.log(`stamped ${stale.length}/${refs.length} refs in ${ENTRY}`);
 }
 
 module.exports={hashFor,stamp,STAMPED};
