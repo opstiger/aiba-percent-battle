@@ -11,7 +11,7 @@
 - Vercel 自动部署：https://aiba-percent-battle.vercel.app/
 - GitHub Pages 备用：https://opstiger.github.io/aiba-percent-battle/
 
-当前版本：`v2.48.0`
+当前版本：`v2.48.1`
 
 | 首页 | 百分大战 | 更衣室 | 体感控制 |
 |---|---|---|---|

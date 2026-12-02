@@ -31,7 +31,12 @@
     aibaSceneMode:{value:0}, // 0=default/indoor, 1=rainforest, 2=flowerCourt, 3=other outdoor
     aibaWetness:{value:0},
     aibaSky:{value:.20},
-    aibaContact:{value:.28}
+    aibaContact:{value:.28},
+    aibaForestCanopy:{value:null},
+    aibaForestCanopyStrength:{value:0},
+    aibaForestCanopyBias:{value:new THREE.Vector2()},
+    aibaForestCanopyFrame:{value:new THREE.Vector4()},
+    aibaForestClock:{value:0}
   };
   const colorScratch=new THREE.Color();
   const directionScratch=new THREE.Vector3();
@@ -57,6 +62,10 @@
     "uniform float aibaWetness;",
     "uniform float aibaSky;",
     "uniform float aibaContact;",
+    "uniform sampler2D aibaForestCanopy;",
+    "uniform float aibaForestCanopyStrength,aibaForestClock;",
+    "uniform vec2 aibaForestCanopyBias;",
+    "uniform vec4 aibaForestCanopyFrame;",
     VERT_DECL
   ].join("\n");
   const FRAG_BODY=[
@@ -96,6 +105,13 @@
     // 3b. 热带深林 (rainforest)：真实树冠斑驳光影 + 浓绿苔藓上反光 + 潮湿叶隙暖金边 + 环境色调统一
     "    vec2 q=aibaWPos.xz-aibaWPos.y*vec2(-0.52,0.40);",
     "    float dapple=0.5+0.5*(sin(q.x*1.55+q.y*1.12)*cos(q.y*1.75-q.x*0.98));",
+    "    if(aibaForestCanopyStrength>0.0){",
+    "      vec2 footprint=aibaWPos.xz-aibaWPos.y*aibaForestCanopyBias;",
+    "      footprint+=vec2(.24,-.16)*sin(aibaForestClock*.66+footprint.y*.21);",
+    "      float block=texture2D(aibaForestCanopy,(footprint-aibaForestCanopyFrame.xy)/aibaForestCanopyFrame.zw).a;",
+    "      float skyGap=1.0-smoothstep(.09,.65,block)*.71;",
+    "      dapple=mix(dapple,dapple*(.21+.76*skyGap)+.18*skyGap,aibaForestCanopyStrength);",
+    "    }",
     "    float canopy=mix(0.52,1.12,smoothstep(0.16,0.84,dapple));",
     "    vec3 forestTint=mix(vec3(0.64,0.80,0.54),vec3(1.08,0.96,0.74),smoothstep(0.22,0.82,dapple));",
     "    gl_FragColor.rgb*=forestTint*canopy;",
@@ -396,11 +412,21 @@
       const places=((typeof environmentRoot!=="undefined"&&environmentRoot)||global.environmentRoot)?.userData?.placeState;
       const fill=uniforms.aibaFillColor.value,fillDir=uniforms.aibaFillDir.value;
       const fillStrength=uniforms.aibaFillStrength;
+      uniforms.aibaForestCanopy.value=null;
+      uniforms.aibaForestCanopyStrength.value=0;
       if(preset==="rainforest"){
         uniforms.aibaSceneMode.value=1;
         const rf=places?.rainforest;
         const cyc=rf?.uniforms?.forestCycle?.value;
         const dusk=cyc?cyc.x:0,night=cyc?cyc.y:0,ff=cyc?cyc.z:0;
+        const shade=rf?.uniforms?.forestCanopyMap?.value;
+        if(shade){
+          uniforms.aibaForestCanopy.value=shade;
+          uniforms.aibaForestCanopyStrength.value=(1-night)*.82;
+          uniforms.aibaForestCanopyBias.value.copy(rf.uniforms.forestCanopyBias.value);
+          uniforms.aibaForestCanopyFrame.value.copy(rf.uniforms.forestCanopyFrame.value);
+          uniforms.aibaForestClock.value=rf.uniforms.forestTime.value;
+        }
         uniforms.aibaRimColor.value.setHex(0xffd488).lerp(colorScratch.setHex(0xff7e38),dusk).lerp(colorScratch.setHex(0x88d468),night*(.35+.65*ff));
         uniforms.aibaRimStrength.value=THREE.MathUtils.lerp(.52+.12*dusk,.14+.22*ff,night);
         fill.setHex(0x83bda4).lerp(colorScratch.setHex(0x457d83),night);

@@ -402,6 +402,10 @@ window.AIBALunarMetal=Object.freeze({
 function buildVenueEquipment(root,name,theme){
   const moon=name==="lunarCrater",timber=name==="rainforest"||name==="flowerCourt"||name==="walkingCastle";
   const skin=new THREE.Group();skin.name="rackVenue:"+name;
+  if(name==="rainforest"&&root.userData.rackKind==="rack"&&window.AIBARainforest?.buildForestSupplyRack){
+    AIBARainforest.buildForestSupplyRack(skin,rackStands.indexOf(root));
+    return skin;
+  }
   if(moon){
     const env=makeLunarEnvPMREM(),bTex=makeLunarBrushedTex(),rTex=makeLunarBrushedRoughTex();
     // 高级航空拉丝钛灰（主装甲与结构梁：纯正高级中性灰 + 细腻磨砂金属反光）
