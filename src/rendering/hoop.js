@@ -108,6 +108,7 @@ const hoopFinishes=Object.freeze({
 });
 function setHoopRimTheme(venue){
   if(!hoopRimMat)return;
+  window.AIBAHoopDynamics?.setRimStyle(venue);
   const usesChain=venue==="walkingCastle"||venue==="flowerCourt"||venue==="rainforest"||venue==="christmasEve";
   const [color,roughness,metalness,clearcoat]=hoopFinishes[venue]||hoopFinishes.indoor;
   const lunar=venue==="lunarCrater",arena=venue==="indoor"||venue==="theater90s";

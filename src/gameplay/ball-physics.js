@@ -75,6 +75,18 @@
   const timberMaxY=Math.max(...timberPoints.map(p=>p[1]));
   const forestSupport=[Object.freeze({name:"support",min:[-.53,0,-11.55],max:[.29,.21,-10.76]})];
 
+  const lunarCenterY=3.5;
+  const lunarOutline=Object.freeze(Array.from({length:56},(_,i)=>{
+    const a=i*Math.PI*2/56;
+    const chip=1+.052*Math.sin(a*5+.3)+.040*Math.cos(a*9-.9)+.019*Math.sin(a*17+1.7);
+    const notch=(i===9||i===33||i===47)?.075:(i===10||i===34||i===48)?.038:0;
+    return Object.freeze([Math.cos(a)*1.04*(chip-notch),lunarCenterY+Math.sin(a)*.72*(chip-notch)]);
+  }));
+  const LUNAR_HOOP=Object.freeze({centerY:lunarCenterY,face:-8.56,back:-8.79,outline:lunarOutline});
+  const lunarWidth=Math.max(...lunarOutline.map(p=>Math.abs(p[0])));
+  const lunarMinY=Math.min(...lunarOutline.map(p=>p[1])),lunarMaxY=Math.max(...lunarOutline.map(p=>p[1]));
+  const lunarBoxes=GEOM.boxes.filter(box=>box.name!=="board");
+
   /* 手感参数。rim 的 e/mu 就是"软筐/硬筐"那一档：
      真实比赛篮筐弹性约 .55；街机游戏普遍做"friendly rim"（更软、更容易滚进）。 */
   /* 室内球馆底线后的媒体区挡板（src/rendering/arena.js：nearBaseline−3.55，高 1.1m，宽 ±7.5m）。 */
@@ -147,25 +159,30 @@
     return resolveContact(s,dx/d,dy/d,dz/d,r-d,e,mu);
   }
 
+  function nearestPolygonEdge(x,y,outline,out){
+    let inside=false,best=Infinity,bx=x,by=y;
+    for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+      const a=outline[j],b=outline[i],vx=b[0]-a[0],vy=b[1]-a[1];
+      if((a[1]>y)!==(b[1]>y)&&x<a[0]+(y-a[1])*vx/vy)inside=!inside;
+      const t=clamp(((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy),0,1);
+      const px=a[0]+t*vx,py=a[1]+t*vy,d=(x-px)**2+(y-py)**2;
+      if(d<best){best=d;bx=px;by=py;}
+    }
+    out.x=bx;out.y=by;out.inside=inside;
+    return best;
+  }
   function nearestBoardEdge(x,y,out){
     let best=Infinity;
+    const edge={};
     out.inside=false;
     for(const {outline,left,right} of RAINFOREST_HOOP.planks){
       const reach=Math.sqrt(best);
       if(x<left-reach||x>right+reach)continue;
-      let inside=false,closest=Infinity,bx=x,by=y;
-      for(let i=0,j=outline.length-1;i<outline.length;j=i++){
-        const a=outline[j],b=outline[i];
-        const vx=b[0]-a[0],vy=b[1]-a[1];
-        if((a[1]>y)!==(b[1]>y)&&x<a[0]+(y-a[1])*vx/vy)inside=!inside;
-        const t=clamp(((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy),0,1);
-        const px=a[0]+t*vx,py=a[1]+t*vy,d=(x-px)**2+(y-py)**2;
-        if(d<closest){closest=d;bx=px;by=py;}
+      const distance=nearestPolygonEdge(x,y,outline,edge);
+      if(edge.inside||distance<best){
+        best=distance;out.x=edge.x;out.y=edge.y;out.inside=edge.inside;
       }
-      if(inside||closest<best){
-        best=closest;out.x=bx;out.y=by;out.inside=inside;
-      }
-      if(inside)break;
+      if(edge.inside)break;
     }
     return best;
   }
@@ -173,11 +190,12 @@
     const hit={};
     return nearestBoardEdge(x,y,hit)<GEOM.ballR**2||hit.inside;
   }
-  function contactRainforestBoard(s,tu){
-    const r=GEOM.ballR,{back,face}=RAINFOREST_HOOP;
-    if(s.z<back-r||s.z>face+r||Math.abs(s.x)>1.21||s.y<timberMinY-r||s.y>timberMaxY+r)return 0;
+  function hitsLunarBoard(x,y){
     const edge={};
-    const edgeDistance=nearestBoardEdge(s.x,s.y,edge);
+    return nearestPolygonEdge(x,y,lunarOutline,edge)<GEOM.ballR**2||edge.inside;
+  }
+  function contactBoard(s,tu,shape,edge,edgeDistance){
+    const r=GEOM.ballR,{back,face}=shape;
     const dz=s.z-clamp(s.z,back,face);
     const dx=edge.inside?0:s.x-edge.x,dy=edge.inside?0:s.y-edge.y;
     const d=len3(dx,dy,dz);
@@ -187,6 +205,18 @@
     if(edge.inside&&side<Math.min(front,rear)&&side>1e-7)
       return resolveContact(s,(edge.x-s.x)/side,(edge.y-s.y)/side,0,r+side,tu.eBoard,tu.muBoard);
     return resolveContact(s,0,0,front<=rear?1:-1,r+Math.min(front,rear),tu.eBoard,tu.muBoard);
+  }
+  function contactRainforestBoard(s,tu){
+    const r=GEOM.ballR,{back,face}=RAINFOREST_HOOP;
+    if(s.z<back-r||s.z>face+r||Math.abs(s.x)>1.21||s.y<timberMinY-r||s.y>timberMaxY+r)return 0;
+    const edge={};
+    return contactBoard(s,tu,RAINFOREST_HOOP,edge,nearestBoardEdge(s.x,s.y,edge));
+  }
+  function contactLunarBoard(s,tu){
+    const r=GEOM.ballR,{back,face}=LUNAR_HOOP;
+    if(s.z<back-r||s.z>face+r||Math.abs(s.x)>lunarWidth+r||s.y<lunarMinY-r||s.y>lunarMaxY+r)return 0;
+    const edge={};
+    return contactBoard(s,tu,LUNAR_HOOP,edge,nearestPolygonEdge(s.x,s.y,lunarOutline,edge));
   }
   function contactPole(s,points,thickness,tu){
     const reach=GEOM.ballR+thickness;
@@ -242,8 +272,8 @@
       wx:init.w?init.w[0]:0,wy:init.w?init.w[1]:0,wz:init.w?init.w[2]:0};
     const state={entered:false,netDone:false,made:false,decided:false,decidedT:0,madeT:0,rimHits:0,boardHits:0,supportHits:0};
     const events=[],last={},maxT=opts.maxT||6,tail=opts.tail==null?2.4:opts.tail,extra=opts.colliders||null;
-    const timber=opts.venue==="rainforest";
-    const boxes=timber?[GEOM.boxes[1],...forestSupport]:GEOM.boxes;
+    const timber=opts.venue==="rainforest",lunar=opts.venue==="lunarCrater";
+    const boxes=timber?[GEOM.boxes[1],...forestSupport]:lunar?lunarBoxes:GEOM.boxes;
     const samples=[];
     const rec=t=>samples.push(t,s.x,s.y,s.z,s.wx,s.wy,s.wz);
     const note=(type,t,imp)=>{
@@ -282,6 +312,10 @@
           const brace=contactPole(s,RAINFOREST_HOOP.brace,RAINFOREST_HOOP.braceRadius,tu);
           if(Math.max(support,brace)>0&&note("support",t,Math.max(support,brace)))state.supportHits++;
         }
+      }
+      if(lunar){
+        imp=contactLunarBoard(s,tu);
+        if(imp>0&&note("board",t,imp))state.boardHits++;
       }
       for(const box of boxes){
         const isBoard=box.name==="board";
@@ -656,7 +690,7 @@
     }
   }
 
-  const api=Object.freeze({GEOM,RAINFOREST_HOOP,hitsRainforestBoard,INDOOR_COLLIDERS,TUNING_PRESETS,DEFAULT_TUNING,DEFAULT_MAP,DIFF_MAPS,DT,SAMPLE_DT,STRIDE,
+  const api=Object.freeze({GEOM,RAINFOREST_HOOP,LUNAR_HOOP,hitsRainforestBoard,hitsLunarBoard,INDOOR_COLLIDERS,TUNING_PRESETS,DEFAULT_TUNING,DEFAULT_MAP,DIFF_MAPS,DT,SAMPLE_DT,STRIDE,
     COSMIC_APEX_T,COSMIC_DROP_T,simulate,sampleAt,aimVelocity,backspinFor,crossOffset,scaleForDepth,calibrate,designMake,equalize,prewarm,launch,cosmicFlight,launchForOutcome,legacyOutcome});
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(global)global.AIBABallPhysics=api;

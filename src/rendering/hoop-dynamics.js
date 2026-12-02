@@ -21,6 +21,8 @@
   const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
   const RIM={R:.30,tube:.0135};                 // 纤细主圈管径（1.35cm），配合后半弧偏心加强领圈复刻 NBA Arena 180 篮筐
   const BOARD_FACE_Z=-8.56,BOARD_ARM_Y=3.45,BOARD_BACK_Z=-8.68;
+  const rimRigs=[];
+  const fittingMaterials=new Map();
 
   /* 阻尼弹簧：a 角度（弧度），v 角速度。f 频率 Hz，zeta 阻尼比。 */
   function spring(f,zeta){return {a:0,v:0,w:2*Math.PI*f,z:zeta};}
@@ -74,6 +76,9 @@
     const ring=new THREE.Mesh(new THREE.TorusGeometry(RIM.R,RIM.tube,12,44),mat);
     ring.rotation.x=Math.PI/2;ring.position.copy(center);ring.name="rimRing";
     ring.castShadow=true;ring.receiveShadow=true;parent.add(ring);
+    const mount=new THREE.Group();mount.name="arenaRimFittings";parent.add(mount);
+    rimRigs.push({parent,center,s,mat,mount,styles:new Map()});
+    parent=mount;
 
     // 2. 圈底连续纤细挂网导轨细环（偏下偏内一点点）
     const tieRail=new THREE.Mesh(new THREE.TorusGeometry(RIM.R-.003,.0042,8,36),mat);
@@ -129,6 +134,96 @@
     // The rim and its mounting plates sit under the same canopy or shade as the board.
     for(const part of parent.children)if(part.material===mat)part.receiveShadow=true;
     return {ring,conn,hooks};
+  }
+
+  function forgedRimMaterials(venue){
+    if(fittingMaterials.has(venue))return fittingMaterials.get(venue);
+    const meadow=venue==="flowerCourt",castle=venue==="walkingCastle";
+    const map=pixTex(128,128,(ctx,w,h)=>{
+      const random=courtWoodRng(meadow?591:castle?1079:2711);
+      ctx.fillStyle=meadow?"#504f48":castle?"#57443a":"#788591";ctx.fillRect(0,0,w,h);
+      for(let i=0;i<72;i++){
+        const x=random()*w,y=random()*h,r=2+random()*19;
+        const patch=ctx.createRadialGradient(x,y,0,x,y,r);
+        patch.addColorStop(0,i%3?"rgba(19,20,23,.22)":castle?"rgba(158,96,55,.48)":"rgba(197,198,184,.18)");
+        patch.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=patch;ctx.fillRect(x-r,y-r,r*2,r*2);
+      }
+      for(let i=0;i<340;i++){
+        ctx.fillStyle=i%4?"#28272545":"#eee4cf39";
+        ctx.fillRect(random()*w,random()*h,.4+random()*(meadow||castle?3:12),.35+random()*.9);
+      }
+    },{smooth:true,mipmaps:true});
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(4,4);
+    const body=new THREE.MeshStandardMaterial({map,roughness:meadow?.87:castle?.84:.57,metalness:meadow?.17:castle?.29:.47});
+    const accent=new THREE.MeshStandardMaterial({color:meadow?0x514941:castle?0x7b5540:0x84909f,
+      roughness:meadow?.86:castle?.82:.56,metalness:castle?.24:.42});
+    const result={body,accent};fittingMaterials.set(venue,result);return result;
+  }
+  function customRimFittings({center,s,mat},venue){
+    const meadow=venue==="flowerCourt",castle=venue==="walkingCastle";
+    const group=new THREE.Group();group.name=`venueRimFittings:${venue}`;
+    const {body,accent}=forgedRimMaterials(venue);
+    const reach=Math.abs(center.z)-RIM.R;
+    const plateDepth=meadow?-.061:castle?-.005:.003;
+    const mesh=(geometry,material,x,y,z)=>{
+      const part=new THREE.Mesh(geometry,material);part.position.set(x,y,z*s);group.add(part);return part;
+    };
+    const extrude=(outline,depth,bevel)=>{
+      const geo=new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x,y])=>new THREE.Vector2(x,y))),
+        {depth,bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1});
+      geo.translate(0,0,-depth/2);return geo;
+    };
+    const bracket=(outline,width,bevel)=>{
+      const geo=extrude(outline,width,bevel);geo.rotateY(-s*Math.PI/2);return geo;
+    };
+    const plate=meadow?[[-.151,-.083],[-.136,.059],[-.097,.093],[.107,.086],[.148,.052],[.139,-.088],[.091,-.106],[-.103,-.101]]:
+      castle?[[-.16,-.112],[-.157,.075],[-.097,.091],[.138,.065],[.168,-.014],[.138,-.118]]:
+      [[-.166,-.069],[-.128,-.117],[.128,-.117],[.166,-.069],[.166,.062],[.123,.105],[-.123,.105],[-.166,.062]];
+    mesh(extrude(plate,meadow?.030:castle?.049:.056,.007),body,0,-.029,plateDepth);
+    const throat=meadow?[[plateDepth,-.066],[plateDepth,.005],[reach*.49,.018],[reach+.008,.008],[reach+.009,-.017],[reach*.56,-.035]]:
+      castle?[[plateDepth,-.088],[plateDepth,.011],[reach*.32,.019],[reach+.014,.012],[reach+.015,-.026],[reach*.46,-.054]]:
+      [[plateDepth,-.062],[plateDepth,.026],[reach*.48,.027],[reach+.012,.010],[reach+.012,-.025],[reach*.48,-.039]];
+    const connector=mesh(bracket(throat,meadow?.092:castle?.126:.117,.006),body,0,0,0);
+    connector.name=`${venue}RimNeck`;
+    for(const side of [-1,1]){
+      const rib=meadow?[[plateDepth+.014,-.091],[plateDepth+.012,-.020],[reach*.84,-.019],[reach*.54,-.038]]:
+        castle?[[plateDepth-.003,-.111],[plateDepth+.010,-.023],[reach*.90,-.018],[reach*.66,-.055],[reach*.23,-.104]]:
+        [[plateDepth+.018,-.097],[plateDepth+.018,-.008],[reach*.95,-.017],[reach*.47,-.055]];
+      mesh(bracket(rib,meadow?.018:castle?.032:.026,.004),body,side*(meadow?.052:.066),0,0);
+      for(const y of [-.072,.032]){
+        const bolt=mesh(new THREE.CylinderGeometry(.018,.020,.025,6),accent,side*(meadow?.106:.116),y,plateDepth+(meadow?.025:.034));
+        bolt.rotation.x=Math.PI/2;
+      }
+    }
+    if(castle){
+      // Old weld beads pool where the replacement gussets meet the salvaged plate.
+      for(let i=0;i<8;i++){
+        const bead=mesh(new THREE.SphereGeometry(.010+(i%3)*.002,6,4),accent,.072,-.096+i*.012,.044+Math.sin(i*1.6)*.004);
+        bead.scale.z=.65;
+      }
+      mesh(extrude([[-.034,-.028],[.038,-.029],[.031,.021],[-.027,.029]],.008,.003),accent,-.085,-.037,.028);
+    }
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6+(castle?.038*Math.sin(i*3):0),r=RIM.R-.007;
+      const hook=mesh(new THREE.TorusGeometry(meadow?.013:.011,castle?.0048:.0039,5,9,Math.PI*(castle?1.48:1.61)),
+        i%4===0?accent:mat,center.x+Math.cos(a)*r,-.022+(castle?.003*Math.cos(i*2):0),
+        (center.z+Math.sin(a)*r)*s);
+      hook.rotation.y=-a;hook.rotateZ(.18+Math.sin(i*4)*.26);
+    }
+    // Keep the named neck as an anchor and combine static bolted pieces by material.
+    AIBAModelDetail.batch(group,part=>part!==connector);
+    connector.castShadow=true;connector.receiveShadow=true;
+    return group;
+  }
+  function setRimStyle(venue){
+    const custom=venue==="flowerCourt"||venue==="walkingCastle"||venue==="lunarCrater";
+    for(const rig of rimRigs){
+      if(custom&&!rig.styles.has(venue)){
+        const fittings=customRimFittings(rig,venue);rig.parent.add(fittings);rig.styles.set(venue,fittings);
+      }
+      rig.mount.visible=!custom;
+      for(const [name,mesh] of rig.styles)mesh.visible=name===venue;
+    }
   }
 
   /* ---------- Verlet 绳网 ---------- */
@@ -506,7 +601,7 @@
   }
   global.AIBAHoopDynamics=Object.freeze({
     buildNear,buildStaticRim,impact,kick,reset,update,
-    setCourtProfile,getCourtProfile,
+    setCourtProfile,getCourtProfile,setRimStyle,
     get state(){return state;},
     netConfig:NET,
     courtProfiles:COURT_PROFILES

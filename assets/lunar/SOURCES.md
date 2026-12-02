@@ -1,5 +1,7 @@
 # 月球陨石坑航天器资产
 
+月球篮板是项目原创的程序化石板。其气孔、碎边和断口参考[阿波罗 17 号月海玄武岩样本 70017](https://www.lpi.usra.edu/lunar/samples/atlas/detail/?mission=Apollo+17&sample=70017)，可见板缘与游戏碰撞共用同一圈轮廓点。
+
 本目录包含 `lunarCrater` 球场的三组 Blender 原创 GLB 模型，均以米为单位、正 Y 向上、glTF 正 Z 为正前方，由本机 Blender 5.2 LTS 后台脚本生成：
 
 - **`apollo-lander.glb`**（[build-lunar-lander.py](../../scripts/build-lunar-lander.py)）：仿阿波罗 11 号登月舱（LM-5 *Eagle*），含等比皱褶亮金 Kapton / 亮银 Inconel 隔热箔下降段、加强环碳化下降发动机喷管、四组三脚桁架起落架、独立贴地脚垫（`Footpad_0..3`）与触地探针、前廊护栏与九级梯（含梯间铭牌）、不对称多舱段上升段、内凹三角舷窗、四角四联 RCS 喷口、后部散热百叶与双抛物面雷达/天线。
