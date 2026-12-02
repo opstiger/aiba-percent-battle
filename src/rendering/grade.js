@@ -889,8 +889,9 @@
     const foreground=hasDepth&&P.dof>.001?(forest?.94:lowMeadowFocus(weather)):0;
     const farLens=camera.userData.firstPerson===true;
     const wantsFocus=hasDepth&&P.dof>.001&&(farLens||foreground>.001||!!camera.userData.heroFocus);
+    const studyAir=castleAir?.solstice&&hasDepth;
     focusActive=false;
-    if(failed||!P.enabled||(!FULL&&!wantsFocus&&!(forest&&hasDepth))){
+    if(failed||!P.enabled||(!FULL&&!wantsFocus&&!(forest&&hasDepth)&&!studyAir)){
       gtaoForFrame=false;
       if(atmosphere)atmosphere.fallback.visible=!atmosphere.fxDisabled;
       if(rtAir){disposeRT(rtAir);rtAir=null;}
@@ -899,7 +900,7 @@
     }
     try{
       ensureTargets();
-      const useAir=!!(atmosphere&&!atmosphere.fxDisabled&&rtScene.depthTexture&&(forest||(!COARSE&&!WEAK)));
+      const useAir=!!(atmosphere&&!atmosphere.fxDisabled&&rtScene.depthTexture&&(forest||studyAir||(!COARSE&&!WEAK)));
       if(atmosphere)atmosphere.fallback.visible=!useAir&&!atmosphere.fxDisabled;
       if(!useAir&&rtAir){disposeRT(rtAir);rtAir=null;}
       renderer.setRenderTarget(rtScene);

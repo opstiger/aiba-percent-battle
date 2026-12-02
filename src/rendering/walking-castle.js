@@ -123,7 +123,7 @@
     }
   `;
 
-  function grassClumps(s,shared){
+  function grassClumps(s,shared,landscape){
     const positions=[];
     // Broader, graceful curved ribbon blades (Miyazaki/BotW style) to avoid sub-pixel aliasing at 50-100m.
     for(const [i,[x,z,h,bend,width]] of [[-.26,-.16,.78,.36,.125],[.18,.18,.98,.42,.105],
@@ -183,7 +183,7 @@
           vec3 viewDir=normalize(cameraPosition-grassWorld);
           vec3 sunDir=normalize(sunDirection);
           float backlit=pow(max(0.0,dot(viewDir,-sunDir)),2.6)*bladeTip*(1.0-cloudSh*0.8);
-          diffuseColor.rgb+=vec3(0.09,0.10,0.037)*backlit;
+          diffuseColor.rgb+=${landscape?"vec3(0.032,0.046,0.014)":"vec3(0.09,0.10,0.037)"}*backlit;
           // Synchronized cool cerulean-teal cloud shadow & castle shadow (eliminates bright speckles in shade).
           diffuseColor.rgb*=mix(vec3(1.0),vec3(0.58,0.72,0.78),cloudSh*0.78);
           diffuseColor.rgb*=1.0-cShade*(1.-cloudSh*.56);
@@ -211,10 +211,16 @@
       points.push({x,z,y:heightAt(x,z)-.10,angle:r()*tau,tone:colors[Math.floor(r()*colors.length)],
         sx:spread*.83,sy:((nearFoot?.52:.40)+r()*.42+rough*.48)*.68,sz:spread*(.66+r()*.32)});
     }
+    const study=landscape?.grass(heightAt,pastureNoise,section,s.mobile);
+    if(study){
+      geo.dispose();
+      landscape.shadeGround(mat,shared,section);
+    }
     return {mount(parent){
-      const blades=new THREE.InstancedMesh(geo,mat,count),pose=new THREE.Object3D();
-      blades.name="castleMeadowGrassClumps";parent.add(blades);
-      for(const [i,{x,y,z,angle,tone,sx,sy,sz}] of points.entries()){
+      const patches=study?.patches||points;
+      const blades=new THREE.InstancedMesh(study?.geometry||geo,mat,patches.length),pose=new THREE.Object3D();
+      blades.name=study?"solsticeMeadowBlades":"castleMeadowGrassClumps";parent.add(blades);
+      for(const [i,{x,y,z,angle,tone,sx,sy,sz}] of patches.entries()){
         pose.position.set(x,y,z);pose.rotation.y=angle;pose.scale.set(sx,sy,sz);pose.updateMatrix();
         blades.setMatrixAt(i,pose.matrix);blades.setColorAt(i,tone);
       }
@@ -222,7 +228,7 @@
     }};
   }
 
-  function pastureDetails(s,kit,shared){
+  function pastureDetails(s,kit,shared,treePlacements){
     const {r,mobile}=s,{b,rod}=builder(kit);
     // Sunlit Ghibli wildflower clusters (cream daisy, buttercup gold, cornflower blue, clover pink).
     const flowers=[0xf0ebd4,0xedd264,0x82b2e0,0xe6b6c2,0xdae398];
@@ -259,18 +265,22 @@
         [1,47,55,5],[-1,35,-121,2],[1,122,108,7],[-1,134,-27,7],[1,79,5,3]]){
       for(let j=0;j<trees;j++){
         const x=side*cx+(r()-.5)*19,z=cz+(r()-.5)*22,y=heightAt(x,z),h=2.35+r()*3.95;
+        if(treePlacements)treePlacements.push({x,y,z,h});
         const sway=.13+r()*.15,root=v(x,y-.17,z),knee=v(x-h*.07,y+h*.32,z-.11*h);
         const fork=v(x+h*sway*.44,y+h*.60,z+.028*h);
-        rod(root,knee,h*.056,0x544b3d,true);rod(knee,fork,h*.043,0x5f5444,true);
+        if(!treePlacements){
+          rod(root,knee,h*.056,0x544b3d,true);rod(knee,fork,h*.043,0x5f5444,true);
+        }
         for(let branch=0;branch<4;branch++){
           const angle=branch*2.4+r()*.7,spread=h*(.18+r()*.20);
           const end=v(fork.x+Math.cos(angle)*spread+h*.13,y+h*(.77+r()*.23),fork.z+Math.sin(angle)*spread);
-          rod(knee.clone().lerp(fork,.36+branch*.15),end,h*.018,0x635541,true);
+          if(!treePlacements)rod(knee.clone().lerp(fork,.36+branch*.15),end,h*.018,0x635541,true);
           for(let crown=0;crown<5;crown++){
             const phi=crown*2.4+branch,puff=h*(.16+r()*.17);
-            b.add(crownGeo,foliage[(branch+crown+j)%foliage.length],end.x+Math.cos(phi)*h*.14+h*.05,
-              end.y+(r()-.5)*h*.14,end.z+Math.sin(phi)*h*.13,
-              puff*(1.10+r()*.28),puff*(.88+r()*.37),puff*(.97+r()*.28),.13,r()*tau,-.21);
+            const crownY=end.y+(r()-.5)*h*.14;
+            const width=puff*(1.10+r()*.28),height=puff*(.88+r()*.37),depth=puff*(.97+r()*.28),yaw=r()*tau;
+            if(!treePlacements)b.add(crownGeo,foliage[(branch+crown+j)%foliage.length],end.x+Math.cos(phi)*h*.14+h*.05,
+              crownY,end.z+Math.sin(phi)*h*.13,width,height,depth,.13,yaw,-.21);
           }
         }
       }
@@ -307,7 +317,7 @@
     return out;
   }
 
-  function makeTerrain(s,kit){
+  function makeTerrain(s,kit,landscape){
     const {root,mobile}=s,width=950,nx=mobile?90:140,nz=mobile?62:100;
     const geo=new THREE.PlaneGeometry(width,section,nx,nz);geo.rotateX(-Math.PI/2);
     const p=geo.attributes.position,uv=geo.attributes.uv,col=new Float32Array(p.count*3);
@@ -424,12 +434,20 @@
         `);
     };
     mat.customProgramCacheKey=()=>"castleGhibliPastureV4";
-    const grass=grassClumps(s,shared),details=pastureDetails(s,kit,shared);
+    const treePlacements=landscape?[]:null;
+    if(landscape){
+      shared.groveShade={value:null};
+      landscape.shadeGround(mat,shared,section);
+      mat.addEventListener("dispose",()=>shared.groveShade.value?.dispose());
+    }
+    const grass=grassClumps(s,shared,landscape),details=pastureDetails(s,kit,shared,treePlacements);
+    const mountGrove=landscape?.trees(s,treePlacements,heightAt,shared,pastureAtmosphereGLSL,section);
     const tiles=[-1,0,1].map(i=>{
       const tile=new THREE.Group();tile.name="movingMeadowSection";root.add(tile);
       const ground=mesh(tile,geo,mat,"meadowGrassTerrain");ground.receiveShadow=false;
       mesh(tile,details.geometry,details.material,details.name);
       grass.mount(tile);
+      mountGrove?.(tile);
       return {tile,origin:section*i};
     });
     return {tiles,contacts,clock:shared.clock,travel:shared.travel,shared};
@@ -3669,8 +3687,10 @@
 
   function build(s,batch,supports,deckTexture){
     const kit=primitives(batch);
-    const pasture=makeTerrain(s,kit),{advance:advanceClouds,sky,cloudTint,steamMap}=atmosphere(s);
+    const landscape=global.AIBASolsticeLandscape?.enabled?global.AIBASolsticeLandscape:null;
+    const pasture=makeTerrain(s,kit,landscape),{advance:advanceClouds,sky,cloudTint,steamMap}=atmosphere(s);
     s.castleAir=createCastleAir(s);
+    landscape?.applyAir(s.castleAir,s.mobile);
     const seasonKey=_preferredSeason||SEASON_KEYS[Math.floor(Math.random()*SEASON_KEYS.length)];
     const seasonCfg=SEASONS[seasonKey]||SEASONS.spring;
     pasture.shared.seasonTint.value.set(seasonCfg.tint[0],seasonCfg.tint[1],seasonCfg.tint[2]);
