@@ -12,6 +12,8 @@ docs/*
 !docs/HTML_ENTRIES.md
 !docs/ARCHITECTURE.md
 !docs/MODULAR_REFACTOR_PLAN.md
+!docs/IOS_UNITY_MIGRATION_PLAN.zh-CN.md
+!docs/IOS_UNITY_MIGRATION_BACKLOG.zh-CN.md
 !docs/MODELING_PLAN-20260908.md
 !docs/DEVELOPMENT.zh-CN.md
 # 配音需求表要交给别的工具/会话去生成音频,而 boot-shot.js 的注释直接引用 v3。
