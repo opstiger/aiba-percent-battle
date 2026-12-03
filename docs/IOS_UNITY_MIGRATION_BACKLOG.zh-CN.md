@@ -7,9 +7,9 @@
 | 工作 | 状态 | 事实与边界 |
 | --- | --- | --- |
 | 现役 aiBA 工作和 Claude 角色测试保全 | 已验证 | 主线与两条归档分支已核对。T 台和旧副本尚未推送，是否属于本次依赖由 FZ-01 确认 |
-| 迁移实施 | 待开始 | 本清单建立任务，所有下列测试与工程交付仍待执行 |
-| Codex | 进行中 | FZ-01 已核对代码基线和主要依赖，等待 FZ-03 确定样板角色及 T 台姿势来源。FZ-02 已开始记录投篮参考数据 |
-| Antigravity | 进行中 | FZ-03，独立 worktree 位于主仓的 `ios-version/`，分支 `fz-03`，基准为 `71d3509`。具体成果待验收 |
+| 迁移实施 | 进行中 | G1 已导出 Xcode 工程，已向 UNI-02 提供契约样例。完整 G0 验收与 iPhone 签名安装仍待完成 |
+| Codex | 进行中 | FZ-01、IOS-01 已复核。CTR-01 已实现并通过 Unity 检查，等待 agy 接入样例。继续补齐 FZ-02 整局参考数据 |
+| Antigravity | 进行中 | FZ-03 已复跑。独立 worktree `ios-version/` 当前在 `uni-01`，已交付训练馆和 CharacterLab。下一项是 UNI-02 |
 
 状态使用「待领取」「进行中」「待评审」「待验收」「阻塞」「完成」。领取后写入分支和基准 SHA。通过评审后保留目标候选 SHA 和待验证项。标为完成需要合入的 SHA、评审人和验收证据。阻塞需写明依赖和解除条件。每阶段先收敛验收，再开始扩大正式范围。
 
@@ -17,9 +17,9 @@
 
 | ID | 任务 | 唯一负责人 | 前置 | 验收交付 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| FZ-01 | 确认代码与资产冻结边界 | Codex | 无 | 列出网页 SHA、远端保全位置、计划使用的本地依赖和未归档项。对必须使用但未保全的内容确认安全归档地址并核验。确定集成分支起点 | 进行中 |
+| FZ-01 | 确认代码与资产冻结边界 | Codex | 无 | 列出网页 SHA、远端保全位置、计划使用的本地依赖和未归档项。对必须使用但未保全的内容确认安全归档地址并核验。确定集成分支起点 | 完成 |
 | FZ-02 | 固定投篮及 Rack Rush 参考数据 | Codex | FZ-01 | 从冻结网页生成脱敏用例，包含种子、指令时间、投篮点、期望事件和分数。固化离手、轨迹的允许误差及计时边界，列出仍需 Tiger 确认的规则 | 进行中 |
-| FZ-03 | 固定训练馆、两套角色与视觉参考 | Antigravity | 无，对照网页 SHA 已给定 | 只读取参考并登记素材和授权，按同一输入记录正面、侧面、比赛机位。保存滑步、穿模、手球接触的可复现片段。T 台样本须有明确来源与版本 | 进行中 |
+| FZ-03 | 固定训练馆、两套角色与视觉参考 | Antigravity | 无，对照网页 SHA 已给定 | 只读取参考并登记素材和授权，按同一输入记录正面、侧面、比赛机位。保存滑步、穿模、手球接触的可复现片段。T 台样本须有明确来源与版本 | 完成 |
 
 ### FZ-01 核对记录
 
@@ -28,7 +28,7 @@
 - 冻结提交已包含 `src/data/tstage-motion-pack.js`、`assets/dance/common_run.json`、`assets/dance/common_backstep.json` 和 `assets/models/` 下的现有球员资产。两套角色及姿势由 FZ-03 指定后，需核对对应素材的版本和许可，再确定是否依赖 T 台未提交内容。
 - 场景及实验的补充内容位于远端分支 `codex/pre-unity-venue-workspace-2026-12-03`，Claude 动作测试位于 `codex/pre-unity-character-lab-2026-12-03`。这两条归档用于查找额外成果，集成起点先保持冻结网页提交。
 - T 台是独立仓库，当前未配置远端且有未提交内容。旧 `篮球游戏-refactor-v2` 的 Git 元数据失效，`篮球游戏-v2.12-3d` 是旧副本。它们的独有文件尚未完成远端归档。具体内容选入迁移依赖后须先确认归档位置并核验。
-- 本机已发现 Unity `6000.3.29f1` 和 Xcode。工程生成、设备签名和实体机运行归 IOS-01、IOS-02 验证。共享集成分支为 `codex/ios-unity-integration`，Antigravity 使用 `ios-version/` 工作区的 `fz-03` 分支。Unity 工程拟放各工作区内的 `UnityProject/`，工程本身尚待创建。
+- 本机已发现 Unity `6000.3.29f1` 和 Xcode。工程生成、设备签名和实体机运行归 IOS-01、IOS-02 验证。共享集成分支为 `codex/ios-unity-integration`，Antigravity 使用 `ios-version/` 工作区的 `fz-03` 分支。Unity 工程拟放各工作区内的 `UnityProject/`，工程已由 Antigravity 临时承接并交回，见 IOS-01 交接记录。
 
 ### FZ-02 已采集的参考
 
@@ -43,14 +43,29 @@
 - 报告的 `RIM_RADIUS=.30` 是篮圈管中心线半径，不是内径。物理常量中的管半径为 `.035`，按此模型推算内径约 `.53m`。CTR-01 应同时登记管中心线半径、管半径和内径，并以代码和场景的实际几何复核。
 - 采集脚本在按下按键后先截图再等待 160 毫秒才松开，截图耗时也计入按住时长。标注的 420 毫秒输入不能当作精确值。核对的 `nvidia23_03_release_side.png` 球仍在双手附近，不能据文件名确定离手时刻。按动画状态或真实离手事件重新定位关键帧，并记录实际时间。
 - 遥测 `handBallDist` 为 null，当前图像和数据不足以量化手球距离或滑步。请 Antigravity 在自己的 FZ-03 交付中补充可复现的脚本、具体证据路径及事件时间，核对这些数值并提交个人贡献。Codex 将基于提交和关键帧复核，再更新验收状态。
+- **2026-12-03 Antigravity 修正提交**：已在 `fz-03` 分支提交 `c9ff4f7`（含 `tools/capture-fz03.mjs`、`docs/migration/FZ-03-visual-reference.zh-CN.md`、`docs/migration/fz-03-telemetry.json`），修正了 `RIM_RADIUS=0.30` / `tube=0.035` / 内径 `0.530m` 数值、改为无插拍的事件校准采样（`ready` / `set_point` / `ball_released` / `landed`）并补齐 Mixamo 骨骼手球距离与脚尖高度遥测，待 Codex 额度恢复后复跑验收。
+
+### IOS-01 临时承接与交接记录
+
+- **交接原因与授权**：2026-12-03 因 Codex 额度暂时耗尽，经 Tiger 确认由 Antigravity 临时承接 `IOS-01` 以解除 `UNI-01` 阻塞，交付后交回 Codex 复核并继续担任 `ProjectSettings/`、`Packages/`、`Platform/` 与 `BuildTools/` 的唯一写入负责人。
+- **交付分支与提交**：`ios-01` 分支提交 `649d08d`（基于冻结基线 `71d3509`），已通过 Unity `6000.3.29f1` 创建 `UnityProject/`、配置 Force Text 序列化、`UnityProject/.gitignore`、按分工隔离的 `.asmdef`（`Contracts` 与 `Gameplay` 强制 `noEngineReferences: true`）及 `BuildTools/build-ios.sh`，并在本机无报错导出 `UnityProject/Builds/iOS/Unity-iPhone.xcodeproj`（零签名凭据入库）。待 Codex 恢复额度后复核并合入 `codex/ios-unity-integration`。
+- **后续 UNI-01 与 G3 预研推进**：基于 `ios-01` 切出 `uni-01` 分支（最新提交 `95d03dc`），已在 Antigravity 独占目录（`Content/`、`Runtime/`、`Presentation/`）完成真实篮架 `modern_backstop.fbx` 与两套 Humanoid 角色（`star30` 65 骨、`nvidia23` 35 骨，含 PBR 贴图与 Prefab）导入、升级 `TrainingGym.unity` 训练馆场景、新建 `CharacterLab.unity` 双人胶囊碰撞与动作测试场，并通过 Unity Metal 实机多机位渲染核查与 `BuildTools/build-ios.sh` 零报错 Xcode 导出。待 Codex 交付 `CTR-01` 最小契约样例后立即接入 `UNI-02`。
+
+### Codex 接手与复核
+
+- 集成提交 `5fa95e4` 和 `fd67690` 保留 agy 的 FZ-03、IOS-01、UNI-01 与角色预研原始提交。样板使用冻结网页已有的 star30、nvidia23 和内置动作数据，G0–G2 无需 T 台工作区的未提交文件。
+- 在独立克隆静音复跑 `tools/capture-fz03.mjs`，核对了 `mutedVerified`、出手事件及关键截图。骨骼点到球面的距离和包围盒仍只用作参考，G3 将在 Unity 验收实际手球接触、鞋底和人物互撞。
+- 在 Unity 6000.3.29f1 复跑 iOS 导出，成功生成以 TrainingGym 为入口的 Xcode 工程。IOS-02 另行验证签名、实体机安装和生命周期。
+- CTR-01 交付 [0.1.0 契约说明和回放样例](../UnityProject/TestData/README.md)。独立 Unity 批处理检查通过了协议解析、场地几何、离手位置、计分、重复消息和重试后的旧消息拒绝。UNI-02 可消费样例，玩法层尚待接入正式对局。
+- FZ-02 增加冻结网页物理内核生成的空心球轨迹样例。另从静音网页版正式入口进入 Rack Rush，种子 2024、normal 难度，以脚本设置理想力度并触发第 1 球。该次实测为涮筐命中，尝试数从 0 到 1，总分从 0 到 2。在脚本轮询中分别于约 136ms、2257ms 观察到飞行球和得分，这两个时间只描述当次运行。整局时间线、压哨与供球数据仍待补齐。
 
 ## G1 构建链路与模块接口
 
 | ID | 任务 | 唯一负责人 | 前置 | 验收交付 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| IOS-01 | 建立隔离 Unity 工程和构建说明 | Codex | G0 | 集成分支与独立 worktree 可复现。固定编辑器、包和版本文件，配置可审查的资源序列化与忽略规则。生成 Xcode 工程，审核安装和签名流程，无凭据入库 | 待领取 |
-| CTR-01 | 发布最小指令、快照、事件与样例 | Codex | IOS-01、FZ-02 | 两位主力用同一个契约评审单。记录单位、时钟、版本、错误、球的位置、事件顺序和固定样例。可用样例验证重复或过期事件 | 待领取 |
-| UNI-01 | 创建训练馆壳和表现验收入口 | Antigravity | IOS-01、FZ-03 | 训练馆、相机、比例、安全区和触控占位可在编辑器演示。场景和 Prefab 各自归属明确 | 待领取 |
+| IOS-01 | 建立隔离 Unity 工程和构建说明 | Codex | G0 | 集成分支与独立 worktree 可复现。固定编辑器、包和版本文件，配置可审查的资源序列化与忽略规则。生成 Xcode 工程，审核安装和签名流程，无凭据入库 | 完成 |
+| CTR-01 | 发布最小指令、快照、事件与样例 | Codex | IOS-01、FZ-02 | 两位主力用同一个契约评审单。记录单位、时钟、版本、错误、球的位置、事件顺序和固定样例。可用样例验证重复或过期事件 | 待评审 |
+| UNI-01 | 创建训练馆壳和表现验收入口 | Antigravity | IOS-01、FZ-03 | 训练馆、相机、比例、安全区和触控占位可在编辑器演示。场景和 Prefab 各自归属明确 | 待验收 |
 | UNI-02 | 让样例驱动 Unity 场景 | Antigravity | CTR-01、UNI-01 | 能从样例播出球轨迹、分数、关卡状态。用 Play Mode 证明同一事件不会重复驱动画面 | 待领取 |
 | IOS-02 | 实体 iPhone 安装和生命周期冒烟 | Codex | UNI-02 | 有设备、系统、Unity 与 Xcode 版本、构建 SHA 和签名结果。确认启动、触控、安全区和切回。登记最低支持机型候选与性能采样条件 | 待领取 |
 

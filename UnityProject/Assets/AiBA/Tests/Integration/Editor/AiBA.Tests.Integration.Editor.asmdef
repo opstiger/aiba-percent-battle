@@ -1,0 +1,5 @@
+{
+  "name": "AiBA.Tests.Integration.Editor",
+  "references": ["AiBA.Contracts", "AiBA.Bootstrap", "AiBA.Runtime"],
+  "includePlatforms": ["Editor"]
+}

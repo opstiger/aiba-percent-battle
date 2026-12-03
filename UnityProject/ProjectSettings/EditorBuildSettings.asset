@@ -6,7 +6,7 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/AiBA/Bootstrap/Boot.unity
-    guid: bfecc501019f94406a806a34f3230083
+    path: Assets/AiBA/Content/Scenes/TrainingGym.unity
+    guid: 1c1e09d0a7a184d1b914c873df8fb02a
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

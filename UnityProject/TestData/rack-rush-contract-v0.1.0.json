@@ -1,0 +1,177 @@
+{
+  "schemaVersion": "0.1.0",
+  "baselineWebSha": "71d350909d13859c5ad2626d4e6cedce5ad33c3c",
+  "ticksPerSecond": 60,
+  "hoopCenter": {
+    "x": 0,
+    "y": 3.05,
+    "z": -8
+  },
+  "rimCenterlineRadius": 0.3,
+  "rimTubeRadius": 0.035,
+  "ballRadius": 0.16,
+  "commands": [
+    {
+      "runId": 1,
+      "sequence": 1,
+      "tick": 0,
+      "kind": 1
+    },
+    {
+      "runId": 1,
+      "sequence": 2,
+      "tick": 5,
+      "kind": 2
+    },
+    {
+      "runId": 1,
+      "sequence": 3,
+      "tick": 30,
+      "kind": 3
+    }
+  ],
+  "snapshots": [
+    {
+      "runId": 1,
+      "tick": 0,
+      "remainingTicks": 1800,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 0,
+      "shotId": 0,
+      "lastEventSequence": 0,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.5999999046325684,
+        "z": -0.9599999785423279
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 5,
+      "remainingTicks": 1795,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 1,
+      "shotId": 0,
+      "lastEventSequence": 0,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.5999999046325684,
+        "z": -0.9599999785423279
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 30,
+      "remainingTicks": 1770,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 2,
+      "shotId": 1,
+      "lastEventSequence": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.5999999046325684,
+        "z": -0.9599999785423279
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 45,
+      "remainingTicks": 1755,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 2,
+      "shotId": 1,
+      "lastEventSequence": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 3.876802682876587,
+        "z": -2.407149076461792
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 60,
+      "remainingTicks": 1740,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 2,
+      "shotId": 1,
+      "lastEventSequence": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 4.5411057472229,
+        "z": -3.8542981147766113
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 75,
+      "remainingTicks": 1725,
+      "level": 1,
+      "totalScore": 0,
+      "paused": false,
+      "phase": 2,
+      "shotId": 1,
+      "lastEventSequence": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 4.5929083824157715,
+        "z": -5.30144739151001
+      }
+    },
+    {
+      "runId": 1,
+      "tick": 108,
+      "remainingTicks": 1692,
+      "level": 1,
+      "totalScore": 2,
+      "paused": false,
+      "phase": 3,
+      "shotId": 1,
+      "lastEventSequence": 2,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.5813353061676025,
+        "z": -8.108356475830078
+      }
+    }
+  ],
+  "events": [
+    {
+      "runId": 1,
+      "sequence": 1,
+      "tick": 30,
+      "kind": 1,
+      "shotId": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.5999999046325684,
+        "z": -0.9599999785423279
+      },
+      "made": false,
+      "points": 0
+    },
+    {
+      "runId": 1,
+      "sequence": 2,
+      "tick": 108,
+      "kind": 2,
+      "shotId": 1,
+      "ballPosition": {
+        "x": 0,
+        "y": 2.628525972366333,
+        "z": -8.118339538574219
+      },
+      "made": true,
+      "points": 2
+    }
+  ]
+}
