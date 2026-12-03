@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>网球体感实验 · Tennis Pano MVP</title>
+<!-- Scope: standalone experiment on branch exp/tennis-pano-mvp.
+     Reuses two things from aiBA, nothing else:
+       1) src/modes/panoramic.js — gimbal yaw extraction (rotation-matrix
+          projection, unwrap, gain, deadzone) -> player lateral position.
+       2) MediaPipe PoseLandmarker (same model file as src/vision.js) —
+          wrist velocity -> swing power / direction.
+     Zero changes to the main game. No audio in this MVP.
+     Camera rule (user's words): viewpoint faces the opposite baseline,
+     re-centred on it; as the phone moves, the camera translates with the
+     player while keep looking at the opposite baseline centre.
+     URL: experiments/tennis-pano/index.html  (?auto=1 auto-demo) -->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#12231a;color:#eef4ee;
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #hud{position:fixed;left:12px;top:12px;right:12px;display:flex;gap:8px;align-items:flex-start;
+    pointer-events:none;flex-wrap:wrap}
+  .card{background:rgba(10,16,12,.78);border:1px solid rgba(255,255,255,.14);border-radius:12px;
+    padding:8px 12px;backdrop-filter:blur(8px)}
+  #score{font-size:15px;font-weight:700}
+  #score b{font-size:24px;font-variant-numeric:tabular-nums}
+  #score .you{color:#7ee7ff}#score .ai{color:#ffb14d}
+  #status{font-size:12.5px;color:#cfe3d2;max-width:46vw}
+  #swingBox{min-width:150px}
+  #swingBox .lab{font-size:11px;color:#9db8a4;display:flex;justify-content:space-between}
+  #swingBar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:4px;overflow:hidden}
+  #swingFill{height:100%;width:0%;background:linear-gradient(90deg,#7ee7ff,#ffd23f,#ff7a59)}
+  #swingDir{font-size:12px;margin-top:3px;color:#ffd23f;min-height:16px}
+  #panel{position:fixed;left:12px;bottom:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;
+    align-items:flex-end;justify-content:space-between}
+  #controls{display:flex;gap:6px;flex-wrap:wrap}
+  button{appearance:none;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);
+    color:#eef4ee;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+  button.on{border-color:#ffd23f;color:#ffd23f;background:rgba(255,210,63,.12)}
+  button.primary{border-color:#7ee7ff;color:#7ee7ff}
+  #simWrap{flex:1 1 220px;min-width:200px}
+  #simWrap .lab{font-size:11px;color:#9db8a4;display:flex;justify-content:space-between}
+  input[type=range]{width:100%;accent-color:#ffd23f}
+  #camBox{position:fixed;right:12px;bottom:12px;width:132px;border-radius:12px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.2);background:#000}
+  #camBox video{width:100%;display:block;transform:scaleX(-1);aspect-ratio:4/3;object-fit:cover}
+  #camBox .tag{position:absolute;left:0;right:0;bottom:0;font-size:11px;padding:2px 6px;
+    background:rgba(0,0,0,.6);color:#7ee7ff}
+  #camBox.off video{display:none}
+  #camBox.off .tag{position:static}
+  #hint{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);font-size:12.5px;color:#d8e8db;
+    background:rgba(10,16,12,.7);padding:5px 12px;border-radius:99px;white-space:nowrap;
+    border:1px solid rgba(255,255,255,.12);pointer-events:none}
+  @media (max-width:640px){#status{display:none}#camBox{width:96px;bottom:118px}#hint{bottom:170px}}
+</style>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div class="card" id="score">你 <b class="you" id="sYou">0</b> : <b class="ai" id="sAi">0</b> 电脑
+    <div style="font-size:11px;color:#9db8a4;font-weight:400">先到 7 分 · 回合 <span id="rally">0</span> 拍</div></div>
+  <div class="card" id="status">点「发球」开始。← → 移动，空格挥拍；手机上用云台方向感应移动。</div>
+  <div class="card" id="swingBox">
+    <div class="lab"><span>挥拍力度</span><span id="swingPct">0%</span></div>
+    <div id="swingBar"><i id="swingFill" style="display:block"></i></div>
+    <div id="swingDir">等挥拍…</div>
+  </div>
+</div>
+<div id="hint">视角：面向对面底线 · 对面底线中心永远在画面中央</div>
+<div id="panel">
+  <div id="controls">
+    <button id="serveBtn" class="primary" type="button">🎾 发球</button>
+    <button id="swingBtn" type="button">💪 挥拍（空格）</button>
+    <button id="visionBtn" type="button">📷 开启体感</button>
+    <button id="gyroBtn" type="button">🧭 开启方向感应</button>
+    <button id="calBtn" type="button">🎯 校准起点</button>
+    <button id="autoBtn" type="button">🤖 自动演示</button>
+  </div>
+  <div class="card" id="simWrap">
+    <div class="lab"><span>云台模拟（没云台时拖它走位）</span><span id="simVal">0° · 中间</span></div>
+    <input id="simSlider" type="range" min="-80" max="80" step="1" value="0" aria-label="云台模拟角度">
+  </div>
+</div>
+<div id="camBox" class="off"><video id="cam" muted playsinline></video><div class="tag" id="camTag">体感未开启</div></div>
+
+<script src="../../vendor/three.r187.aiba.js"></script>
+<script type="module">
+"use strict";
+/* ================= 场地常量（ITF 单打，米） ================= */
+const HALF_W = 4.115, HALF_L = 11.885, NET_H = 0.95, SERVICE_Z = 6.4;
+const PLAYER_Z = 12.9, AI_Z = -12.9, G = 9.8, BALL_R = 0.14;
+const WIN_SCORE = 7;
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+const rand = (a, b) => a + Math.random() * (b - a);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ================= Three.js 极简场景 ================= */
+const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d3a26);
+scene.fog = new THREE.Fog(0x1d3a26, 30, 70);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
+const OPP_BASELINE = new THREE.Vector3(0, 0.9, -HALF_L); // 视角永远盯住的点：对面底线中心
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const sun = new THREE.DirectionalLight(0xfff2d0, 1.6);
+sun.position.set(8, 18, 6); scene.add(sun);
+
+function box(w, h, d, color, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+  m.position.set(x, y, z); return m;
+}
+function flat(w, d, color, x, z, y = 0.02) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); return m;
+}
+// 地面 + 蓝色场地 + 白线
+scene.add(flat(60, 46, 0x2e7d32, 0, 0, 0));
+scene.add(flat(HALF_W * 2 + 1.2, HALF_L * 2 + 1.2, 0x2f6fb2, 0, 0, 0.01));
+const LINE = 0xffffff;
+scene.add(flat(HALF_W * 2, 0.12, LINE, 0, -HALF_L));          // 对面底线
+scene.add(flat(HALF_W * 2, 0.12, LINE, 0, HALF_L));           // 己方底线
+scene.add(flat(0.12, HALF_L * 2, LINE, -HALF_W, 0));          // 左边线
+scene.add(flat(0.12, HALF_L * 2, LINE, HALF_W, 0));           // 右边线
+scene.add(flat(HALF_W * 2, 0.1, LINE, 0, -SERVICE_Z));        // 对面发球线
+scene.add(flat(HALF_W * 2, 0.1, LINE, 0, SERVICE_Z));         // 己方发球线
+scene.add(flat(0.1, SERVICE_Z * 2, LINE, 0, 0));              // 中线
+// 球网：深色网面 + 白色上沿
+const net = new THREE.Mesh(new THREE.PlaneGeometry(HALF_W * 2 + 1.8, NET_H),
+  new THREE.MeshStandardMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
+net.position.set(0, NET_H / 2, 0); scene.add(net);
+scene.add(box(HALF_W * 2 + 1.8, 0.07, 0.06, 0xffffff, 0, NET_H, 0));
+scene.add(box(0.08, NET_H + 0.1, 0.08, 0xdddddd, -(HALF_W + 0.9), NET_H / 2, 0));
+scene.add(box(0.08, NET_H + 0.1, 0.08, 0xdddddd, HALF_W + 0.9, NET_H / 2, 0));
+// 远景：几棵极简树 + 看台块，免得画面空
+for (let i = 0; i < 10; i++) {
+  const t = new THREE.Group();
+  t.add(box(0.3, 1.6, 0.3, 0x5a3a22, 0, 0.8, 0));
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2c5a2e, roughness: 1 }));
+  crown.position.y = 2.2; t.add(crown);
+  const a = (i / 10) * Math.PI * 2;
+  t.position.set(Math.cos(a) * rand(20, 26), 0, Math.sin(a) * rand(18, 24) - 4);
+  scene.add(t);
+}
+
+/* 方块人：头 + 躯干 + 两腿 + 一条挥拍手臂（绕肩旋转） */
+function makeBlockMan(color, accent) {
+  const g = new THREE.Group();
+  const legL = box(0.22, 0.8, 0.22, 0x222831, -0.16, 0.4, 0);
+  const legR = box(0.22, 0.8, 0.22, 0x222831, 0.16, 0.4, 0);
+  const torso = box(0.62, 0.7, 0.34, color, 0, 1.15, 0);
+  const head = box(0.34, 0.34, 0.34, 0xe8b88a, 0, 1.68, 0);
+  const cap = box(0.38, 0.1, 0.38, accent, 0, 1.88, 0);
+  const armPivot = new THREE.Group(); armPivot.position.set(0.36, 1.42, 0);
+  const arm = box(0.16, 0.72, 0.16, color, 0, -0.32, 0);
+  armPivot.add(arm); g.add(legL, legR, torso, head, cap, armPivot);
+  g.userData = { legL, legR, armPivot, walkT: 0 };
+  return g;
+}
+const you = makeBlockMan(0x29b6e8, 0x7ee7ff); you.position.set(0, 0, PLAYER_Z); scene.add(you);
+const ai = makeBlockMan(0xff8c42, 0xffd23f); ai.position.set(0, 0, AI_Z); ai.rotation.y = Math.PI; scene.add(ai);
+// 影子圆点（便宜的接地感）
+function blob(color = 0x000000) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.015; return m;
+}
+const youBlob = blob(); scene.add(youBlob);
+const aiBlob = blob(); scene.add(aiBlob);
+const ballBlob = blob(); ballBlob.scale.setScalar(0.5); scene.add(ballBlob);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 16, 12),
+  new THREE.MeshStandardMaterial({ color: 0xd7e94a, roughness: 0.5 }));
+scene.add(ball);
+
+/* ================= 状态 ================= */
+const S = {
+  youX: 0, aiX: 0, scoreYou: 0, scoreAi: 0, rally: 0,
+  phase: "idle",           // idle | rally | point | over
+  server: "ai",            // 谁发下一球
+  ball: { pos: new THREE.Vector3(0, 1.5, AI_Z), vel: new THREE.Vector3(), state: "idle", bounces: 0, landing: null, prevZ: AI_Z, aiReturned: false, quality: 0 },
+  swingCooldownUntil: 0, armT: 0, aiArmT: 0, pointTimer: 0, winner: "",
+  keys: {}, simDeg: 0, simAt: 0,
+  gyro: { active: false, hasHeading: false, lastRaw: 0, unwrapped: 0, zero: 0, gain: 1.5, at: 0 },
+  auto: new URLSearchParams(location.search).get("auto") === "1",
+  vision: { on: false, armed: true, lastSpeed: 0, samples: [], landmarker: null, video: $("cam") },
+};
+if (S.auto) { $("autoBtn").classList.add("on"); $("autoBtn").textContent = "🤖 自动演示中"; }
+function setStatus(t) { $("status").textContent = t; }
+function setScore() { $("sYou").textContent = S.scoreYou; $("sAi").textContent = S.scoreAi; $("rally").textContent = S.rally; }
+
+/* ================= 击球物理：给定落点 + 飞行时间，反解初速度 ================= */
+function launchTo(from, tx, tz, T, lift = 0) {
+  const v = S.ball.vel;
+  v.set((tx - from.x) / T, (0 - from.y + 0.5 * G * T * T) / T + lift, (tz - from.z) / T);
+}
+function ballTo(tx, tz, T, lift, state) {
+  launchTo(S.ball.pos, tx, tz, T, lift);
+  const b = S.ball;
+  b.state = state; b.bounces = 0; b.landing = null; b.aiReturned = false; b.prevZ = b.pos.z;
+}
+
+/* ================= 发球 / 得分 / 回合 ================= */
+function serve() {
+  if (S.phase === "rally") return;
+  if (S.phase === "over") { resetMatch(); }
+  S.phase = "rally"; S.rally = 0;
+  if (S.server === "ai") {
+    S.ball.pos.set(S.aiX, 1.6, AI_Z + 0.6);
+    const tx = clamp(S.youX + rand(-2, 2), -3.8, 3.8), tz = rand(7.5, 11);
+    ballTo(tx, tz, 1.35, 0.4, "toPlayer");
+    setStatus("电脑发球来了 → 移到位，挥手回击！");
+  } else {
+    S.ball.pos.set(S.youX, 1.6, PLAYER_Z - 0.6);
+    const tx = clamp(rand(-3, 3), -3.8, 3.8), tz = rand(-11, -7.5);
+    ballTo(tx, tz, 1.35, 0.4, "toAI");
+    setStatus("你发球 → 等电脑回过来，准备接！");
+  }
+  updateBallMesh();
+}
+function awardPoint(who, why) {
+  if (S.phase !== "rally") return;
+  S.phase = "point"; S.pointTimer = 1.4;
+  S.ball.state = "dead";
+  if (who === "you") { S.scoreYou++; S.winner = "你"; } else { S.scoreAi++; S.winner = "电脑"; }
+  S.server = who === "you" ? "ai" : "you"; // 输的人发下一球，简单轮换
+  setScore();
+  setStatus(`${why} → ${S.winner}得分 ${S.scoreYou}:${S.scoreAi}` + (S.scoreYou >= WIN_SCORE || S.scoreAi >= WIN_SCORE ? " · 比赛结束，点发球再来一局" : " · 下一球马上来"));
+  if (S.scoreYou >= WIN_SCORE || S.scoreAi >= WIN_SCORE) { S.phase = "over"; setStatus(`${S.scoreYou > S.scoreAi ? "🏆 你赢了" : "电脑赢了"} ${S.scoreYou}:${S.scoreAi} · 点发球再来一局`); }
+}
+function resetMatch() {
+  S.scoreYou = 0; S.scoreAi = 0; S.rally = 0; S.server = "ai"; S.phase = "idle"; setScore();
+  S.ball.pos.set(0, 1.5, AI_Z); S.ball.state = "idle"; updateBallMesh();
+  setStatus("新的一局，点发球开始。");
+}
+function updateBallMesh() {
+  ball.position.copy(S.ball.pos);
+  ballBlob.position.set(S.ball.pos.x, 0.015, S.ball.pos.z);
+  const h = clamp(1 - S.ball.pos.y / 6, 0.25, 1);
+  ballBlob.material.opacity = 0.28 * h;
+  ballBlob.scale.setScalar(0.5 * (0.6 + 0.4 * h));
+}
+
+/* ================= 挥拍：力度 + 角度 → 落点 + 线路 =================
+   power 0..1：挥手越快越猛。vx：手腕横向速度（画面坐标，归一化/秒），
+   决定落点偏左/偏右；vy：手腕上扬速度（上扬为负），决定弧线高低。 */
+function tryHit(power, vx, vy, source) {
+  const now = performance.now();
+  if (S.phase !== "rally" || S.ball.state !== "toPlayer") return false;
+  if (now < S.swingCooldownUntil) return false;
+  const b = S.ball.pos;
+  const inZone = b.z > 9 && b.z < 14.8 && Math.abs(b.x - S.youX) < 1.9 && b.y > 0.25 && b.y < 2.4;
+  if (!inZone) { showSwing(power, vx, "没打到：球还没到身前（站位 / 时机）"); return false; }
+  S.swingCooldownUntil = now + 450;
+  S.armT = 1; S.rally++; setScore();
+  const aimX = clamp(b.x * 0.25 + vx * 2.2, -3.9, 3.9);
+  const aimZ = -(4.5 + power * 6.8);            // 越猛越深，弱球放短
+  const T = 1.15 - power * 0.28;                // 越猛球速越快
+  const lift = clamp(-vy * 0.35, -0.4, 1.2);    // 上扬挥拍 → 高弧线
+  S.ball.quality = (Math.abs(aimX) > 3 ? 0.12 : 0) + (aimZ < -10 ? 0.06 : 0) + (power > 0.85 ? 0.08 : 0);
+  ballTo(aimX, aimZ, T, lift, "toAI");
+  const dir = aimX > b.x + 0.4 ? "↗ 打向对角" : (aimX < b.x - 0.4 ? "↖ 打向对角" : "⬆ 打直线");
+  showSwing(power, vx, `${dir} · 落点 ${aimX > 0 ? "右" : "左"}${Math.abs(aimX).toFixed(1)}m / ${Math.abs(aimZ).toFixed(1)}m 深`);
+  setStatus(`回击！力度 ${Math.round(power * 100)}%（${source}）· ${dir}`);
+  return true;
+}
+function showSwing(power, vx, note) {
+  $("swingFill").style.width = Math.round(clamp(power, 0, 1) * 100) + "%";
+  $("swingPct").textContent = Math.round(clamp(power, 0, 1) * 100) + "%";
+  $("swingDir").textContent = note || (vx > 0.4 ? "挥向 → 右" : vx < -0.4 ? "挥向 ← 左" : "挥向 ↑ 直");
+}
+// 键盘兜底挥拍：力度 0.7，方向看当前移动键
+function keyboardSwing() {
+  const vx = (S.keys["arrowleft"] || S.keys["a"]) ? -1.4 : (S.keys["arrowright"] || S.keys["d"]) ? 1.4 : 0.6;
+  tryHit(0.7, vx, -0.8, "键盘");
+}
+
+/* ================= AI 对手 ================= */
+function aiThink(dt) {
+  const b = S.ball;
+  let targetX = 0;
+  if (b.state === "toAI" && b.landing) targetX = b.landing.x;
+  else if (b.state === "toAI") targetX = clamp(b.pos.x + b.vel.x * 0.4, -4, 4);
+  const dx = targetX - S.aiX, step = clamp(dx, -3.6 * dt, 3.6 * dt);
+  S.aiX += step;
+  ai.position.x = S.aiX; aiBlob.position.set(S.aiX, 0.015, AI_Z);
+  // AI 回球：球过网后第一次弹起、够得着，就回
+  if (b.state === "toAI" && !b.aiReturned && b.bounces >= 1 && b.pos.z < -9 && b.pos.y < 1.7) {
+    if (Math.abs(S.aiX - b.pos.x) < 1.4) {
+      b.aiReturned = true; S.aiArmT = 1;
+      // 回合越长电脑越容易失误（疲劳），外加你那拍的质量加成
+      const missP = 0.10 + (b.quality || 0) + Math.min(0.25, S.rally * 0.02);
+      if (Math.random() < missP) {
+        // 电脑失误：球挂网，直接判分（球继续掉落做视觉）
+        launchTo(b.pos, S.aiX, -0.4, 0.5, 0.2); b.state = "dead"; b.prevZ = b.pos.z;
+        awardPoint("you", "电脑回球挂网");
+        return;
+      }
+      const tx = clamp(S.youX + rand(-2.2, 2.2), -3.8, 3.8), tz = rand(7, 11);
+      S.rally++; setScore();
+      ballTo(tx, tz, rand(1.1, 1.35), 0.3, "toPlayer");
+      setStatus("电脑回过来了 → 移到位挥拍！");
+    }
+  }
+  // AI 够不着：等第二次弹起判你得分（在 ballUpdate 里处理）
+}
+
+/* ================= 球飞行 + 弹跳 + 出界 + 挂网 ================= */
+function ballUpdate(dt) {
+  const b = S.ball;
+  if (b.state === "idle" || b.state === "dead") {
+    if (b.state === "dead" && b.pos.y > BALL_R) { b.vel.y -= G * dt; b.pos.addScaledVector(b.vel, dt); if (b.pos.y < BALL_R) { b.pos.y = BALL_R; b.vel.set(0, 0, 0); } updateBallMesh(); }
+    return;
+  }
+  b.vel.y -= G * dt;
+  b.prevZ = b.pos.z;
+  b.pos.addScaledVector(b.vel, dt);
+  // 过网瞬间低于网高 → 挂网（先记谁打的，再置 dead）
+  if ((b.prevZ > 0) !== (b.pos.z > 0) && b.pos.y < NET_H + 0.05) {
+    const hitter = b.state === "toAI" ? "you" : "ai";
+    b.state = "dead"; b.vel.multiplyScalar(0.15);
+    awardPoint(hitter === "you" ? "ai" : "you", "球挂网");
+    updateBallMesh(); return;
+  }
+  if (b.pos.y <= BALL_R && b.vel.y < 0) {
+    b.pos.y = BALL_R; b.vel.y = -b.vel.y * 0.72; b.vel.x *= 0.92; b.vel.z *= 0.92;
+    b.bounces++;
+    const side = b.pos.z > 0 ? "player" : "ai";
+    if (b.bounces === 1) {
+      b.landing = { x: b.pos.x, z: b.pos.z };
+      const inCourt = Math.abs(b.pos.x) <= HALF_W && Math.abs(b.pos.z) <= HALF_L && ((side === "player") === (b.state === "toPlayer"));
+      // 注：state toPlayer 表示球飞向己方，第一次落点应在己方半场；反之亦然
+      const inHalf = b.state === "toPlayer" ? b.pos.z > 0 : b.pos.z < 0;
+      if (!inCourt || !inHalf) {
+        // 谁打的出界，谁丢分
+        const loser = b.state === "toPlayer" ? "ai" : "you";
+        awardPoint(loser === "ai" ? "you" : "ai", `出界（落点 x=${b.pos.x.toFixed(1)}m, z=${b.pos.z.toFixed(1)}m)`);
+        updateBallMesh(); return;
+      }
+    }
+    if (b.bounces >= 2) {
+      // 两跳还没处理 → 接球方丢分
+      awardPoint(b.state === "toPlayer" ? "ai" : "you", b.state === "toPlayer" ? "球两跳了，没接住" : "电脑没接住你的球");
+      updateBallMesh(); return;
+    }
+  }
+  // 球飞出底线后方太远 → 死球兜底
+  if (Math.abs(b.pos.z) > 18 || Math.abs(b.pos.x) > 9) {
+    if (S.phase === "rally") awardPoint(b.state === "toPlayer" ? "ai" : "you", "球飞出场外");
+  }
+  updateBallMesh();
+}
+
+/* ================= 云台方向感应：照抄 panoramic.js 的无万向锁偏航提取 ================= */
+const DEG2RAD = Math.PI / 180;
+function extractHorizontalHeading(e) {
+  if (e && e.alpha != null && e.beta != null && e.gamma != null) {
+    const a = e.alpha * DEG2RAD, b2 = e.beta * DEG2RAD, g = e.gamma * DEG2RAD;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b2), sb = Math.sin(b2), cg = Math.cos(g), sg = Math.sin(g);
+    let vx = -ca * sg - sa * sb * cg, vy = -sa * sg + ca * sb * cg;
+    if (vx * vx + vy * vy < 0.04) { vx = -sa * cb; vy = ca * cb; }
+    if (vx * vx + vy * vy > 1e-5) return Math.atan2(vx, vy);
+  }
+  if (e && typeof e.webkitCompassHeading === "number") return e.webkitCompassHeading * DEG2RAD;
+  return null;
+}
+function wrapPi(a) { const t = Math.PI * 2; return ((a + Math.PI) % t + t) % t - Math.PI; }
+function onDeviceOrientation(e) {
+  const h = extractHorizontalHeading(e); if (h === null) return;
+  const gy = S.gyro; gy.active = true; gy.at = performance.now();
+  if (!gy.hasHeading) { gy.hasHeading = true; gy.lastRaw = h; gy.unwrapped = h; gy.zero = h; return; }
+  gy.unwrapped += wrapPi(h - gy.lastRaw); gy.lastRaw = h;
+}
+function gyroTargetX() {
+  const gy = S.gyro;
+  const d = -(gy.unwrapped - gy.zero) * gy.gain * 2.6; // 约 ±60° 转满半个场地宽
+  return clamp(d, -HALF_W, HALF_W);
+}
+function calibrateOrigin() {
+  S.gyro.zero = S.gyro.unwrapped; S.simDeg = 0; $("simSlider").value = "0"; $("simVal").textContent = "0° · 中间";
+  setStatus("已校准：当前方向 = 场地中间");
+}
+
+/* ================= 体感：MediaPipe 手腕速度 → 挥拍 ================= */
+async function startVision() {
+  const btn = $("visionBtn");
+  if (S.vision.on) return;
+  btn.textContent = "📷 体感启动中…";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 }, audio: false });
+    S.vision.video.srcObject = stream; await S.vision.video.play();
+    $("camBox").classList.remove("off"); $("camTag").textContent = "POSE 跟踪中";
+    const mp = await import("../../vendor/mediapipe/vision_bundle.mjs");
+    const files = await mp.FilesetResolver.forVisionTasks("../../vendor/mediapipe/wasm");
+    const lm = await mp.PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: "../../assets/aiba-vision/pose_landmarker_lite.task", delegate: "GPU" },
+      runningMode: "VIDEO", numPoses: 1,
+      minPoseDetectionConfidence: 0.55, minPosePresenceConfidence: 0.55, minTrackingConfidence: 0.55,
+    }).catch(async () => mp.PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: "../../assets/aiba-vision/pose_landmarker_lite.task", delegate: "CPU" },
+      runningMode: "VIDEO", numPoses: 1,
+      minPoseDetectionConfidence: 0.55, minPosePresenceConfidence: 0.55, minTrackingConfidence: 0.55,
+    }));
+    S.vision.landmarker = lm; S.vision.on = true;
+    btn.classList.add("on"); btn.textContent = "📷 体感已开启";
+    setStatus("体感已开：对着镜头挥手击球（先不用球拍）。手腕越快，球越猛。");
+    visionLoop();
+  } catch (err) {
+    btn.textContent = "📷 开启体感"; $("camTag").textContent = "体感启动失败，用键盘/滑块";
+    setStatus("体感没开起来（" + (err && err.name || "摄像头/模型") + "）：先用 ← → + 空格玩，电脑上也能看效果。");
+  }
+}
+function visionLoop() {
+  if (!S.vision.on || !S.vision.landmarker) return;
+  requestAnimationFrame(visionLoop);
+  const v = S.vision.video;
+  if (v.readyState < 2) return;
+  const now = performance.now();
+  let res;
+  try { res = S.vision.landmarker.detectForVideo(v, now); } catch (e) { return; }
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm) return;
+  // 右手腕 16 为主，左手腕 15 兜底；平滑后算 120ms 窗口速度
+  const w = (lm[16] && lm[16].visibility > 0.3) ? lm[16] : (lm[15] && lm[15].visibility > 0.3 ? lm[15] : null);
+  if (!w) return;
+  const V = S.vision, alpha = 0.45;
+  const prev = V.samples.length ? V.samples[V.samples.length - 1] : null;
+  const p = prev ? { x: prev.x * (1 - alpha) + w.x * alpha, y: prev.y * (1 - alpha) + w.y * alpha, t: now }
+    : { x: w.x, y: w.y, t: now };
+  V.samples.push(p);
+  while (V.samples.length && now - V.samples[0].t > 200) V.samples.shift();
+  if (V.samples.length < 3) return;
+  const old = V.samples[0], dt = Math.max(20, p.t - old.t) / 1000;
+  const vx = (p.x - old.x) / dt, vy = (p.y - old.y) / dt;
+  const speed = Math.hypot(vx, vy);
+  V.lastSpeed = speed;
+  $("swingFill").style.width = Math.round(clamp(speed / 3, 0, 1) * 100) + "%";
+  $("swingPct").textContent = Math.round(clamp(speed / 3, 0, 1) * 100) + "%";
+  // 上升沿触发：先慢下来“蓄势”，再突然加速才算一次挥拍
+  if (speed < 1.0) V.armed = true;
+  if (V.armed && speed > 1.7) {
+    V.armed = false;
+    const power = clamp(speed / 3.2, 0.3, 1);
+    tryHit(power, vx, vy, "体感挥拍");
+  }
+}
+
+/* ================= 输入：键盘 / 滑块 / 云台 ================= */
+addEventListener("keydown", e => {
+  const k = e.key.toLowerCase(); S.keys[k] = true;
+  if (k === " ") { e.preventDefault(); if (S.phase === "idle" || S.phase === "over") serve(); else keyboardSwing(); }
+  if (k === "enter" && (S.phase === "idle" || S.phase === "over")) serve();
+});
+addEventListener("keyup", e => { S.keys[e.key.toLowerCase()] = false; });
+$("simSlider").addEventListener("input", e => {
+  S.simDeg = Number(e.target.value) || 0; S.simAt = performance.now();
+  $("simVal").textContent = (S.simDeg > 0 ? "+" : "") + S.simDeg + "° · " + (S.simDeg <= -50 ? "左侧" : S.simDeg >= 50 ? "右侧" : S.simDeg <= -15 ? "左半区" : S.simDeg >= 15 ? "右半区" : "中间");
+});
+$("serveBtn").addEventListener("click", serve);
+$("swingBtn").addEventListener("click", keyboardSwing);
+$("visionBtn").addEventListener("click", startVision);
+$("calBtn").addEventListener("click", calibrateOrigin);
+$("autoBtn").addEventListener("click", () => {
+  S.auto = !S.auto;
+  $("autoBtn").classList.toggle("on", S.auto);
+  $("autoBtn").textContent = S.auto ? "🤖 自动演示中" : "🤖 自动演示";
+  setStatus(S.auto ? "自动演示：方块人自己跑位接球，你只看效果。" : "自动演示已关。");
+});
+$("gyroBtn").addEventListener("click", async () => {
+  if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+    try {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== "granted") { setStatus("方向权限被拒：用下面滑块模拟云台走位。"); return; }
+    } catch (e) { setStatus("方向权限请求失败：用下面滑块模拟。"); return; }
+  }
+  addEventListener("deviceorientation", onDeviceOrientation, true);
+  S.gyro.hasHeading = false;
+  $("gyroBtn").classList.add("on"); $("gyroBtn").textContent = "🧭 方向感应已开";
+  setStatus("方向感应已开：绕着云台走，方块人跟着横移。先点「校准起点」。");
+});
+addEventListener("deviceorientation", onDeviceOrientation, true); // 非 iOS 直接监听
+
+/* ================= 主循环 ================= */
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
+
+  // --- 玩家走位：最新输入源获胜（滑块 3 秒内优先，其次云台，其次键盘） ---
+  let targetX = S.youX;
+  if (now - S.simAt < 3000) targetX = (S.simDeg / 80) * HALF_W;
+  else if (S.gyro.active && S.gyro.hasHeading) targetX = gyroTargetX();
+  else {
+    const dir = ((S.keys["arrowright"] || S.keys["d"]) ? 1 : 0) - ((S.keys["arrowleft"] || S.keys["a"]) ? 1 : 0);
+    if (dir) targetX = clamp(S.youX + dir * 5.2 * dt, -HALF_W, HALF_W);
+  }
+  if (S.auto && S.ball.state === "toPlayer") {
+    // 自动演示：跑向预测落点
+    const tx = S.ball.landing ? S.ball.landing.x : clamp(S.ball.pos.x + S.ball.vel.x * 0.5, -HALF_W, HALF_W);
+    targetX = clamp(tx, -HALF_W, HALF_W);
+  }
+  S.youX = lerp(S.youX, targetX, Math.min(1, dt * 12));
+  you.position.x = S.youX; youBlob.position.set(S.youX, 0.015, PLAYER_Z);
+  // 走路摆腿 + 挥拍手臂动画
+  const moving = Math.abs(targetX - S.youX) > 0.02 || Math.abs(S.youX - (you.userData.lastX || 0)) > 0.001;
+  you.userData.lastX = S.youX;
+  if (moving) you.userData.walkT += dt * 9;
+  const wt = you.userData.walkT;
+  you.userData.legL.rotation.x = moving ? Math.sin(wt) * 0.5 : 0;
+  you.userData.legR.rotation.x = moving ? -Math.sin(wt) * 0.5 : 0;
+  if (S.armT > 0) { S.armT = Math.max(0, S.armT - dt * 2.2); you.userData.armPivot.rotation.x = -Math.sin((1 - S.armT) * Math.PI) * 1.9; }
+  else you.userData.armPivot.rotation.x = 0;
+  if (S.aiArmT > 0) { S.aiArmT = Math.max(0, S.aiArmT - dt * 2.2); ai.userData.armPivot.rotation.x = -Math.sin((1 - S.aiArmT) * Math.PI) * 1.9; }
+  else ai.userData.armPivot.rotation.x = 0;
+  // 自动演示挥拍
+  if (S.auto && S.phase === "rally" && S.ball.state === "toPlayer") {
+    const b = S.ball.pos;
+    if (b.z > 10.5 && b.z < 14.5 && Math.abs(b.x - S.youX) < 1.2 && b.y > 0.3 && b.y < 2.2) {
+      tryHit(rand(0.55, 0.95), rand(-1.5, 1.5), rand(-1.5, -0.3), "自动演示");
+    }
+  }
+  // --- 得分后自动发下一球 ---
+  if (S.phase === "point") {
+    S.pointTimer -= dt;
+    if (S.pointTimer <= 0) serve();
+  }
+  aiThink(dt);
+  ballUpdate(dt);
+
+  // --- 视角：相机跟人横移，但永远盯住对面底线中心 ---
+  camera.position.set(S.youX * 0.85, 2.7, 17.2);
+  camera.lookAt(OPP_BASELINE);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+setScore();
+console.log("TENNIS_PANO_READY");
+</script>
+</body>
+</html>

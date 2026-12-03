@@ -12,6 +12,7 @@
 | `experiments/facet/index.html` | experiment | 角色负责人。Facet 角色实验。 |
 | `experiments/facet/roster.html` | experiment | 角色负责人。Facet 球员阵容实验。 |
 | `experiments/kobe/index.html` | experiment | 角色负责人。科比模型实验。 |
+| `experiments/tennis-pano/index.html` | experiment | 体感负责人。网球体感与云台实验。 |
 | `experiments/tripo-star/compare.html` | experiment | 角色负责人。Tripo 球员对比。 |
 | `experiments/tripo-star/curry-pose-match.html` | experiment | 角色负责人。库里姿势对照。 |
 | `experiments/tripo-star/curry-pose-stage.html` | experiment | 角色负责人。库里姿势检查。 |
