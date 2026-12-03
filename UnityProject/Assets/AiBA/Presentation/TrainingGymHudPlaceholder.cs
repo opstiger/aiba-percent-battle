@@ -4,13 +4,15 @@ using UnityEngine;
 namespace AiBA.Presentation
 {
     /// <summary>
-    /// UNI-01 safe-area HUD & touch charge placeholder.
-    /// Demonstrates iPhone notch/home-indicator safe area, Rack Rush L1 header,
-    /// 5-ball pip bar, hold-to-charge touch feedback, and camera/spot inspection toggles.
+    /// UNI-01 / UNI-02 safe-area HUD.
+    /// Displays live CTR-01 snapshot state (level, countdown timer, score, phase, swish banner)
+    /// when RackRushScenePresenter is active, plus touch charge placeholder and sample replay trigger.
     /// </summary>
     public sealed class TrainingGymHudPlaceholder : MonoBehaviour
     {
         [SerializeField] private TrainingGymCameraRig cameraRig;
+        [SerializeField] private RackRushScenePresenter presenter;
+        [SerializeField] private RackRushSampleReplayer replayer;
 
         private bool isCharging;
         private float charge01;
@@ -19,10 +21,9 @@ namespace AiBA.Presentation
 
         private void Awake()
         {
-            if (cameraRig == null)
-            {
-                cameraRig = FindFirstObjectByType<TrainingGymCameraRig>();
-            }
+            if (cameraRig == null) cameraRig = FindFirstObjectByType<TrainingGymCameraRig>();
+            if (presenter == null) presenter = FindFirstObjectByType<RackRushScenePresenter>();
+            if (replayer == null) replayer = FindFirstObjectByType<RackRushSampleReplayer>();
         }
 
         private void Update()
@@ -34,7 +35,6 @@ namespace AiBA.Presentation
             if (Input.touchCount > 0)
             {
                 Touch t = Input.GetTouch(0);
-                // Ignore touches in the top control strip where inspection buttons live.
                 bool inPlayArea = t.position.y < Screen.height * 0.78f;
                 if (inPlayArea)
                 {
@@ -73,7 +73,6 @@ namespace AiBA.Presentation
         private void OnGUI()
         {
             Rect safe = Screen.safeArea;
-            // Convert Unity bottom-left Screen.safeArea into IMGUI top-left rect.
             Rect safeGui = new Rect(
                 safe.x,
                 Screen.height - (safe.y + safe.height),
@@ -108,32 +107,60 @@ namespace AiBA.Presentation
                 fontStyle = FontStyle.Bold
             };
 
-            // Top safe-area bar: Rack Rush L1 | Timer | Score
+            int level = presenter != null ? presenter.Level : 1;
+            int score = presenter != null ? presenter.TotalScore : 0;
+            float timerSec = presenter != null ? presenter.RemainingSeconds : 30.0f;
+            string phaseText = presenter != null && presenter.HasSnapshot ? presenter.Phase.ToString() : "Ready";
+
+            // Top safe-area bar: Rack Rush Level | Timer | Score
             float topY = safeGui.y + pad;
-            GUI.Label(new Rect(safeGui.x + pad, topY, 180 * scale, 26 * scale), "RACK RUSH · L1", headerStyle);
-            GUI.Label(new Rect(safeGui.x + pad, topY + 20 * scale, 180 * scale, 22 * scale), "Target 0 / 20", subStyle);
-            GUI.Label(new Rect(safeGui.x + safeGui.width * 0.5f - 70 * scale, topY, 140 * scale, 34 * scale), "30.0", timerStyle);
+            GUI.Label(new Rect(safeGui.x + pad, topY, 200 * scale, 26 * scale), $"RACK RUSH · L{level}", headerStyle);
+            GUI.Label(new Rect(safeGui.x + pad, topY + 20 * scale, 200 * scale, 22 * scale), $"Target {score} / 20 · {phaseText}", subStyle);
+            GUI.Label(new Rect(safeGui.x + safeGui.width * 0.5f - 70 * scale, topY, 140 * scale, 34 * scale), $"{timerSec:F1}", timerStyle);
 
             var rightHeader = new GUIStyle(headerStyle) { alignment = TextAnchor.UpperRight };
-            GUI.Label(new Rect(safeGui.xMax - pad - 150 * scale, topY, 150 * scale, 26 * scale), "0 PTS", rightHeader);
+            GUI.Label(new Rect(safeGui.xMax - pad - 150 * scale, topY, 150 * scale, 26 * scale), $"{score} PTS", rightHeader);
 
-            // Inspection controls (Cam & Spot) inside safe area
+            // Inspection & sample replay controls inside safe area
+            float btnY = topY + 46 * scale;
+            float btnW = 112 * scale;
+            float btnH = 30 * scale;
+            float cursorX = safeGui.x + pad;
+
             if (cameraRig != null)
             {
-                float btnY = topY + 46 * scale;
-                float btnW = 118 * scale;
-                float btnH = 30 * scale;
-                if (GUI.Button(new Rect(safeGui.x + pad, btnY, btnW, btnH), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                if (GUI.Button(new Rect(cursorX, btnY, btnW, btnH), $"Cam: {cameraRig.ActivePreset}", btnStyle))
                 {
                     cameraRig.CycleCameraPreset();
                 }
-                if (GUI.Button(new Rect(safeGui.x + pad + btnW + 8 * scale, btnY, btnW + 24 * scale, btnH), $"Spot: {cameraRig.ActiveSpotName}", btnStyle))
+                cursorX += btnW + 6 * scale;
+                if (GUI.Button(new Rect(cursorX, btnY, btnW + 18 * scale, btnH), $"Spot: {cameraRig.ActiveSpotName}", btnStyle))
                 {
                     cameraRig.NextSpot();
                 }
+                cursorX += btnW + 24 * scale;
             }
 
-            // Bottom safe-area charge bar + 5-ball pip indicator
+            if (replayer != null)
+            {
+                if (GUI.Button(new Rect(cursorX, btnY, btnW + 8 * scale, btnH), "Replay Sample", btnStyle))
+                {
+                    replayer.StartReplay();
+                }
+            }
+
+            // Center-top event banner (e.g. SWISH! +2 PTS)
+            if (presenter != null && presenter.BannerRemainingSeconds > 0f && !string.IsNullOrEmpty(presenter.LastEventBanner))
+            {
+                var bannerStyle = new GUIStyle(timerStyle)
+                {
+                    fontSize = Mathf.RoundToInt(22 * scale),
+                    normal = { textColor = new Color(0.35f, 1f, 0.55f) }
+                };
+                GUI.Label(new Rect(safeGui.x, topY + 86 * scale, safeGui.width, 36 * scale), presenter.LastEventBanner, bannerStyle);
+            }
+
+            // Bottom safe-area charge bar
             float barW = Mathf.Min(safeGui.width - pad * 2f, 340f * scale);
             float barH = 18f * scale;
             float barX = safeGui.x + (safeGui.width - barW) * 0.5f;
@@ -141,10 +168,8 @@ namespace AiBA.Presentation
 
             GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none);
             Color prev = GUI.color;
-            // Green sweet zone band (68%..80%)
             GUI.color = new Color(0.22f, 0.85f, 0.42f, 0.55f);
             GUI.DrawTexture(new Rect(barX + barW * 0.68f, barY + 2f, barW * 0.12f, barH - 4f), Texture2D.whiteTexture);
-            // Active fill
             GUI.color = isCharging ? new Color(1f, 0.68f, 0.15f, 0.95f) : new Color(0.4f, 0.72f, 1f, 0.75f);
             GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (barW - 4f) * charge01, barH - 4f), Texture2D.whiteTexture);
             GUI.color = prev;

@@ -1,0 +1,13 @@
+{
+  "name": "AiBA.Tests.Presentation.Editor",
+  "rootNamespace": "AiBA.Tests.Presentation",
+  "references": [
+    "AiBA.Contracts",
+    "AiBA.Runtime",
+    "AiBA.Presentation"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}
