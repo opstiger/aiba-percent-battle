@@ -1,0 +1,906 @@
+{
+  "source": {
+    "baselineWebSha": "71d350909d13859c5ad2626d4e6cedce5ad33c3c",
+    "seed": 2024,
+    "version": "v2.49.16",
+    "rackSpot": 2,
+    "player": "curry",
+    "difficulty": "normal",
+    "levels": [
+      {
+        "name": "热身启动",
+        "seconds": 30,
+        "feedSeconds": 1.35,
+        "target": 20
+      },
+      {
+        "name": "节奏加速",
+        "seconds": 35,
+        "feedSeconds": 1.25,
+        "target": 30
+      },
+      {
+        "name": "压力测试",
+        "seconds": 40,
+        "feedSeconds": 1.15,
+        "target": 42
+      },
+      {
+        "name": "火力全开",
+        "seconds": 40,
+        "feedSeconds": 1.05,
+        "target": 56
+      },
+      {
+        "name": "极限盲投",
+        "seconds": 45,
+        "feedSeconds": 0.95,
+        "target": 72
+      },
+      {
+        "name": "FINAL RUSH",
+        "seconds": 30,
+        "feedSeconds": 0.9,
+        "target": null
+      }
+    ]
+  },
+  "observations": [
+    {
+      "kind": "pause",
+      "atShot": 1,
+      "paused": true,
+      "timer": 29.05320000004768,
+      "readyIn": -0.006899999976158145,
+      "stock": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "kind": "release",
+      "previous": 0,
+      "score": 0,
+      "stock": 4,
+      "remainingSeconds": 29.203399999976156,
+      "power": 74,
+      "number": 1,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 29.12010000002384,
+      "origin": [
+        0.0052444829417004485,
+        1.7024354169256768,
+        -0.5309843346092683
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 1,
+      "made": true,
+      "total": 2,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 1,
+      "score": 2,
+      "stock": 3,
+      "remainingSeconds": 27.40329999995232,
+      "power": 74,
+      "number": 2,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 27.319600000023847,
+      "origin": [
+        -0.1321600074311795,
+        1.288631396463059,
+        -0.7129262861662758
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 2,
+      "made": true,
+      "total": 4,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 2,
+      "score": 4,
+      "stock": 3,
+      "remainingSeconds": 25.63639999997615,
+      "power": 74,
+      "number": 3,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 25.553499999999996,
+      "origin": [
+        -0.12187243331928062,
+        1.354295410247189,
+        -0.7188287326871511
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 3,
+      "made": true,
+      "total": 6,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 3,
+      "score": 6,
+      "stock": 3,
+      "remainingSeconds": 23.93620000004769,
+      "power": 74,
+      "number": 4,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 23.853200000047693,
+      "origin": [
+        -0.13192440846922354,
+        1.2836088353003487,
+        -0.7125855993679466
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 4,
+      "made": true,
+      "total": 8,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 4,
+      "score": 8,
+      "stock": 3,
+      "remainingSeconds": 22.236700000047698,
+      "power": 74,
+      "number": 5,
+      "outcome": "swish",
+      "value": 3,
+      "bonus": 0,
+      "money": true,
+      "releasedWithSeconds": 22.15310000002386,
+      "origin": [
+        -0.1307675768017967,
+        1.2911611202706226,
+        -0.7132177605706814
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 5,
+      "made": true,
+      "total": 11,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 5,
+      "score": 11,
+      "stock": 3,
+      "remainingSeconds": 20.53660000002389,
+      "power": 74,
+      "number": 6,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 20.45310000002389,
+      "origin": [
+        -0.14088246627047807,
+        1.2332313076728307,
+        -0.703872731280477
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 6,
+      "made": true,
+      "total": 13,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 6,
+      "score": 13,
+      "stock": 3,
+      "remainingSeconds": 18.78729999995237,
+      "power": 74,
+      "number": 7,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 18.703100000023895,
+      "origin": [
+        -0.13508576854685936,
+        1.224604616486531,
+        -0.6980811376374728
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 7,
+      "made": true,
+      "total": 15,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 7,
+      "score": 15,
+      "stock": 3,
+      "remainingSeconds": 17.069899999976222,
+      "power": 74,
+      "number": 8,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 16.98660000002391,
+      "origin": [
+        -0.10841502854360999,
+        1.4237910746536449,
+        -0.7121724675194355
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 8,
+      "made": true,
+      "total": 17,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 8,
+      "score": 17,
+      "stock": 3,
+      "remainingSeconds": 15.35429999995239,
+      "power": 74,
+      "number": 9,
+      "outcome": "swish",
+      "value": 2,
+      "bonus": 0,
+      "money": false,
+      "releasedWithSeconds": 15.27089999997623,
+      "origin": [
+        -0.12268396977891119,
+        1.3556354457430337,
+        -0.7178105965804935
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 9,
+      "made": true,
+      "total": 19,
+      "cleared": false
+    },
+    {
+      "kind": "release",
+      "previous": 9,
+      "score": 19,
+      "stock": 3,
+      "remainingSeconds": 13.653500000000077,
+      "power": 74,
+      "number": 10,
+      "outcome": "swish",
+      "value": 3,
+      "bonus": 0,
+      "money": true,
+      "releasedWithSeconds": 13.571200000047762,
+      "origin": [
+        -0.13063698039656843,
+        1.2888520276852544,
+        -0.7133376431910481
+      ],
+      "simulationOrigin": [
+        0,
+        2.52,
+        -0.37
+      ]
+    },
+    {
+      "kind": "resolved",
+      "afterShot": 10,
+      "made": true,
+      "total": 22,
+      "cleared": true
+    }
+  ],
+  "advance": {
+    "level": 2,
+    "prior": {
+      "level": 1,
+      "name": "热身启动",
+      "score": 22,
+      "target": 20,
+      "attempts": 10,
+      "makes": 10,
+      "passed": true
+    },
+    "total": 22,
+    "readyStock": 4,
+    "shots": 0,
+    "levelScore": 0
+  },
+  "end": {
+    "total": 22,
+    "attempts": 10,
+    "makes": 10,
+    "highestLevel": 2,
+    "levels": [
+      {
+        "level": 1,
+        "name": "热身启动",
+        "score": 22,
+        "target": 20,
+        "attempts": 10,
+        "makes": 10,
+        "passed": true
+      },
+      {
+        "level": 2,
+        "name": "节奏加速",
+        "score": 0,
+        "target": 30,
+        "attempts": 0,
+        "makes": 0,
+        "passed": false
+      }
+    ],
+    "completed": false,
+    "runId": 1
+  },
+  "retry": {
+    "runId": 2,
+    "total": 0,
+    "shots": 0,
+    "level": 1,
+    "previousRecordCleared": true,
+    "stock": 4
+  },
+  "trajectory": {
+    "swish": {
+      "input": {
+        "start": [
+          0,
+          2.6,
+          -0.96
+        ],
+        "tf": 1.21648,
+        "u": 0,
+        "lat": 0,
+        "noise": 0,
+        "luck": 0.5
+      },
+      "initialVelocity": [
+        0,
+        6.332211072783747,
+        -5.788596423772787
+      ],
+      "made": true,
+      "events": [
+        {
+          "type": "net",
+          "seconds": 1.247917
+        },
+        {
+          "type": "made",
+          "seconds": 1.291667
+        },
+        {
+          "type": "decided",
+          "seconds": 1.291667
+        },
+        {
+          "type": "floor",
+          "seconds": 1.6375
+        },
+        {
+          "type": "floor",
+          "seconds": 3.05
+        }
+      ],
+      "points": [
+        {
+          "seconds": 0,
+          "position": [
+            0,
+            2.6,
+            -0.96
+          ]
+        },
+        {
+          "seconds": 0.25,
+          "position": [
+            0,
+            3.876803,
+            -2.407149
+          ]
+        },
+        {
+          "seconds": 0.5,
+          "position": [
+            0,
+            4.541106,
+            -3.854298
+          ]
+        },
+        {
+          "seconds": 0.75,
+          "position": [
+            0,
+            4.592908,
+            -5.301447
+          ]
+        },
+        {
+          "seconds": 1,
+          "position": [
+            0,
+            4.032211,
+            -6.748596
+          ]
+        },
+        {
+          "seconds": 1.25,
+          "position": [
+            0,
+            2.863689,
+            -8.170458
+          ]
+        }
+      ]
+    },
+    "rimOut": {
+      "input": {
+        "start": [
+          0,
+          2.6,
+          -0.96
+        ],
+        "tf": 1.21648,
+        "u": 0,
+        "lat": 0.15,
+        "noise": 0,
+        "luck": 0.5
+      },
+      "initialVelocity": [
+        0.11099611142498401,
+        6.332211072783747,
+        -5.787532152875147
+      ],
+      "made": false,
+      "events": [
+        {
+          "type": "rim",
+          "seconds": 1.183333
+        },
+        {
+          "type": "rim",
+          "seconds": 1.241667
+        },
+        {
+          "type": "board",
+          "seconds": 1.441667
+        },
+        {
+          "type": "decided",
+          "seconds": 1.84375
+        },
+        {
+          "type": "floor",
+          "seconds": 2.264583
+        },
+        {
+          "type": "floor",
+          "seconds": 3.516667
+        }
+      ],
+      "points": [
+        {
+          "seconds": 0,
+          "position": [
+            0,
+            2.6,
+            -0.96
+          ]
+        },
+        {
+          "seconds": 0.25,
+          "position": [
+            0.027749,
+            3.876803,
+            -2.406883
+          ]
+        },
+        {
+          "seconds": 0.5,
+          "position": [
+            0.055498,
+            4.541106,
+            -3.853766
+          ]
+        },
+        {
+          "seconds": 0.75,
+          "position": [
+            0.083247,
+            4.592908,
+            -5.300649
+          ]
+        },
+        {
+          "seconds": 1,
+          "position": [
+            0.110996,
+            4.032211,
+            -6.747532
+          ]
+        },
+        {
+          "seconds": 1.25,
+          "position": [
+            0.074316,
+            3.191205,
+            -8.133608
+          ]
+        }
+      ]
+    },
+    "rattleIn": {
+      "input": {
+        "start": [
+          0,
+          2.6,
+          -0.96
+        ],
+        "tf": 1.21648,
+        "u": -0.9,
+        "lat": 0,
+        "noise": 0,
+        "luck": 0.5
+      },
+      "initialVelocity": [
+        0,
+        6.2620778758516105,
+        -5.724484098980897
+      ],
+      "made": true,
+      "events": [
+        {
+          "type": "rim",
+          "seconds": 1.16875
+        },
+        {
+          "type": "rim",
+          "seconds": 1.833333
+        },
+        {
+          "type": "rim",
+          "seconds": 2.116667
+        },
+        {
+          "type": "made",
+          "seconds": 2.335417
+        },
+        {
+          "type": "decided",
+          "seconds": 2.335417
+        },
+        {
+          "type": "floor",
+          "seconds": 2.820833
+        },
+        {
+          "type": "floor",
+          "seconds": 4.0125
+        }
+      ],
+      "points": [
+        {
+          "seconds": 0,
+          "position": [
+            0,
+            2.6,
+            -0.96
+          ]
+        },
+        {
+          "seconds": 0.25,
+          "position": [
+            0,
+            3.859269,
+            -2.391121
+          ]
+        },
+        {
+          "seconds": 0.5,
+          "position": [
+            0,
+            4.506039,
+            -3.822242
+          ]
+        },
+        {
+          "seconds": 0.75,
+          "position": [
+            0,
+            4.540308,
+            -5.253363
+          ]
+        },
+        {
+          "seconds": 1,
+          "position": [
+            0,
+            3.962078,
+            -6.684484
+          ]
+        },
+        {
+          "seconds": 1.25,
+          "position": [
+            0,
+            3.4676,
+            -7.715924
+          ]
+        }
+      ]
+    },
+    "air": {
+      "input": {
+        "start": [
+          0,
+          2.6,
+          -0.96
+        ],
+        "tf": 1.21648,
+        "u": -2.5,
+        "lat": 0,
+        "noise": 0,
+        "luck": 0.5
+      },
+      "initialVelocity": [
+        0,
+        6.011894818591505,
+        -5.495779033104478
+      ],
+      "made": false,
+      "events": [
+        {
+          "type": "decided",
+          "seconds": 1.227083
+        },
+        {
+          "type": "floor",
+          "seconds": 1.55
+        },
+        {
+          "type": "support",
+          "seconds": 2.102083
+        },
+        {
+          "type": "floor",
+          "seconds": 3.052083
+        }
+      ],
+      "points": [
+        {
+          "seconds": 0,
+          "position": [
+            0,
+            2.6,
+            -0.96
+          ]
+        },
+        {
+          "seconds": 0.25,
+          "position": [
+            0,
+            3.796724,
+            -2.333945
+          ]
+        },
+        {
+          "seconds": 0.5,
+          "position": [
+            0,
+            4.380948,
+            -3.70789
+          ]
+        },
+        {
+          "seconds": 0.75,
+          "position": [
+            0,
+            4.352671,
+            -5.081834
+          ]
+        },
+        {
+          "seconds": 1,
+          "position": [
+            0,
+            3.711895,
+            -6.455779
+          ]
+        },
+        {
+          "seconds": 1.25,
+          "position": [
+            0,
+            2.458619,
+            -7.829724
+          ]
+        }
+      ]
+    },
+    "bank": {
+      "input": {
+        "start": [
+          0,
+          2.6,
+          -0.37
+        ],
+        "tf": 1.25306,
+        "u": 1.6363636363636365,
+        "power": 83,
+        "ideal": 74
+      },
+      "initialVelocity": [
+        0,
+        6.819663313437875,
+        -6.389419341922708
+      ],
+      "made": true,
+      "events": [
+        {
+          "type": "board",
+          "seconds": 1.258333
+        },
+        {
+          "type": "rim",
+          "seconds": 1.304167
+        },
+        {
+          "type": "rim",
+          "seconds": 1.38125
+        },
+        {
+          "type": "rim",
+          "seconds": 1.966667
+        },
+        {
+          "type": "made",
+          "seconds": 2.10625
+        },
+        {
+          "type": "decided",
+          "seconds": 2.10625
+        },
+        {
+          "type": "floor",
+          "seconds": 2.560417
+        },
+        {
+          "type": "floor",
+          "seconds": 3.783333
+        }
+      ],
+      "points": [
+        {
+          "seconds": 0,
+          "position": [
+            0,
+            2.6,
+            -0.37
+          ]
+        },
+        {
+          "seconds": 0.25,
+          "position": [
+            0,
+            3.998666,
+            -1.967355
+          ]
+        },
+        {
+          "seconds": 0.5,
+          "position": [
+            0,
+            4.784832,
+            -3.56471
+          ]
+        },
+        {
+          "seconds": 0.75,
+          "position": [
+            0,
+            4.958498,
+            -5.162065
+          ]
+        },
+        {
+          "seconds": 1,
+          "position": [
+            0,
+            4.519663,
+            -6.759419
+          ]
+        },
+        {
+          "seconds": 1.25,
+          "position": [
+            0,
+            3.468329,
+            -8.356774
+          ]
+        }
+      ]
+    }
+  }
+}

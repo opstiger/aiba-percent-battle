@@ -11,3 +11,15 @@ UNI-02 可在编辑器中读取 [回放样例](rack-rush-contract-v0.1.0.json)�
 样例球路来自冻结网页 `71d3509` 的室内物理函数，弧顶坐标 `[0, 2.6, -0.96]`、零力度误差，结果为空心。样例将轨迹接在第 30 步出手后，第一球普通命中计 2 分。样例中的输入步和快照是用于接线的时间表，完整网页对局回归仍由 FZ-02 采集。
 
 验收入口为 Unity 批处理中的 `-executeMethod AiBA.Tests.Integration.RackRushContractCheck.Run`。会核对序列化、训练馆尺寸、离手与计分、重复消息和重试后旧消息。
+
+## 网页对照 FZ-02
+
+[网页对局和球路参考](rack-rush-web-reference-v2.49.16.json) 包含正式入口 Classic、弧顶、normal 难度的指令、离手起点、逐球判定、暂停供球、晋级、整局结算和重试记录。浏览器在理想力度下触发出手。该局第一关 10 投 10 中、22 分晋级，第二关零出手超时。旧网页版在蓄力压哨时可能提前结算，见 [迁移待办](../../docs/IOS_UNITY_MIGRATION_BACKLOG.zh-CN.md)。
+
+从迁移分支的仓库根目录运行。命令默认静音并将网络请求限制在本机游戏服务。
+
+```sh
+AIBA_RACK_REFERENCE_OUT=/tmp/aiba-rack-rush-web.json node scripts/rng-determinism.test.mjs --rack-rush-reference
+```
+
+Unity 球物理对照使用同一米制坐标。空心、打板、涮筐进、弹出和未命中的布尔结果及碰撞事件顺序应一致。固定采样点误差预算为球心距离 5 毫米，入网或结算事件时间误差预算为 1 个 60Hz 逻辑步。出手步必须与同一步的事件和快照一致，跨引擎不以浏览器轮询到的剩余秒数或实际帧时间作逐值断言。按测试场景对比计分、花球、暂停冻结和重试清零。
