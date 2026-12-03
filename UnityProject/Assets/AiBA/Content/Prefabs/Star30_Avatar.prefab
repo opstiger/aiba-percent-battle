@@ -100,6 +100,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2545753277836360878}
   - component: {fileID: 2762374739375742634}
+  - component: {fileID: 8633112221250063667}
   - component: {fileID: 1512529637587342860}
   m_Layer: 0
   m_Name: Star30_Avatar
@@ -141,13 +142,28 @@ MonoBehaviour:
   targetHeightMeters: 1.84
   capsuleRadiusMeters: 0.34
   capsuleHeightMeters: 1.84
-  handBallNormalOffsetMeters: 0.015
+  handBallNormalOffsetMeters: 0.018
   groundToleranceMeters: 0.01
   rightHandBone: {fileID: 5024192372513674549}
   leftHandBone: {fileID: 4158928190002560164}
   leftToeBone: {fileID: 2127164678191408901}
   rightToeBone: {fileID: 6401767572051641979}
   heldBall: {fileID: 4870958241850735647}
+--- !u!114 &8633112221250063667
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8864158737362766097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a737929ea3949babb8ce8041b24f52, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: AiBA.Runtime::AiBA.Runtime.AvatarShotMotionController
+  bodyProfile: {fileID: 0}
+  currentPhase: 0
+  phaseProgress: 0.5
 --- !u!136 &1512529637587342860
 CapsuleCollider:
   m_ObjectHideFlags: 0
