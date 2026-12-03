@@ -98,7 +98,8 @@
 - CORE-02 任务分支为 [codex/core-02-rack-rush-rules](https://github.com/opstiger/aiba-percent-battle/tree/codex/core-02-rack-rush-rules)，最新提交 c4b7a06。Unity 6000.3.29f1 回归通过。2024 种子的前十次随机抽取与冻结网页一致。normal 第一关 10 投 22 分通过，第二关按时钟归零后 0 分失败。另行验证暂停中的供球、第五球花球、最后十秒加分、压哨完成后结算、重试与再开局。固定力度的 easy 用例完成六回合。
 - UNI-03 由 Antigravity 在 uni-03 提交 0f07a02，独立候选树保留原提交。Codex 从该树复跑 RackRushUiFlowCheck，验证样例触控指令、取消、篮球等待、暂停、后台暂停指令、退出、重试和结果页。
 - INT-01 编辑器候选为 [codex/int-01-rack-rush-candidate](https://github.com/opstiger/aiba-percent-battle/tree/codex/int-01-rack-rush-candidate) 的 56eb6d9。RackRushLiveCoreWiringCheck 用训练馆本身的触控适配组件发指令，并把真实 C# 核心的快照和事件交给训练馆的篮球显示组件。理想力度命中得 2 分，过早松手未命中；暂停、超时结算及重试均通过。测试发现球路第零帧存在单精度量化，已在 CORE-02 修复为离手事件和同一步快照共用原始起点。
-- Codex 待在 Bootstrap 装配真核心为唯一活动对局，并复核正式输入时序、每档难度逐球判定和计时。Antigravity 待在自己的目录将 HUD 与样例驱动解耦，接入实际投篮就绪、球架库存和关卡结果。真核心会在前球继续飞行时备好下一球，表现端需分别验证飞行球与持球状态。进阶关隐藏力度条和角色动作驱动的供球还需对照冻结网页。实体机验证仍依赖 IOS-02。
+- Codex 在同一候选分支交付 6eeba42。Bootstrap 的 RackRushSession 统一管理 60 Hz 时钟，并发布场景所需的快照、事件、蓄力、库存、关卡与结果。编辑器用训练馆现有适配组件复跑，通过 120 Hz 累计、同时飞行和备球、暂停、超时、重试、退出及清空旧输入。CORE-02 和 UNI-03 样例回归同时通过。
+- Antigravity 待在自己负责的训练馆和 HUD 中启用这一驱动，消费飞行和持球两个独立状态。由 Codex 在正式入口复核输入时序、每档难度逐球判定和计时。进阶关隐藏力度条和角色动作驱动的供球仍需对照网页。真机仍依赖 IOS-02。
 
 ## G3 角色动作与碰撞
 
