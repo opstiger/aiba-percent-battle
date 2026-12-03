@@ -1,0 +1,11 @@
+{
+  "name": "AiBA.Platform.Editor",
+  "rootNamespace": "AiBA.Platform.Editor",
+  "references": [
+    "AiBA.Platform"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

@@ -1,0 +1,46 @@
+# Unity generated & local cache directories
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Visual Studio / Rider / IDE files
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Crashlytics / Unity telemetry
+sysinfo.txt
+*.stackdump
+
+# Build artifacts & Apple signing credentials (NEVER commit)
+*.ipa
+*.xcarchive
+*.mobileprovision
+*.p12
+*.cer
+*.key
+ExportOptions*.plist
+.DS_Store

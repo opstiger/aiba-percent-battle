@@ -1,0 +1,7 @@
+{
+  "name": "AiBA.Contracts",
+  "rootNamespace": "AiBA.Contracts",
+  "references": [],
+  "noEngineReferences": true,
+  "autoReferenced": true
+}
