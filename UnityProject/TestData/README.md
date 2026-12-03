@@ -53,3 +53,7 @@ Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCh
 ## G3 供球助理
 
 在训练馆表现层读取 RackRushSession.TryGetRefill。返回 true 时，SlotIndex 对应 BallRackStockVisual 使用的从零开始槽位顺序，Progress 从 0 推到 1，随同一比赛时钟暂停。玩家若继续取球，下一颗球的目标槽可能变化。接口返回 false 且球架库存增加时，放球完成，由球架原有库存显示接替手中球。重试、离场或计时结束时停止该表现。保留玩法库存作为位置与计分的依据。
+
+训练馆使用冻结网页的 `assets/models/passer_qingzi.glb`。Unity FBX 由原模型、骨架和权重转换，材质使用原包内的颜色贴图。晴子在球架近端双手放球。连续快投出现多个空位时，球经空槽滚到目标位，随后由库存显示接管。
+
+复跑 `AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.RunG3WiredScene`。检查实际场景里的投篮阶段、手部离手、球架间距、晴子运球位置、暂停冻结、入架交接、两球并行、结算和重试。设置 `AIBA_TRAINING_GYM_CAPTURE` 可记录正面、侧面、比赛机位和助理近景。双人交叉验证另外执行 `AiBA.Tests.Presentation.AvatarMotionVerificationCheck.Run`、`AiBA.Tests.Presentation.CharacterContactVerificationCheck.Run` 和 `AiBA.Tests.Integration.AvatarSoleContactCheck.Run`。

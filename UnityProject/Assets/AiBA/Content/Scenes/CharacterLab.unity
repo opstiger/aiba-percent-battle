@@ -148,7 +148,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cfe8d55cbda964375b343d7402426723, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: AiBA.Runtime::AiBA.Runtime.AvatarBodyProfile
   modelId: nvidia23
   targetHeightMeters: 1.86
@@ -211,7 +211,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d3a737929ea3949babb8ce8041b24f52, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: AiBA.Runtime::AiBA.Runtime.AvatarShotMotionController
   bodyProfile: {fileID: 0}
   currentPhase: 0
@@ -1840,7 +1840,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -1206874426333947015, guid: eb34d401a9dc9405da22eabb887c1dcc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
-      value: 
+      value:
       objectReference: {fileID: 2100000, guid: 7fd99100b161c4b258f6587c014e353b, type: 2}
     - target: {fileID: 919132149155446097, guid: eb34d401a9dc9405da22eabb887c1dcc, type: 3}
       propertyPath: m_Name
@@ -2035,7 +2035,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -1206874426333947015, guid: 7b2cd80cfb44b4ca5b6a7951200aab22, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
-      value: 
+      value:
       objectReference: {fileID: 2100000, guid: a1cf6e2665c124e7c82e6b887fc9fb41, type: 2}
     - target: {fileID: 919132149155446097, guid: 7b2cd80cfb44b4ca5b6a7951200aab22, type: 3}
       propertyPath: m_Name
@@ -2252,7 +2252,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d3a737929ea3949babb8ce8041b24f52, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: AiBA.Runtime::AiBA.Runtime.AvatarShotMotionController
   bodyProfile: {fileID: 0}
   currentPhase: 0
@@ -2267,7 +2267,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cfe8d55cbda964375b343d7402426723, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: AiBA.Runtime::AiBA.Runtime.AvatarBodyProfile
   modelId: star30
   targetHeightMeters: 1.84

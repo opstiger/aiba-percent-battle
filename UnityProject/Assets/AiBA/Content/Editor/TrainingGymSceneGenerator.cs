@@ -160,6 +160,12 @@ namespace AiBA.Content.Editor
                 arrProp.GetArrayElementAtIndex(i).objectReferenceValue = rackBallObjs[i];
             stockSo.ApplyModifiedPropertiesWithoutUndo();
 
+            var shooterAnimator = shooterRoot.AddComponent<TrainingGymShooterAnimator>();
+            var animatorBinding = new SerializedObject(shooterAnimator);
+            animatorBinding.FindProperty("presenter").objectReferenceValue = presenter;
+            animatorBinding.ApplyModifiedPropertiesWithoutUndo();
+            AddRackRushAssistant(courtRoot.transform, liveDriver, rackBallObjs, rackRoot.transform, ballMat);
+
             // Camera + Rig + Safe-area HUD wired to TrainingGymRackRushDriver
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -456,17 +462,52 @@ namespace AiBA.Content.Editor
         {
             var rackRoot = new GameObject("ShootingBallRack");
             rackRoot.transform.SetParent(parent, false);
-            CreateBox("RackFrame", rackRoot.transform, new Vector3(0f, 0.48f, 0f), new Vector3(0.42f, 0.96f, 1.35f), rackMat);
+            CreateBox("RackFrame", rackRoot.transform, new Vector3(0f, 0.48f, 0f), new Vector3(0.42f, 0.96f, 1.72f), rackMat);
             for (int i = 0; i < 5; i++)
             {
                 var b = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 b.name = $"RackBall_{i + 1}";
                 b.transform.SetParent(rackRoot.transform, false);
-                b.transform.localPosition = new Vector3(0f, 1.08f, -0.52f + i * 0.26f);
+                b.transform.localPosition = new Vector3(0f, 1.12f, (i - 2) * (TrainingGymConfig.BallRadius * 2f + 0.02f));
                 b.transform.localScale = Vector3.one * (TrainingGymConfig.BallRadius * 2f);
                 b.GetComponent<Renderer>().sharedMaterial = ballMat;
             }
             return rackRoot;
+        }
+
+        private static void AddRackRushAssistant(Transform court, TrainingGymRackRushDriver driver,
+            GameObject[] rackBalls, Transform rack, Material ballMaterial)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModelDir}/passer_qingzi.fbx");
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ModelDir}/Textures/passer_qingzi_albedo.png");
+            if (model == null || texture == null)
+                throw new System.InvalidOperationException("Missing the archived aiBA Rack Rush assistant assets.");
+
+            var assistant = new GameObject("RackRushAssistant").transform;
+            assistant.SetParent(rack, false);
+            var feedSlot = rackBalls[rackBalls.Length - 2].transform.localPosition;
+            assistant.localPosition = new Vector3(0.36f, 0f, feedSlot.z);
+            assistant.localRotation = Quaternion.LookRotation(Vector3.left);
+            var avatar = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            avatar.transform.SetParent(assistant, false);
+            var bounds = CalculateHierarchyBounds(avatar);
+            avatar.transform.localScale = Vector3.one * (1.68f / bounds.size.y);
+            avatar.transform.position += Vector3.up * -CalculateHierarchyBounds(avatar).min.y;
+
+            var material = CreateMat("RackRushAssistant", Color.white, 0.25f);
+            material.mainTexture = texture;
+            foreach (var renderer in avatar.GetComponentsInChildren<SkinnedMeshRenderer>())
+                renderer.sharedMaterial = material;
+
+            var spare = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            spare.name = "AssistantSpareBall";
+            spare.transform.SetParent(court, false);
+            spare.transform.localScale = Vector3.one * (TrainingGymConfig.BallRadius * 2f);
+            spare.GetComponent<Renderer>().sharedMaterial = ballMaterial;
+            Object.DestroyImmediate(spare.GetComponent<Collider>());
+            spare.SetActive(false);
+            var slots = System.Array.ConvertAll(rackBalls, ball => ball.transform);
+            assistant.gameObject.AddComponent<RackRushAssistantVisual>().Bind(driver, assistant, slots, spare.transform);
         }
 
         private static GameObject InstantiateNormalizedAvatar(string modelId, string fbxPath, float targetHeight, float capsuleRadius, Transform parent, Material ballMat)

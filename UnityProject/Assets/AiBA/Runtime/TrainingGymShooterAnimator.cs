@@ -18,6 +18,7 @@ namespace AiBA.Runtime
         private Quaternion anchorRot;
         private bool anchorCaptured;
 
+        private long lastRunId;
         private int lastReleaseCount;
         private float postReleaseElapsed = 10f;
         private float chargeElapsed;
@@ -28,7 +29,9 @@ namespace AiBA.Runtime
             if (presenter == null) presenter = FindFirstObjectByType<RackRushScenePresenter>();
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => UpdatePose(Time.deltaTime);
+
+        public void UpdatePose(float elapsedSeconds)
         {
             if (motion == null) return;
             if (!anchorCaptured)
@@ -44,6 +47,14 @@ namespace AiBA.Runtime
                 return;
             }
 
+            if (presenter.ActiveRunId != lastRunId)
+            {
+                lastRunId = presenter.ActiveRunId;
+                lastReleaseCount = 0;
+                postReleaseElapsed = 10f;
+                chargeElapsed = 0f;
+            }
+
             if (presenter.BallReleasedTriggerCount > lastReleaseCount)
             {
                 lastReleaseCount = presenter.BallReleasedTriggerCount;
@@ -51,26 +62,26 @@ namespace AiBA.Runtime
                 chargeElapsed = 0f;
             }
 
-            float dt = presenter.CurrentSnapshot.paused ? 0f : Time.deltaTime;
+            float dt = presenter.CurrentSnapshot.paused ? 0f : elapsedSeconds;
             postReleaseElapsed += dt;
 
             RackRushPhase p = presenter.Phase;
-            if (postReleaseElapsed < 0.20f)
+            if (presenter.CurrentSnapshot.releasePending)
             {
-                motion.EvaluatePhase(AvatarShotPhase.Release, postReleaseElapsed / 0.20f, anchorPos, anchorRot, false);
-            }
-            else if (postReleaseElapsed < 0.45f)
-            {
-                motion.EvaluatePhase(AvatarShotPhase.FollowThrough, (postReleaseElapsed - 0.20f) / 0.25f, anchorPos, anchorRot, false);
-            }
-            else if (postReleaseElapsed < 0.78f)
-            {
-                motion.EvaluatePhase(AvatarShotPhase.Land, (postReleaseElapsed - 0.45f) / 0.33f, anchorPos, anchorRot, false);
+                motion.EvaluatePhase(AvatarShotPhase.Release, 0.7f, anchorPos, anchorRot, false);
             }
             else if (p == RackRushPhase.Charging)
             {
                 chargeElapsed = Mathf.Min(1f, chargeElapsed + dt * 1.45f);
                 motion.EvaluatePhase(AvatarShotPhase.Charge, chargeElapsed, anchorPos, anchorRot, false);
+            }
+            else if (postReleaseElapsed < 0.25f)
+            {
+                motion.EvaluatePhase(AvatarShotPhase.FollowThrough, postReleaseElapsed / 0.25f, anchorPos, anchorRot, false);
+            }
+            else if (postReleaseElapsed < 0.58f)
+            {
+                motion.EvaluatePhase(AvatarShotPhase.Land, (postReleaseElapsed - 0.25f) / 0.33f, anchorPos, anchorRot, false);
             }
             else
             {

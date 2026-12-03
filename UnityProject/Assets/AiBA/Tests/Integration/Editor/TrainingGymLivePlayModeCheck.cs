@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
+using AiBA.Presentation;
 using AiBA.Runtime;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -13,6 +14,7 @@ namespace AiBA.Tests.Integration
     public static class TrainingGymLivePlayModeCheck
     {
         private const string Armed = "AiBA.TrainingGymLiveCheck.Armed";
+        private const string CheckAssistant = "AiBA.TrainingGymLiveCheck.CheckAssistant";
         private const string ScenePath = "Assets/AiBA/Content/Scenes/TrainingGym.unity";
         private static bool started;
         private static double deadline;
@@ -36,7 +38,11 @@ namespace AiBA.Tests.Integration
             EnterPlayMode();
         }
 
-        public static void RunWiredScene()
+        public static void RunWiredScene() => RunSavedScene(false);
+
+        public static void RunG3WiredScene() => RunSavedScene(true);
+
+        private static void RunSavedScene(bool checkAssistant)
         {
             EditorSceneManager.OpenScene(ScenePath);
             var drivers = UnityEngine.Object.FindObjectsByType<TrainingGymRackRushDriver>(FindObjectsSortMode.None);
@@ -51,6 +57,14 @@ namespace AiBA.Tests.Integration
             var presentedHeldBall = new SerializedObject(presenter).FindProperty("heldBallVisual").objectReferenceValue;
             Require(heldBall != null && heldBall == presentedHeldBall,
                 "Bind the live driver and presenter to the same held ball in the saved scene.");
+            if (checkAssistant)
+            {
+                Require(UnityEngine.Object.FindObjectsByType<RackRushAssistantVisual>(FindObjectsSortMode.None).Length == 1,
+                    "G3 TrainingGym needs one saved assistant");
+                Require(UnityEngine.Object.FindObjectsByType<TrainingGymShooterAnimator>(FindObjectsSortMode.None).Length == 1,
+                    "G3 TrainingGym needs the saved shooter animator");
+            }
+            SessionState.SetBool(CheckAssistant, checkAssistant);
             EnterPlayMode();
         }
 
@@ -93,7 +107,10 @@ namespace AiBA.Tests.Integration
                 if (driver.Session.Current.tick < 2) return;
                 Time.timeScale = 0;
                 VerifyRound(driver);
-                Finish(true, "live TrainingGym start, shot, pause, concurrent ball visibility, result and retry");
+                var g3 = SessionState.GetBool(CheckAssistant, false);
+                Finish(true, g3
+                    ? "live TrainingGym start, shooter motion, assistant refill, pause, overlap, result and retry"
+                    : "live TrainingGym start, shot, pause, concurrent ball visibility, result and retry");
             }
             catch (Exception error)
             {
@@ -108,16 +125,32 @@ namespace AiBA.Tests.Integration
             var presenter = driver.GetComponent<RackRushScenePresenter>();
             var held = (GameObject)new SerializedObject(driver).FindProperty("heldBallVisual").objectReferenceValue;
             Require(held != null && held.activeSelf && session.RackStock == 4, "initial held ball and rack stock");
-            void Step(int ticks) => driver.Advance(ticks / 60.0);
+            var animator = SessionState.GetBool(CheckAssistant, false)
+                ? UnityEngine.Object.FindFirstObjectByType<TrainingGymShooterAnimator>()
+                : null;
+            void Step(int ticks)
+            {
+                driver.Advance(ticks / 60.0);
+                if (animator != null) animator.UpdatePose(ticks / 60f);
+            }
+
+            var motion = animator != null ? animator.GetComponent<AvatarShotMotionController>() : null;
+            void RequirePhase(AvatarShotPhase phase)
+            {
+                if (motion != null) Require(motion.CurrentPhase == phase, $"shooter should be in {phase}");
+            }
 
             commands.RequestBeginCharge();
             Step(41);
+            RequirePhase(AvatarShotPhase.Charge);
             commands.RequestRelease();
             Step(5);
             Require(held.activeSelf && session.ReleasePending && presenter.BallReleasedTriggerCount == 0,
                 "the committed shot must remain visible in the hand until release");
+            RequirePhase(AvatarShotPhase.Release);
             var handPosition = held.transform.position;
             Step(1);
+            RequirePhase(AvatarShotPhase.FollowThrough);
             Require(presenter.BallReleasedTriggerCount == 1 && presenter.FlightBallTransform.gameObject.activeSelf && !held.activeSelf,
                 "first shot released from the live core");
             Require(Vector3.Distance(presenter.FlightBallTransform.position, handPosition) < 0.001f,
@@ -140,13 +173,16 @@ namespace AiBA.Tests.Integration
             Require(Vector3.Distance(presenter.FlightBallTransform.position,
                 RackRushScenePresenter.ToVector3(session.Current.ballPosition)) < 0.001f,
                 "the first ball's visible position must converge to the physical trajectory");
+            RequirePhase(AvatarShotPhase.Catch);
             CaptureIfRequested("Held");
+            if (SessionState.GetBool(CheckAssistant, false)) VerifyAssistant(driver, commands);
 
             commands.RequestBeginCharge();
             Step(1);
             commands.RequestRelease();
+            Step(5);
             handPosition = held.transform.position;
-            Step(6);
+            Step(1);
             var extra = presenter.FlightBallTransform.parent.Find("RackRushFlight2");
             Require(extra != null && extra.gameObject.activeSelf && presenter.FlightBallTransform.gameObject.activeSelf,
                 "two shots must keep distinct visible balls in flight");
@@ -176,12 +212,119 @@ namespace AiBA.Tests.Integration
             driver.RetryInteractiveRun();
             Require(!driver.IsResultVisible && session.Current.runId == 2 && session.Current.remainingTicks == 1800 &&
                 session.Attempts == 0 && session.Makes == 0 && session.RackStock == 4, "retry must open a clean run");
+            if (animator != null)
+            {
+                for (var shot = 0; shot < 2; shot++)
+                {
+                    Require(session.CanShoot, "rapid refill setup must have the next held ball");
+                    commands.RequestBeginCharge();
+                    Step(1);
+                    commands.RequestRelease();
+                    Step(49);
+                }
+                VerifyAssistantRail(driver);
+            }
             driver.QuitToMenu();
             Require(driver.IsInMenu && !session.AcceptsInput && !held.activeSelf &&
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
         }
 
-        private static void CaptureIfRequested(string stage)
+        private static void VerifyAssistant(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
+        {
+            var session = driver.Session;
+            var assistant = UnityEngine.Object.FindFirstObjectByType<RackRushAssistantVisual>();
+            var data = new SerializedObject(assistant);
+            var ball = (Transform)data.FindProperty("spareBall").objectReferenceValue;
+            var slots = data.FindProperty("rackSlots");
+            Require(session.TryGetRefill(out var initialRefill) && initialRefill.SlotIndex == 3,
+                "the assistant should fill the fourth slot while three balls are on the rack");
+            for (var i = 1; i < slots.arraySize; i++)
+            {
+                var previous = (Transform)slots.GetArrayElementAtIndex(i - 1).objectReferenceValue;
+                var next = (Transform)slots.GetArrayElementAtIndex(i).objectReferenceValue;
+                Require(Vector3.Distance(previous.position, next.position) >= TrainingGymConfig.BallRadius * 2,
+                    "balls in adjacent rack slots must not overlap");
+            }
+            assistant.UpdatePose(0);
+            var initialBallPosition = ball.position;
+            var initialStock = session.RackStock;
+
+            for (var i = 0; i < 90 && session.TryGetRefill(out var carry) && carry.Progress < 0.58f; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            Require(ball.gameObject.activeSelf && Vector3.Distance(initialBallPosition, ball.position) > 0.05f,
+                "the assistant should lift one spare ball toward the rack");
+            var leftWrist = FindAssistantWrist(assistant, "LeftHand");
+            var rightWrist = FindAssistantWrist(assistant, "RightHand");
+            var gripDistance = TrainingGymConfig.BallRadius + 0.08f;
+            Require(Vector3.Distance(leftWrist.position, ball.position) < gripDistance &&
+                Vector3.Distance(rightWrist.position, ball.position) < gripDistance,
+                "both wrists must reach the ball during the carry");
+            CaptureIfRequested("AssistantCarry", assistant.transform);
+
+            commands.RequestPause();
+            var pausedPosition = ball.position;
+            driver.Advance(15.0 / 60);
+            assistant.UpdatePose(0.25f);
+            Require(ball.position == pausedPosition && session.RackStock == initialStock,
+                "pause must freeze the assistant's ball and the rack stock");
+            commands.RequestResume();
+
+            for (var i = 0; i < 90 && session.TryGetRefill(out var refill) && refill.Progress < 0.90f; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            var slot = (Transform)slots.GetArrayElementAtIndex(initialRefill.SlotIndex).objectReferenceValue;
+            Require(Vector3.Distance(ball.position, slot.position) < 0.10f,
+                "the carried ball must arrive at the empty slot");
+            CaptureIfRequested("AssistantPlace", assistant.transform);
+            var leftGap = Vector3.Distance(leftWrist.position, ball.position);
+            var rightGap = Vector3.Distance(rightWrist.position, ball.position);
+            Require(leftGap < gripDistance && rightGap < gripDistance,
+                $"assistant place gaps: left {leftGap:F3}, right {rightGap:F3}, ball {ball.position}, left {leftWrist.position}, right {rightWrist.position}");
+
+            for (var i = 0; i < 15 && session.RackStock == initialStock; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            Require(session.RackStock == initialStock + 1 && !ball.gameObject.activeSelf,
+                "only the placed ball may enter rack stock, and the carried visual must clear");
+        }
+
+        private static void VerifyAssistantRail(TrainingGymRackRushDriver driver)
+        {
+            var session = driver.Session;
+            Require(session.TryGetRefill(out var refill) && refill.SlotIndex == 2,
+                "rapid successive shots must leave a deeper empty slot to fill");
+            var assistant = UnityEngine.Object.FindFirstObjectByType<RackRushAssistantVisual>();
+            var data = new SerializedObject(assistant);
+            var ball = (Transform)data.FindProperty("spareBall").objectReferenceValue;
+            var slots = data.FindProperty("rackSlots");
+            var railEntry = (Transform)slots.GetArrayElementAtIndex(3).objectReferenceValue;
+            var target = (Transform)slots.GetArrayElementAtIndex(2).objectReferenceValue;
+            for (var i = 0; i < 74 && session.TryGetRefill(out refill) && refill.Progress < 0.80f; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            Require(ball.gameObject.activeSelf && Vector3.Distance(ball.position, railEntry.position) < 0.04f,
+                "the assistant must put the ball at the accessible end of the rail");
+            for (var i = 0; i < 15 && session.TryGetRefill(out refill) && refill.Progress < 0.96f; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            Require(ball.gameObject.activeSelf && Vector3.Distance(ball.position, target.position) < 0.04f,
+                "the ball must travel through empty rail space to the deeper slot");
+            for (var i = 0; i < 10 && session.RackStock == 2; i++)
+                driver.Advance(1.0 / 60);
+            assistant.UpdatePose(0);
+            Require(session.RackStock == 3 && !ball.gameObject.activeSelf,
+                "the deeper handoff must add exactly one ball before the next refill");
+        }
+
+        private static Transform FindAssistantWrist(RackRushAssistantVisual assistant, string suffix)
+        {
+            foreach (var bone in assistant.GetComponentsInChildren<Transform>())
+                if (bone.name.EndsWith(suffix, StringComparison.Ordinal)) return bone;
+            throw new InvalidOperationException($"assistant wrist {suffix} missing");
+        }
+
+        private static void CaptureIfRequested(string stage, Transform focus = null)
         {
             var output = Environment.GetEnvironmentVariable("AIBA_TRAINING_GYM_CAPTURE");
             if (string.IsNullOrEmpty(output)) return;
@@ -193,10 +336,13 @@ namespace AiBA.Tests.Integration
             var initialActive = RenderTexture.active;
             var render = new RenderTexture(1152, 704, 24);
             var pixels = new Texture2D(render.width, render.height, TextureFormat.RGB24, false);
+            var skinned = focus != null ? focus.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+            var initialSkinning = skinned != null && skinned.forceMatrixRecalculationPerRender;
             try
             {
+                if (skinned != null) skinned.forceMatrixRecalculationPerRender = true;
                 camera.targetTexture = render;
-                foreach (var preset in new[] { GymCameraPreset.Match, GymCameraPreset.SideClear })
+                foreach (var preset in new[] { GymCameraPreset.Match, GymCameraPreset.Front, GymCameraPreset.SideClear })
                 {
                     rig.SetCameraPreset(preset);
                     camera.Render();
@@ -205,9 +351,21 @@ namespace AiBA.Tests.Integration
                     pixels.Apply();
                     File.WriteAllBytes(Path.Combine(output, $"{stage}-{preset}.png"), pixels.EncodeToPNG());
                 }
+                if (focus != null)
+                {
+                    var target = focus.position + focus.up * 1.1f + focus.forward * 0.24f;
+                    camera.transform.position = target + focus.forward * 0.75f - focus.right * 1.35f + focus.up * 0.7f;
+                    camera.transform.LookAt(target);
+                    camera.Render();
+                    RenderTexture.active = render;
+                    pixels.ReadPixels(new Rect(0, 0, render.width, render.height), 0, 0);
+                    pixels.Apply();
+                    File.WriteAllBytes(Path.Combine(output, $"{stage}-Detail.png"), pixels.EncodeToPNG());
+                }
             }
             finally
             {
+                if (skinned != null) skinned.forceMatrixRecalculationPerRender = initialSkinning;
                 camera.targetTexture = initialTarget;
                 RenderTexture.active = initialActive;
                 rig.SetCameraPreset(initialPreset);
@@ -224,9 +382,11 @@ namespace AiBA.Tests.Integration
         private static void Finish(bool passed, string result)
         {
             EditorApplication.update -= Check;
+            var label = SessionState.GetBool(CheckAssistant, false) ? "[AiBA][QA-01]" : "[AiBA][INT-01]";
             SessionState.EraseBool(Armed);
-            if (passed) Debug.Log("[AiBA][INT-01] PASS " + result);
-            else Debug.LogError("[AiBA][INT-01] " + result);
+            SessionState.EraseBool(CheckAssistant);
+            if (passed) Debug.Log(label + " PASS " + result);
+            else Debug.LogError(label + " " + result);
             EditorApplication.Exit(passed ? 0 : 1);
         }
     }

@@ -289,6 +289,7 @@ namespace AiBA.Gameplay
             {
                 runId = runId, tick = Tick, lastEventSequence = lastEvent, remainingTicks = RemainingTicks,
                 level = runId == 0 ? 0 : levelIndex + 1, totalScore = Score, paused = paused, phase = phase,
+                releasePending = ReleasePending,
                 shotId = latest?.Id ?? shotId,
                 ballPosition = position
             };

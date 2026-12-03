@@ -1,5 +1,5 @@
 {
   "name": "AiBA.Tests.Integration.Editor",
-  "references": ["AiBA.Contracts", "AiBA.Bootstrap", "AiBA.Runtime", "AiBA.Gameplay"],
+  "references": ["AiBA.Contracts", "AiBA.Bootstrap", "AiBA.Runtime", "AiBA.Gameplay", "AiBA.Presentation"],
   "includePlatforms": ["Editor"]
 }

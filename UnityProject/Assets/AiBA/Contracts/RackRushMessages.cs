@@ -44,6 +44,7 @@ namespace AiBA.Contracts
         public int level;
         public int totalScore;
         public bool paused;
+        public bool releasePending;
         public RackRushPhase phase;
         public int shotId;
         public CourtPoint ballPosition;
