@@ -28,8 +28,9 @@ function referenceTrajectories() {
     if (!remaining.delete(shot.kind)) continue;
 
     results[shot.kind] = {
-      input: { start, ...options },
+      input: { start, ...options, luck: options.luck ?? -1 },
       initialVelocity: launch.v,
+      initialSpin: launch.w,
       made: shot.made,
       events: shot.events.map(({ type, t }) => ({ type, seconds: quantize(t) })),
       points: [0, 0.25, 0.5, 0.75, 1, 1.25].map(seconds => {
@@ -41,6 +42,16 @@ function referenceTrajectories() {
   }
   assert.deepEqual([...remaining], [], "all reference outcome types must be present");
   return results;
+}
+
+export function referenceLaunches() {
+  const spots = [[0, 2.6, -0.96], [-6.6, 2.6, -5.9], [5, 2.6, -2.9]];
+  return Object.entries(physics.DIFF_MAPS).flatMap(([difficulty, map]) => spots.map((start, i) => {
+    const tf = 0.78 + Math.hypot(start[0] - physics.GEOM.rim.x, start[2] - physics.GEOM.rim.z) * 0.062;
+    const input = { start, tf, u: [-1.25, 0.3, 1.4][i], lat: 0.02, noise: -0.4, luck: 0.48, difficulty };
+    const launch = physics.launch(start, { ...input, map });
+    return { input, initialVelocity: launch.v, initialSpin: launch.w };
+  }));
 }
 
 export async function captureRackRushReference(page) {
@@ -159,7 +170,7 @@ export async function captureRackRushReference(page) {
   assert.equal(retry.level, 1);
   assert.equal(retry.previousRecordCleared, true);
   assert.ok(retry.stock > 0);
-  const output = { source: { baselineWebSha, seed, ...setup }, observations, advance, end, retry, trajectory };
+  const output = { source: { baselineWebSha, seed, ...setup }, observations, advance, end, retry, trajectory, launchCalibration: referenceLaunches() };
   if (process.env.AIBA_RACK_REFERENCE_OUT) {
     await fs.writeFile(process.env.AIBA_RACK_REFERENCE_OUT, JSON.stringify(output, null, 2) + "\n");
   }

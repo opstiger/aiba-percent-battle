@@ -23,3 +23,29 @@ AIBA_RACK_REFERENCE_OUT=/tmp/aiba-rack-rush-web.json node scripts/rng-determinis
 ```
 
 Unity 球物理对照使用同一米制坐标。空心、打板、涮筐进、弹出和未命中的布尔结果及碰撞事件顺序应一致。固定采样点误差预算为球心距离 5 毫米，入网或结算事件时间误差预算为 1 个 60Hz 逻辑步。出手步必须与同一步的事件和快照一致，跨引擎不以浏览器轮询到的剩余秒数或实际帧时间作逐值断言。按测试场景对比计分、花球、暂停冻结和重试清零。
+
+## 室内 C# 球路对照 CORE-01
+
+独立 C# 玩法模块可用 IndoorShotLauncher 从标准出手点、飞行时间、标准化力度误差和调用方提供的横向误差及随机样本生成初速与旋转。IndoorBallFlight 根据相同输入计算事件和可取样的轨迹。样例覆盖室内软筐和三档难度。持球动画、重力场景变体及整局状态由后续接入验收。
+
+在 Unity 批处理中执行 AiBA.Tests.Integration.IndoorBallFlightCheck.Run。它读取本页的网页数据，比较三档难度的九组出手输入，以及五种球路的比赛结果、碰撞顺序、事件时刻和轨迹采样点。
+
+## Classic Rack Rush 隔离对局 CORE-02
+
+玩法层接收 CTR-01 指令。每次开始或重试使用递增的 `runId`、`sequence=1`、`tick=0`。之后按当前 `Tick` 提交指令，由调用方每秒调用 60 次 `Advance()`。表现层读取 `Snapshot()` 和按序发布的 `Notices`，消费后调用 `ClearNotices()`。可开投与球架库存分别由 `CanShoot` 和 `RackStock` 提供。比赛结算由 `LevelResults` 提供。暂停冻结比赛时间、供球和球路，输入时钟继续推进。
+
+执行 `AiBA.Tests.Integration.ClassicRackRushCheck.Run`，对照冻结网页的随机数值、normal 首关 10 投 22 分和第二关无出手超时。测试另外覆盖花球、暂停供球、压哨成功计入结算、退出菜单后再开局，以及用固定力度跑通六个回合，包括 Final Rush。测试采用固定室内出手点和蓄力参数。真实触控、动作驱动的供球节奏及进阶关打隐藏力度条的显示规则随场景接入验证。
+
+## INT-01 训练馆正式对局接线
+
+TrainingGymRackRushDriver 装配一个真实 Classic Rack Rush 对局，接收现有 RackRushCommandAdapter 事件，并将结果交给 RackRushScenePresenter。默认原型用网页冻结样本的室内弧顶、库里出手参数和 normal 难度。进入真实模式时，驱动停用旧样例循环。
+
+- 将组件加到场景现有的触控和篮球显示节点，同一个节点保留 RackRushCommandAdapter 和 RackRushScenePresenter。将同一颗手持球绑定到 TrainingGymRackRushDriver 的 heldBallVisual。飞行球继续使用 presenter 现有引用。
+- HUD 的开始、重试和退出使用 StartInteractiveRun、RetryInteractiveRun 和 QuitToMenu。暂停和恢复仍由触控适配器发指令。HUD 从 IsInMenu、IsResultVisible、Session.Current 和 Session 的各字段取真实状态。
+- 真实蓄力显示读取 Session.Charge01 和 Session.PowerMeterVisible。第三关经过十秒后隐藏力度条，第四关出手五次后隐藏，第五关和最终回合始终隐藏。Session.RackStock 表示架上实体球数。准备状态读取 Session.CanShoot，松手后的短暂待离手状态读取 Session.ReleasePending。手中花球标识读取 Session.IsMoneyBallInHand，包含这段待离手时间。关卡目标、当前关分数及最终结算分别读取 LevelTarget、LevelScore 和 LevelResults。
+- 驱动会在 BallReleased 当步用手持球的位置显示出手，并在接下来约 0.25 到 0.50 秒平滑贴合物理球路。球的位置与命中判定仍从标准出手点开始计算。驱动复用 presenter 的飞行球作为外观模板，连续投出时会复用其他飞行球显示对象。场景交付只需设置原有的手持球与飞行球引用。
+- 这版真实玩法固定为弧顶的室内 Classic。正式 HUD 需要将该模式的投篮点控件固定在弧顶，并根据 Session.RackStock 更新实体球架。角色及手持球的绑定姿势在正式场景复核。
+
+Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.Run。回归在训练馆场景的测试实例上安装正式组件，验证真实计时、拒绝过早输入、命中、未命中、后台暂停、双球并行、超时和重试。检查包括待离手仍持球、离手时画面位置贴合手部、飞行与备球并存、两颗飞行球独立结算和回收。可设置 AIBA_TRAINING_GYM_CAPTURE 输出比赛机位和侧面截图。
+
+正式场景交付使用 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.RunWiredScene。它直接打开 Git 中保存的场景，检查唯一启用的真实驱动、触控、飞行球以及同一颗手持球，然后复跑实际对局。通过此项后，从游戏内的开始按钮手动再走一遍，确认 HUD 的目标、球架、暂停、结果页和重试都读取真实对局。
