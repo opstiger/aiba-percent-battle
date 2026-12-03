@@ -1,0 +1,9 @@
+{
+  "name": "AiBA.Gameplay",
+  "rootNamespace": "AiBA.Gameplay",
+  "references": [
+    "AiBA.Contracts"
+  ],
+  "noEngineReferences": true,
+  "autoReferenced": true
+}

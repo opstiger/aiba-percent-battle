@@ -1,0 +1,8 @@
+{
+  "name": "AiBA.Runtime",
+  "rootNamespace": "AiBA.Runtime",
+  "references": [
+    "AiBA.Contracts"
+  ],
+  "autoReferenced": true
+}
