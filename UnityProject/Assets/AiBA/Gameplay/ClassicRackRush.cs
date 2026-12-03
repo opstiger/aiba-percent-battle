@@ -214,12 +214,14 @@ namespace AiBA.Gameplay
             var phase = finished ? RackRushPhase.Finished : between ? RackRushPhase.BetweenLevels :
                 charging ? RackRushPhase.Charging : latest != null ? RackRushPhase.Flight :
                 CanShoot ? RackRushPhase.Ready : RackRushPhase.WaitingForBall;
+            var position = latest == null || latest.StartTick == simTick ? settings.Origin
+                : latest.Ball.SampleAt(SecondsSince(latest.StartTick)).Position;
             return new RackRushSnapshot
             {
                 runId = runId, tick = Tick, lastEventSequence = lastEvent, remainingTicks = RemainingTicks,
                 level = runId == 0 ? 0 : levelIndex + 1, totalScore = Score, paused = paused, phase = phase,
                 shotId = latest?.Id ?? shotId,
-                ballPosition = latest == null ? settings.Origin : latest.Ball.SampleAt(SecondsSince(latest.StartTick)).Position
+                ballPosition = position
             };
         }
 
