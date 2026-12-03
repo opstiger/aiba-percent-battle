@@ -130,6 +130,51 @@ namespace AiBA.Tests.Presentation
             Require(maxSlide <= 5.0f, $"Backstep stance-foot slide {maxSlide:F2}mm exceeded 5mm budget");
             Require(armCrossFrames == 0, $"Detected {armCrossFrames} arm-crossing-torso frames");
 
+            // Mirror Codex AvatarSoleContactCheck: 60-interval SkinnedMeshRenderer.BakeMesh check on grounded phases
+            var floorObj = GameObject.Find("MapleCourtFloor");
+            float floorY = floorObj != null ? floorObj.GetComponent<Renderer>().bounds.max.y : 0f;
+            var groundedPhases = new[] { AvatarShotPhase.Catch, AvatarShotPhase.Charge, AvatarShotPhase.Land, AvatarShotPhase.Backstep };
+            var baked = new Mesh();
+            var verts = new List<Vector3>(4096);
+            try
+            {
+                foreach (var ctrl in new[] { star30, nvidia23 })
+                {
+                    var profile = ctrl.GetComponent<AvatarBodyProfile>();
+                    var skins = ctrl.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    foreach (var gp in groundedPhases)
+                    {
+                        float minH = float.PositiveInfinity;
+                        float maxH = float.NegativeInfinity;
+                        ctrl.ResetBackstepTracker();
+                        for (int s = 0; s <= 60; s++)
+                        {
+                            ctrl.EvaluatePhase(gp, s / 60f, new Vector3(0f, 0f, -0.8f), Quaternion.identity);
+                            float lowest = float.PositiveInfinity;
+                            foreach (var sk in skins)
+                            {
+                                sk.BakeMesh(baked);
+                                baked.GetVertices(verts);
+                                foreach (var v in verts)
+                                {
+                                    float hy = sk.transform.TransformPoint(v).y - floorY;
+                                    if (hy < lowest) lowest = hy;
+                                }
+                            }
+                            if (lowest < minH) minH = lowest;
+                            if (lowest > maxH) maxH = lowest;
+                        }
+                        Debug.Log($"[AiBA][AVA-01][BakeMesh] {profile.modelId} {gp}: {minH * 1000f:F2}..{maxH * 1000f:F2} mm from floor");
+                        Require(minH >= -profile.groundToleranceMeters && maxH <= profile.groundToleranceMeters,
+                            $"BakeMesh sole outside tolerance for {profile.modelId} {gp}: {minH * 1000f:F2}..{maxH * 1000f:F2} mm");
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(baked);
+            }
+
             var report = new Report
             {
                 totalFramesEvaluated = allFrames.Count,

@@ -46,6 +46,9 @@ namespace AiBA.Runtime
 
         private readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Quaternion> restLocalRot = new Dictionary<string, Quaternion>();
+        private SkinnedMeshRenderer[] cachedSkins;
+        private Mesh bakedSoleMesh;
+        private readonly List<Vector3> bakedVerts = new List<Vector3>(4096);
         private bool initialized;
 
         private bool hasPrevStanceFoot;
@@ -79,7 +82,19 @@ namespace AiBA.Runtime
                     restLocalRot[key] = t.localRotation;
                 }
             }
+            cachedSkins = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (bakedSoleMesh == null) bakedSoleMesh = new Mesh();
             initialized = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (bakedSoleMesh != null)
+            {
+                if (Application.isPlaying) Destroy(bakedSoleMesh);
+                else DestroyImmediate(bakedSoleMesh);
+                bakedSoleMesh = null;
+            }
         }
 
         public void ResetBackstepTracker()
@@ -89,7 +104,7 @@ namespace AiBA.Runtime
             lastStanceSlideMm = 0f;
         }
 
-        public AvatarFrameTelemetry EvaluatePhase(AvatarShotPhase phase, float t, Vector3 anchorWorldPos, Quaternion anchorWorldRot)
+        public AvatarFrameTelemetry EvaluatePhase(AvatarShotPhase phase, float t, Vector3 anchorWorldPos, Quaternion anchorWorldRot, bool controlBallVisibility = true)
         {
             InitializeIfNeeded();
             currentPhase = phase;
@@ -237,7 +252,7 @@ namespace AiBA.Runtime
             }
 
             // Position basketball cleanly in shooting pocket / release fingertips
-            PositionHeldBall(ballHeld, phase);
+            PositionHeldBall(ballHeld, phase, controlBallVisibility);
 
             return CollectTelemetry(phase, phaseProgress, jumpY, ballHeld);
         }
@@ -258,11 +273,11 @@ namespace AiBA.Runtime
             b.rotation = delta * b.rotation;
         }
 
-        private void PositionHeldBall(bool ballHeld, AvatarShotPhase phase)
+        private void PositionHeldBall(bool ballHeld, AvatarShotPhase phase, bool controlVisibility)
         {
             if (bodyProfile == null || bodyProfile.heldBall == null) return;
-            bodyProfile.heldBall.gameObject.SetActive(ballHeld);
-            if (!ballHeld) return;
+            if (controlVisibility) bodyProfile.heldBall.gameObject.SetActive(ballHeld);
+            if (!ballHeld || !bodyProfile.heldBall.gameObject.activeSelf) return;
 
             Transform rh = GetBone("RightHandMiddle1") ?? GetBone("RightHand");
             Transform lh = GetBone("LeftHandMiddle1") ?? GetBone("LeftHand");
@@ -379,17 +394,25 @@ namespace AiBA.Runtime
 
         private float GetLowestFootSoleY()
         {
-            Transform lf = GetBone("LeftFoot");
-            Transform rf = GetBone("RightFoot");
-            Transform lt = GetBone("LeftToeBase");
-            Transform rt = GetBone("RightToeBase");
-            float minY = float.MaxValue;
-            // Ankle bone sits ~0.115m above shoe sole bottom; toe joint sits ~0.045m above sole bottom.
-            if (lf != null) minY = Mathf.Min(minY, lf.position.y - 0.115f);
-            if (rf != null) minY = Mathf.Min(minY, rf.position.y - 0.115f);
-            if (lt != null) minY = Mathf.Min(minY, lt.position.y - 0.045f);
-            if (rt != null) minY = Mathf.Min(minY, rt.position.y - 0.045f);
-            if (minY < float.MaxValue) return minY;
+            // Exact skinned-vertex sole height (matches web hullMinY & Codex AvatarSoleContactCheck BakeMesh).
+            if (cachedSkins != null && cachedSkins.Length > 0 && bakedSoleMesh != null)
+            {
+                float minY = float.PositiveInfinity;
+                for (int i = 0; i < cachedSkins.Length; i++)
+                {
+                    var skin = cachedSkins[i];
+                    if (skin == null || !skin.gameObject.activeInHierarchy) continue;
+                    skin.BakeMesh(bakedSoleMesh);
+                    bakedSoleMesh.GetVertices(bakedVerts);
+                    Transform st = skin.transform;
+                    for (int v = 0; v < bakedVerts.Count; v++)
+                    {
+                        float wy = st.TransformPoint(bakedVerts[v]).y;
+                        if (wy < minY) minY = wy;
+                    }
+                }
+                if (minY < float.PositiveInfinity) return minY;
+            }
             return bodyProfile != null ? bodyProfile.ComputeRendererMinY() : transform.position.y;
         }
 
