@@ -113,9 +113,15 @@ namespace AiBA.Tests.Integration
             commands.RequestBeginCharge();
             Step(41);
             commands.RequestRelease();
-            Step(6);
+            Step(5);
+            Require(held.activeSelf && session.ReleasePending && presenter.BallReleasedTriggerCount == 0,
+                "the committed shot must remain visible in the hand until release");
+            var handPosition = held.transform.position;
+            Step(1);
             Require(presenter.BallReleasedTriggerCount == 1 && presenter.FlightBallTransform.gameObject.activeSelf && !held.activeSelf,
                 "first shot released from the live core");
+            Require(Vector3.Distance(presenter.FlightBallTransform.position, handPosition) < 0.001f,
+                "the visible ball must leave the hand on the exact release tick");
             commands.RequestBeginCharge();
             Require(!commands.IsHoldingCharge, "a press before supply is ready must not latch the command adapter");
 
@@ -131,17 +137,38 @@ namespace AiBA.Tests.Integration
             Step(27);
             Require(held.activeSelf && presenter.FlightBallTransform.gameObject.activeSelf && session.CanShoot,
                 "live scene must display the held ball and the previous flight at the same time");
-            CaptureIfRequested();
+            Require(Vector3.Distance(presenter.FlightBallTransform.position,
+                RackRushScenePresenter.ToVector3(session.Current.ballPosition)) < 0.001f,
+                "the first ball's visible position must converge to the physical trajectory");
+            CaptureIfRequested("Held");
 
-            Step(240);
-            Require(presenter.TotalScore == 2 && session.Attempts == 1 && session.Makes == 1,
-                "well-timed shot must score once");
             commands.RequestBeginCharge();
             Step(1);
             commands.RequestRelease();
-            Step(240);
+            handPosition = held.transform.position;
+            Step(6);
+            var extra = presenter.FlightBallTransform.parent.Find("RackRushFlight2");
+            Require(extra != null && extra.gameObject.activeSelf && presenter.FlightBallTransform.gameObject.activeSelf,
+                "two shots must keep distinct visible balls in flight");
+            Require(Vector3.Distance(extra.position, handPosition) < 0.001f &&
+                Vector3.Distance(extra.position, presenter.FlightBallTransform.position) > 0.1f,
+                "the second ball must start at the hand while the first keeps its own position");
+
+            Step(12);
+            CaptureIfRequested("Overlap");
+            commands.RequestPause();
+            var firstPaused = presenter.FlightBallTransform.position;
+            var secondPaused = extra.position;
+            Step(60);
+            Require(Vector3.Distance(presenter.FlightBallTransform.position, firstPaused) < 0.001f &&
+                Vector3.Distance(extra.position, secondPaused) < 0.001f, "pause must freeze both flying balls");
+            commands.RequestResume();
+            // A short shot can start and remain below rim height, reaching the terminal decision.
+            Step(365);
             Require(presenter.TotalScore == 2 && session.Attempts == 2 && session.Makes == 1,
-                "early release must miss");
+                "one made shot and one miss must score exactly two points");
+            Require(presenter.ShotResolvedTriggerCount == 2 && !extra.gameObject.activeSelf,
+                "each shot must settle once and the extra flight visual must be recycled");
 
             Step(1800);
             Require(driver.IsResultVisible && session.LevelResults.Count == 1 && !session.LevelResults[0].Passed,
@@ -154,7 +181,7 @@ namespace AiBA.Tests.Integration
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
         }
 
-        private static void CaptureIfRequested()
+        private static void CaptureIfRequested(string stage)
         {
             var output = Environment.GetEnvironmentVariable("AIBA_TRAINING_GYM_CAPTURE");
             if (string.IsNullOrEmpty(output)) return;
@@ -176,7 +203,7 @@ namespace AiBA.Tests.Integration
                     RenderTexture.active = render;
                     pixels.ReadPixels(new Rect(0, 0, render.width, render.height), 0, 0);
                     pixels.Apply();
-                    File.WriteAllBytes(Path.Combine(output, $"{preset}.png"), pixels.EncodeToPNG());
+                    File.WriteAllBytes(Path.Combine(output, $"{stage}-{preset}.png"), pixels.EncodeToPNG());
                 }
             }
             finally

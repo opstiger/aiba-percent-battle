@@ -25,6 +25,8 @@ namespace AiBA.Bootstrap
         public bool AcceptsInput => active && !match.IsFinished;
         public bool CanShoot => AcceptsInput && match.CanShoot;
         public bool HasHeldBall => active && match.HasHeldBall;
+        public bool ReleasePending => active && match.ReleasePending;
+        public bool IsMoneyBallInHand => active && match.IsMoneyBallInHand;
         public bool BallInFlight => active && match.BallInFlight;
         public double Charge01 => active ? match.Power / 100 : 0;
         public bool PowerMeterVisible => active && match.PowerMeterVisible;
@@ -35,6 +37,12 @@ namespace AiBA.Bootstrap
         public int LevelTarget => match.LevelTarget;
         public bool Completed => match.Completed;
         public IReadOnlyList<RackRushLevelResult> LevelResults => match.LevelResults;
+
+        public void CopyFlightPoses(List<RackRushFlightPose> destination)
+        {
+            if (active) match.CopyFlightPoses(destination);
+            else destination.Clear();
+        }
 
         public bool TryApply(RackRushCommand command)
         {

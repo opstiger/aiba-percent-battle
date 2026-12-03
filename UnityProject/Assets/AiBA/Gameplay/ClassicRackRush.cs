@@ -45,6 +45,22 @@ namespace AiBA.Gameplay
         }
     }
 
+    public readonly struct RackRushFlightPose
+    {
+        public readonly int ShotId;
+        public readonly CourtPoint Position;
+        public readonly double AgeSeconds;
+        public readonly double ApproachSeconds;
+
+        internal RackRushFlightPose(int shotId, CourtPoint position, double ageSeconds, double approachSeconds)
+        {
+            ShotId = shotId;
+            Position = position;
+            AgeSeconds = ageSeconds;
+            ApproachSeconds = approachSeconds;
+        }
+    }
+
     /// <summary>Fixed-step indoor Classic Rack Rush. The caller owns input and animation.</summary>
     public sealed class ClassicRackRush
     {
@@ -110,6 +126,8 @@ namespace AiBA.Gameplay
             _ => false
         });
         public bool HasHeldBall => held && !finished && !between && RemainingTicks > 0;
+        public bool ReleasePending => pending.HasValue;
+        public bool IsMoneyBallInHand => (HasHeldBall || ReleasePending) && NextShotIsMoneyBall;
         public bool BallInFlight => flights.Count != 0;
         public bool IsFinished => finished;
         public bool CanShoot => HasHeldBall && !paused && !charging;
@@ -225,14 +243,23 @@ namespace AiBA.Gameplay
 
         public void ClearNotices() => notices.Clear();
 
+        public void CopyFlightPoses(List<RackRushFlightPose> destination)
+        {
+            destination.Clear();
+            foreach (var shot in flights)
+            {
+                var age = SecondsSince(shot.StartTick);
+                destination.Add(new RackRushFlightPose(shot.Id, PositionAt(shot, age), age, shot.ApproachSeconds));
+            }
+        }
+
         public RackRushSnapshot Snapshot()
         {
             var latest = flights.Count == 0 ? null : flights[flights.Count - 1];
             var phase = finished ? RackRushPhase.Finished : between ? RackRushPhase.BetweenLevels :
                 charging ? RackRushPhase.Charging : latest != null ? RackRushPhase.Flight :
                 CanShoot ? RackRushPhase.Ready : RackRushPhase.WaitingForBall;
-            var position = latest == null || latest.StartTick == simTick ? settings.Origin
-                : latest.Ball.SampleAt(SecondsSince(latest.StartTick)).Position;
+            var position = latest == null ? settings.Origin : PositionAt(latest, SecondsSince(latest.StartTick));
             return new RackRushSnapshot
             {
                 runId = runId, tick = Tick, lastEventSequence = lastEvent, remainingTicks = RemainingTicks,
@@ -276,10 +303,11 @@ namespace AiBA.Gameplay
             Publish(RackRushEvent.BallReady, shotId, settings.Origin);
         }
 
+        private bool NextShotIsMoneyBall => (levelAttempts + 1) % 5 == 0;
+
         private void QueueRelease()
         {
-            var money = (levelAttempts + 1) % 5 == 0;
-            var worth = (money ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0);
+            var worth = (NextShotIsMoneyBall ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0);
             pending = new PendingRelease(simTick + ReleaseDelayTicks, Power, worth);
             held = charging = false;
         }
@@ -301,14 +329,16 @@ namespace AiBA.Gameplay
             var ball = IndoorBallFlight.Simulate(settings.Origin, launch.Velocity, launch.Spin);
             BallFlightEvent scoreEvent = null;
             var scoreKind = ball.Made ? BallEventKind.Made : BallEventKind.Decided;
+            double? approach = null;
             foreach (var notice in ball.Events)
             {
-                if (notice.Kind != scoreKind) continue;
-                scoreEvent = notice;
-                break;
+                if (notice.Kind is BallEventKind.Rim or BallEventKind.Board or BallEventKind.Connector
+                    or BallEventKind.Net or BallEventKind.Made or BallEventKind.Decided)
+                    approach ??= notice.Seconds;
+                if (notice.Kind == scoreKind) scoreEvent ??= notice;
             }
             if (scoreEvent == null) throw new InvalidOperationException("Ball flight has no scoring decision.");
-            flights.Add(new ActiveShot(shotId, simTick, next.Value, ball, scoreEvent));
+            flights.Add(new ActiveShot(shotId, simTick, next.Value, ball, scoreEvent, approach ?? scoreEvent.Seconds));
             var feedDelay = Math.Max(.06, Levels[levelIndex].FeedSeconds -
                 settings.IdealPower / Math.Max(1, settings.ChargeRate) - PickupSeconds);
             nextPickup = simTick + TicksFor(feedDelay + PickupSeconds);
@@ -341,6 +371,9 @@ namespace AiBA.Gameplay
                 runId = runId, sequence = ++lastEvent, tick = Tick, kind = kind,
                 shotId = id, ballPosition = position, made = made, points = points
             });
+
+        private CourtPoint PositionAt(ActiveShot shot, double age)
+            => age == 0 ? settings.Origin : shot.Ball.SampleAt(age).Position;
 
         private double SecondsSince(int start) => (simTick - start) / (double)TicksPerSecond;
         private static int TicksFor(double seconds) => (int)Math.Ceiling(seconds * TicksPerSecond);
@@ -375,14 +408,16 @@ namespace AiBA.Gameplay
             public readonly int Id, StartTick, Value;
             public readonly BallFlight Ball;
             public readonly BallFlightEvent ScoreEvent;
+            public readonly double ApproachSeconds;
             public bool Resolved;
-            public ActiveShot(int id, int startTick, int value, BallFlight ball, BallFlightEvent scoreEvent)
+            public ActiveShot(int id, int startTick, int value, BallFlight ball, BallFlightEvent scoreEvent, double approachSeconds)
             {
                 Id = id;
                 StartTick = startTick;
                 Value = value;
                 Ball = ball;
                 ScoreEvent = scoreEvent;
+                ApproachSeconds = approachSeconds;
             }
         }
     }

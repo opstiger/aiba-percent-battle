@@ -42,9 +42,10 @@ TrainingGymRackRushDriver 装配一个真实 Classic Rack Rush 对局，接收�
 
 - 将组件加到场景现有的触控和篮球显示节点，同一个节点保留 RackRushCommandAdapter 和 RackRushScenePresenter。将同一颗手持球绑定到 TrainingGymRackRushDriver 的 heldBallVisual。飞行球继续使用 presenter 现有引用。
 - HUD 的开始、重试和退出使用 StartInteractiveRun、RetryInteractiveRun 和 QuitToMenu。暂停和恢复仍由触控适配器发指令。HUD 从 IsInMenu、IsResultVisible、Session.Current 和 Session 的各字段取真实状态。
-- 真实蓄力显示读取 Session.Charge01 和 Session.PowerMeterVisible。第三关经过十秒后隐藏力度条，第四关出手五次后隐藏，第五关和最终回合始终隐藏。Session.RackStock 表示架上实体球数，手上预备球单独由 HasHeldBall 表示。上一球可以继续飞行。关卡目标、当前关分数及最终结算分别读取 LevelTarget、LevelScore 和 LevelResults。
-- 这版真实玩法固定为弧顶的室内 Classic。正式 HUD 需要将该模式的投篮点控件与实际出手参数保持一致，并将球架画面绑定到真实库存。角色出手对齐在正式场景复核。
+- 真实蓄力显示读取 Session.Charge01 和 Session.PowerMeterVisible。第三关经过十秒后隐藏力度条，第四关出手五次后隐藏，第五关和最终回合始终隐藏。Session.RackStock 表示架上实体球数。准备状态读取 Session.CanShoot，松手后的短暂待离手状态读取 Session.ReleasePending。手中花球标识读取 Session.IsMoneyBallInHand，包含这段待离手时间。关卡目标、当前关分数及最终结算分别读取 LevelTarget、LevelScore 和 LevelResults。
+- 驱动会在 BallReleased 当步用手持球的位置显示出手，并在接下来约 0.25 到 0.50 秒平滑贴合物理球路。球的位置与命中判定仍从标准出手点开始计算。驱动复用 presenter 的飞行球作为外观模板，连续投出时会复用其他飞行球显示对象。场景交付只需设置原有的手持球与飞行球引用。
+- 这版真实玩法固定为弧顶的室内 Classic。正式 HUD 需要将该模式的投篮点控件固定在弧顶，并根据 Session.RackStock 更新实体球架。角色及手持球的绑定姿势在正式场景复核。
 
-Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.Run。回归在训练馆场景的测试实例上安装正式组件，验证真实计时、拒绝过早输入、命中、未命中、后台暂停、两球并存、超时和重试。可设置 AIBA_TRAINING_GYM_CAPTURE 输出比赛机位和侧面截图。
+Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.Run。回归在训练馆场景的测试实例上安装正式组件，验证真实计时、拒绝过早输入、命中、未命中、后台暂停、双球并行、超时和重试。检查包括待离手仍持球、离手时画面位置贴合手部、飞行与备球并存、两颗飞行球独立结算和回收。可设置 AIBA_TRAINING_GYM_CAPTURE 输出比赛机位和侧面截图。
 
 正式场景交付使用 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.RunWiredScene。它直接打开 Git 中保存的场景，检查唯一启用的真实驱动、触控、飞行球以及同一颗手持球，然后复跑实际对局。通过此项后，从游戏内的开始按钮手动再走一遍，确认 HUD 的目标、球架、暂停、结果页和重试都读取真实对局。

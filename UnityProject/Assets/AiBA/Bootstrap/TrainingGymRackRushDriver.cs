@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AiBA.Contracts;
 using AiBA.Gameplay;
 using AiBA.Runtime;
@@ -16,6 +17,9 @@ namespace AiBA.Bootstrap
         private RackRushCommandAdapter commands;
         private RackRushScenePresenter presenter;
         private RackRushSession session;
+        private readonly List<RackRushFlightPose> flightPoses = new();
+        private readonly List<Transform> extraFlightBalls = new();
+        private readonly Dictionary<int, Vector3> releaseOffsets = new();
 
         public RackRushSession Session => session;
         public bool IsInMenu { get; private set; } = true;
@@ -53,6 +57,12 @@ namespace AiBA.Bootstrap
             IsInMenu = true;
             if (commands != null) commands.SyncClockTick(0, false, false);
             if (presenter != null) SyncBalls();
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var flight in extraFlightBalls)
+                if (flight != null) Destroy(flight.gameObject);
         }
 
         private void Update() => Advance(Time.deltaTime);
@@ -97,23 +107,59 @@ namespace AiBA.Bootstrap
         private void HandleSnapshot(RackRushSnapshot snapshot)
         {
             if (snapshot.runId > presenter.ActiveRunId)
+            {
+                releaseOffsets.Clear();
                 presenter.BeginRun(snapshot.runId, ClassicRackRush.TicksPerSecond);
+            }
             presenter.TryApplySnapshot(snapshot);
             commands.SyncClockTick(snapshot.tick, session.AcceptsInput, snapshot.paused);
         }
 
-        private void HandleNotice(RackRushNotice notice) => presenter.TryApplyNotice(notice);
+        private void HandleNotice(RackRushNotice notice)
+        {
+            if (notice.kind == RackRushEvent.BallReleased && heldBallVisual != null)
+                releaseOffsets[notice.shotId] = heldBallVisual.transform.position -
+                    RackRushScenePresenter.ToVector3(notice.ballPosition);
+            presenter.TryApplyNotice(notice);
+        }
 
         private void SyncBalls()
         {
-            var flight = presenter.FlightBallTransform;
-            if (flight != null)
+            if (heldBallVisual != null)
+                heldBallVisual.SetActive(session.HasHeldBall || session.ReleasePending);
+
+            var template = presenter.FlightBallTransform;
+            if (template == null) return;
+            session.CopyFlightPoses(flightPoses);
+            template.gameObject.SetActive(flightPoses.Count != 0);
+
+            for (var i = 0; i < flightPoses.Count; i++)
             {
-                flight.gameObject.SetActive(session.BallInFlight);
-                if (session.BallInFlight)
-                    flight.position = RackRushScenePresenter.ToVector3(session.Current.ballPosition);
+                if (i > extraFlightBalls.Count)
+                {
+                    var extra = Instantiate(template, template.parent);
+                    extra.name = $"RackRushFlight{i + 1}";
+                    extraFlightBalls.Add(extra);
+                }
+
+                var pose = flightPoses[i];
+                var flight = i == 0 ? template : extraFlightBalls[i - 1];
+                var position = RackRushScenePresenter.ToVector3(pose.Position);
+                if (releaseOffsets.TryGetValue(pose.ShotId, out var offset))
+                {
+                    // Match the frozen web flight. Only the rendered ball starts at the hand.
+                    var fadeSeconds = Mathf.Clamp((float)pose.ApproachSeconds * 0.4f, 0.25f, 0.5f);
+                    var progress = Mathf.Clamp01((float)pose.AgeSeconds / fadeSeconds);
+                    position += offset * (1 - Mathf.SmoothStep(0, 1, progress));
+                    if (progress >= 1) releaseOffsets.Remove(pose.ShotId);
+                }
+                flight.position = position;
+                flight.gameObject.SetActive(true);
             }
-            if (heldBallVisual != null) heldBallVisual.SetActive(session.HasHeldBall);
+
+            for (var i = Mathf.Max(0, flightPoses.Count - 1); i < extraFlightBalls.Count; i++)
+                extraFlightBalls[i].gameObject.SetActive(false);
+            if (flightPoses.Count == 0) releaseOffsets.Clear();
         }
     }
 }

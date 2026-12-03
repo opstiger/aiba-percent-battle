@@ -140,7 +140,11 @@ namespace AiBA.Tests.Integration
             for (var shot = 0; shot < 10; shot++)
             {
                 match.Until(() => match.Rules.CanShoot, 180, "next ball");
+                var money = (shot + 1) % 5 == 0;
+                Require(match.Rules.IsMoneyBallInHand == money, $"shot {shot + 1}: held ball color");
                 match.Shoot(ChargeTicks);
+                Require(match.Rules.ReleasePending && match.Rules.IsMoneyBallInHand == money,
+                    $"shot {shot + 1}: keep the committed ball type until release");
                 if (shot != 0) continue;
 
                 match.Until(() => match.Rules.Snapshot().phase == RackRushPhase.Flight, 10, "first ball in flight");
