@@ -1,0 +1,12 @@
+{
+  "name": "AiBA.Content.Editor",
+  "rootNamespace": "AiBA.Content.Editor",
+  "references": [
+    "AiBA.Runtime",
+    "AiBA.Presentation"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}
