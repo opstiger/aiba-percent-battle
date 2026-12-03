@@ -68,51 +68,51 @@ async function boot(page,port,mode){
   await page.waitForFunction("!G.passCatch||!G.passCatch.active",{timeout:30000});
 }
 
-function inspect(page){
-  return page.evaluate(()=>{
-    const o=player;
-    let meshes=0;
-    const arms=o.arms.map(arm=>{
-      let visible=0;arm.traverse(node=>{if(node.isMesh){meshes++;if(node.visible)visible++;}});
-      return {visible};
-    });
-    o.g.updateMatrixWorld(true);
-    const p=node=>node.getWorldPosition(new THREE.Vector3());
-    const lengths=o.arms.map((arm,index)=>({
-      upper:p(o.elbows[index]).distanceTo(p(arm)),
-      lower:p(o.handRoots[index]).distanceTo(p(o.elbows[index]))
-    }));
-    return {
-      mode:document.documentElement.dataset.aibaShotAnimation,
-      apiMode:typeof AIBA_SHOT_ANIMATION_MODE!=="undefined"?AIBA_SHOT_ANIMATION_MODE:null,
-      tstage:typeof AIBASetShotAnimationMode==="function",
-      tstageEnabled:typeof AIBAShotAnimation!=="undefined"&&AIBAShotAnimation.isTstage(),
-      releaseFeetEnabled:typeof AIBAShotAnimation!=="undefined"&&AIBAShotAnimation.isReleaseFeet(),
-      clip:typeof AIBA_TSTAGE_MOTION_PACK!=="undefined"&&AIBA_TSTAGE_MOTION_PACK.clips&&AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle
-        ?{duration:AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle.duration,frames:AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle.keyframes.length}:null,
-      gameState:{state:G.state,canShoot:!!G.canShoot,charging:!!G.charging,moving:!!G.moving,walking:!!P.walking,power:G.power,jump:Number(P.jump)||0},
-      source:o.g.userData.tstageShotSource||null,
-      phase:Number.isFinite(o.g.userData.tstageShotPhase)?o.g.userData.tstageShotPhase:null,
-      duration:o.g.userData.tstageShotDuration||null,
-      releaseFeet:{
-        source:o.g.userData.releaseFeetSource||null,
-        weight:Number.isFinite(o.g.userData.releaseFeetWeight)?o.g.userData.releaseFeetWeight:null,
-        kickWeight:Number.isFinite(o.g.userData.releaseFeetKickWeight)?o.g.userData.releaseFeetKickWeight:null,
-        airborne:o.g.userData.releaseFeetAirborne===true,
-        landBlend:Number.isFinite(o.g.userData.releaseFeetLandBlend)?o.g.userData.releaseFeetLandBlend:null,
-        recover:Number.isFinite(o.g.userData.releaseFeetRecover)?o.g.userData.releaseFeetRecover:null,
-        joints:o.legs.map((leg,index)=>({hip:leg.rotation.x,knee:o.knees[index].rotation.x,ankle:o.ankles[index].rotation.x,foot:o.footRoots[index].rotation.x,toe:o.toeRoots[index].rotation.x})),
-      },
-      motionStats:typeof AIBAMotion!=="undefined"&&AIBAMotion.stats?AIBAMotion.stats():null,
-      arms,meshes,lengths,
-      legs:o.legs.map((leg,index)=>{
-        const point=node=>{const v=node.getWorldPosition(new THREE.Vector3()).applyQuaternion(o.g.getWorldQuaternion(new THREE.Quaternion()).invert());return {x:v.x,y:v.y,z:v.z};};
-        return {hip:leg.rotation.x,knee:o.knees[index].rotation.x,ankle:o.ankles[index].rotation.x,shoe:o.shoes[index].rotation.x,
-          hipPoint:point(leg),kneePoint:point(o.knees[index]),anklePoint:point(o.ankles[index])};
-      }),
-    };
+/* 同一份快照既从 Node 侧调用，也安装进页面(window.__shotInspect)供手动逐帧推进时每帧取样。 */
+const inspectShot=()=>{
+  const o=player;
+  let meshes=0;
+  const arms=o.arms.map(arm=>{
+    let visible=0;arm.traverse(node=>{if(node.isMesh){meshes++;if(node.visible)visible++;}});
+    return {visible};
   });
-}
+  o.g.updateMatrixWorld(true);
+  const p=node=>node.getWorldPosition(new THREE.Vector3());
+  const lengths=o.arms.map((arm,index)=>({
+    upper:p(o.elbows[index]).distanceTo(p(arm)),
+    lower:p(o.handRoots[index]).distanceTo(p(o.elbows[index]))
+  }));
+  return {
+    mode:document.documentElement.dataset.aibaShotAnimation,
+    apiMode:typeof AIBA_SHOT_ANIMATION_MODE!=="undefined"?AIBA_SHOT_ANIMATION_MODE:null,
+    tstage:typeof AIBASetShotAnimationMode==="function",
+    tstageEnabled:typeof AIBAShotAnimation!=="undefined"&&AIBAShotAnimation.isTstage(),
+    releaseFeetEnabled:typeof AIBAShotAnimation!=="undefined"&&AIBAShotAnimation.isReleaseFeet(),
+    clip:typeof AIBA_TSTAGE_MOTION_PACK!=="undefined"&&AIBA_TSTAGE_MOTION_PACK.clips&&AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle
+      ?{duration:AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle.duration,frames:AIBA_TSTAGE_MOTION_PACK.clips.shot_cycle.keyframes.length}:null,
+    gameState:{state:G.state,canShoot:!!G.canShoot,charging:!!G.charging,moving:!!G.moving,walking:!!P.walking,power:G.power,jump:Number(P.jump)||0},
+    source:o.g.userData.tstageShotSource||null,
+    phase:Number.isFinite(o.g.userData.tstageShotPhase)?o.g.userData.tstageShotPhase:null,
+    duration:o.g.userData.tstageShotDuration||null,
+    releaseFeet:{
+      source:o.g.userData.releaseFeetSource||null,
+      weight:Number.isFinite(o.g.userData.releaseFeetWeight)?o.g.userData.releaseFeetWeight:null,
+      kickWeight:Number.isFinite(o.g.userData.releaseFeetKickWeight)?o.g.userData.releaseFeetKickWeight:null,
+      airborne:o.g.userData.releaseFeetAirborne===true,
+      landBlend:Number.isFinite(o.g.userData.releaseFeetLandBlend)?o.g.userData.releaseFeetLandBlend:null,
+      recover:Number.isFinite(o.g.userData.releaseFeetRecover)?o.g.userData.releaseFeetRecover:null,
+      joints:o.legs.map((leg,index)=>({hip:leg.rotation.x,knee:o.knees[index].rotation.x,ankle:o.ankles[index].rotation.x,foot:o.footRoots[index].rotation.x,toe:o.toeRoots[index].rotation.x})),
+    },
+    motionStats:typeof AIBAMotion!=="undefined"&&AIBAMotion.stats?AIBAMotion.stats():null,
+    arms,meshes,lengths,
+    legs:o.legs.map((leg,index)=>{
+      const point=node=>{const v=node.getWorldPosition(new THREE.Vector3()).applyQuaternion(o.g.getWorldQuaternion(new THREE.Quaternion()).invert());return {x:v.x,y:v.y,z:v.z};};
+      return {hip:leg.rotation.x,knee:o.knees[index].rotation.x,ankle:o.ankles[index].rotation.x,shoe:o.shoes[index].rotation.x,
+        hipPoint:point(leg),kneePoint:point(o.knees[index]),anklePoint:point(o.ankles[index])};
+    }),
+  };
+};
+function inspect(page){return page.evaluate(inspectShot);}
 
 const {server,port}=await serve();
 const browser=await launchBrowser();
@@ -157,46 +157,73 @@ try{
   assert(tstageRelease.source&&tstageRelease.phase>tstageCharge.phase,"出手后 T台时间轴继续向前推进");
   assert(tstageRelease.arms.every(arm=>arm.visible>0),"T台出手阶段两侧手臂网格完整可见");
 
+  /* 这一段按固定帧长手动推进，不用墙钟。以前 kick-reach 在同一份代码上跑出 0.38/0.17/0.13，两个来源：
+     1) 没钉球星时 pregame 用 Math.random 抽人，shotStyle.kick(0.10~1.95)和蓄力速度每次都不同，
+        抽到库里/汤普森这种几乎不踢腿的必然 <.16；
+     2) waitForTimeout/waitForFunction 取样落在踢腿混入(约 5 帧)的哪一帧，取决于浏览器调度。
+     这里钉利拉德(kick .95，最接近默认 1，右手)，蓄力 25+22 帧对应原来的 420+360ms，
+     出手后逐帧推进，在真正空中(kickWeight>.5、未进落地混合、离地>.2m)的窗口里取踢腿前送最大的那一帧。 */
+  await page.addInitScript(()=>{try{localStorage.setItem("aiba_selected_star_v1","lillard");}catch(e){}});
   await boot(page,port,"release-feet");
+  await page.evaluate(`window.__shotInspect=(${inspectShot})`);
   const releaseFeetReady=await inspect(page);
   assert(releaseFeetReady.mode==="release-feet"&&releaseFeetReady.releaseFeetEnabled,
     "?shotAnim=release-feet 进入第三种下肢混合版");
   assert(!releaseFeetReady.releaseFeet.source,"第三种待机阶段保留原版 game 下肢");
-  await page.evaluate(()=>startCharge());
-  await page.waitForTimeout(420);
-  const releaseFeetCharge=await inspect(page);
+  const releaseFeetRun=await page.evaluate(()=>{
+    window.requestAnimationFrame=()=>0;
+    AIBA.runtime.service("core:game-loop").clock.getDelta=()=>1/60;
+    const step=n=>{for(let i=0;i<n;i++)window.animate();};
+    step(10);
+    if(!startCharge())return {error:"startCharge failed"};
+    step(25);
+    const charge=window.__shotInspect();
+    step(22);
+    const airborneCharge=window.__shotInspect();
+    G.power=weatherAdjustedIdeal(curShot(),true);doRelease();
+    let release=null,reach=-1,frame=-1,frames=0;
+    for(let f=0;f<120;f++){
+      window.animate();
+      const snap=window.__shotInspect(),rf=snap.releaseFeet;
+      const inAir=rf.airborne&&rf.kickWeight>.5&&!(rf.landBlend>0)&&snap.gameState.jump>.2;
+      if(!inAir){if(release)break;continue;}
+      frames++;
+      const r=Math.abs(snap.legs[0].anklePoint.z-snap.legs[1].anklePoint.z);
+      if(r>reach){release=snap;reach=r;frame=f;}
+    }
+    return {charge,airborneCharge,release,frame,frames,star:G.myStar&&G.myStar.id};
+  });
+  if(releaseFeetRun.error)throw new Error("release-feet 逐帧探针失败: "+releaseFeetRun.error);
+  const releaseFeetCharge=releaseFeetRun.charge;
   assert(!releaseFeetCharge.releaseFeet.source&&releaseFeetCharge.releaseFeet.weight===null,
     "第三种地面蓄力阶段保持原版 game 下肢，不提前踢腿");
   assert(releaseFeetCharge.arms.every(arm=>arm.visible>0),"第三种蓄力阶段两侧手臂网格完整可见");
   assert(releaseFeetCharge.legs.every(leg=>[leg.hip,leg.knee,leg.ankle,leg.shoe].every(Number.isFinite)),
     "第三种蓄力阶段下肢关节数据有限且未丢失");
 
-  /* 等到游戏物理已经越过 takeoff，再释放；验证踢腿的触发依据是真正离地，
+  /* 游戏物理已经越过 takeoff 再释放；验证踢腿的触发依据是真正离地，
      而不是“按下蓄力过了多少毫秒”。 */
-  await page.waitForTimeout(360);
-  const airborneCharge=await inspect(page);
-  assert(airborneCharge.gameState.charging&&!airborneCharge.releaseFeet.source,
+  const airborneCharge=releaseFeetRun.airborneCharge;
+  assert(airborneCharge.gameState.charging&&airborneCharge.gameState.jump>0&&!airborneCharge.releaseFeet.source,
     "第三种越过起跳点但尚未出手时仍不提前写入踢腿");
-  await page.evaluate(()=>{G.power=weatherAdjustedIdeal(curShot(),true);doRelease();});
-  /* 不用固定毫秒猜峰值：等运行时明确报告 airborne，避免浏览器调度稍慢时
-     截到刚松手、尚未起跳的旧腿姿势。 */
-  await page.waitForFunction("player.g.userData.releaseFeetAirborne===true&&player.g.userData.releaseFeetKickWeight>.5",{timeout:3000});
-  const releaseFeetRelease=await inspect(page);
+  assert(!!releaseFeetRun.release,"第三种出手后进入空中踢腿窗口");
+  const releaseFeetRelease=releaseFeetRun.release||airborneCharge;
+  console.log(`  METRIC release-feet-sample star=${releaseFeetRun.star} frame=${releaseFeetRun.frame} window=${releaseFeetRun.frames}`);
   await page.evaluate(()=>{
     const g=AIBA.runtime.service("legacy"),d=new THREE.Vector3(Math.sin(g.P.face),0,Math.cos(g.P.face)),side=new THREE.Vector3(d.z,0,-d.x);
     g.G.glideCam=true;
     g.CAM.mode=1;g.applyCamMode();
     g.rig.pos.copy(g.P.pos).addScaledVector(d,2.35).addScaledVector(side,.9);g.rig.pos.y=1.38;
     g.rig.look.copy(g.P.pos);g.rig.look.y=1.02;
+    window.animate();
   });
-  await page.waitForTimeout(80);
   await page.screenshot({path:path.join(OUT,"release-feet-air.png")});
   await page.evaluate(()=>{
     const g=AIBA.runtime.service("legacy"),d=new THREE.Vector3(Math.sin(g.P.face),0,Math.cos(g.P.face)),side=new THREE.Vector3(d.z,0,-d.x);
     g.rig.pos.copy(g.P.pos).addScaledVector(d,.45).addScaledVector(side,2.4);g.rig.pos.y=1.18;
     g.rig.look.copy(g.P.pos);g.rig.look.y=1.0;
+    window.animate();
   });
-  await page.waitForTimeout(60);
   await page.screenshot({path:path.join(OUT,"release-feet-air-side.png")});
   assert((releaseFeetRelease.releaseFeet.source==="shot_release"||releaseFeetRelease.releaseFeet.source==="release_keep_land")&&
     releaseFeetRelease.releaseFeet.airborne&&releaseFeetRelease.gameState.jump>.2&&
@@ -211,8 +238,7 @@ try{
   assert(kickReach>.16,"空中出手腿相对另一条腿有可见的前送距离");
   assert(releaseFeetRelease.arms.every(arm=>arm.visible>0),"第三种出手阶段保留原版双臂网格");
 
-  await page.evaluate(()=>AIBASetShotAnimationMode("game"));
-  await page.waitForTimeout(80);
+  await page.evaluate(()=>{AIBASetShotAnimationMode("game");for(let i=0;i<5;i++)window.animate();});
   const switched=await inspect(page);
   assert(switched.mode==="game"&&!switched.releaseFeetEnabled,"运行时可切回 game 模式");
 
