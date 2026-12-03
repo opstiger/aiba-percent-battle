@@ -13,6 +13,7 @@ namespace AiBA.Tests.Integration
     public static class TrainingGymLivePlayModeCheck
     {
         private const string Armed = "AiBA.TrainingGymLiveCheck.Armed";
+        private const string ScenePath = "Assets/AiBA/Content/Scenes/TrainingGym.unity";
         private static bool started;
         private static double deadline;
 
@@ -23,7 +24,7 @@ namespace AiBA.Tests.Integration
 
         public static void Run()
         {
-            var scene = EditorSceneManager.OpenScene("Assets/AiBA/Content/Scenes/TrainingGym.unity");
+            var scene = EditorSceneManager.OpenScene(ScenePath);
             var presenter = UnityEngine.Object.FindFirstObjectByType<RackRushScenePresenter>();
             Require(presenter != null, "TrainingGym presenter");
             var driver = presenter.gameObject.AddComponent<TrainingGymRackRushDriver>();
@@ -32,7 +33,29 @@ namespace AiBA.Tests.Integration
                 new SerializedObject(presenter).FindProperty("heldBallVisual").objectReferenceValue;
             binding.ApplyModifiedPropertiesWithoutUndo();
             EditorSceneManager.MarkSceneDirty(scene);
+            EnterPlayMode();
+        }
 
+        public static void RunWiredScene()
+        {
+            EditorSceneManager.OpenScene(ScenePath);
+            var drivers = UnityEngine.Object.FindObjectsByType<TrainingGymRackRushDriver>(FindObjectsSortMode.None);
+            Require(drivers.Length == 1 && drivers[0].enabled && drivers[0].gameObject.activeInHierarchy,
+                "The saved TrainingGym scene needs exactly one enabled TrainingGymRackRushDriver.");
+            var driver = drivers[0];
+            var presenter = driver.GetComponent<RackRushScenePresenter>();
+            Require(driver.GetComponent<RackRushCommandAdapter>() != null &&
+                presenter != null && presenter.FlightBallTransform != null,
+                "Attach the production command adapter and a presenter with a flight ball.");
+            var heldBall = new SerializedObject(driver).FindProperty("heldBallVisual").objectReferenceValue;
+            var presentedHeldBall = new SerializedObject(presenter).FindProperty("heldBallVisual").objectReferenceValue;
+            Require(heldBall != null && heldBall == presentedHeldBall,
+                "Bind the live driver and presenter to the same held ball in the saved scene.");
+            EnterPlayMode();
+        }
+
+        private static void EnterPlayMode()
+        {
             SessionState.SetBool(Armed, true);
             Watch();
             EditorApplication.EnterPlaymode();
@@ -59,8 +82,10 @@ namespace AiBA.Tests.Integration
                     AudioListener.volume = 0;
                     driver.StartInteractiveRun();
                     Require(!driver.IsInMenu && driver.Session.Current.runId == 1, "starting from the live entry must open run 1");
-                    Require(!driver.GetComponent<RackRushSampleReplayer>().enabled &&
-                        !driver.GetComponent<RackRushSampleSessionDriver>().enabled, "exactly one active rules loop");
+                    var replayer = driver.GetComponent<RackRushSampleReplayer>();
+                    var sampleDriver = driver.GetComponent<RackRushSampleSessionDriver>();
+                    Require((replayer == null || !replayer.enabled) && (sampleDriver == null || !sampleDriver.enabled),
+                        "exactly one active rules loop");
                     started = true;
                     return;
                 }

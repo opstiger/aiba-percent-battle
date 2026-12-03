@@ -46,3 +46,5 @@ TrainingGymRackRushDriver 装配一个真实 Classic Rack Rush 对局，接收�
 - 这版真实玩法固定为弧顶的室内 Classic。正式 HUD 需要将该模式的投篮点控件与实际出手参数保持一致，并将球架画面绑定到真实库存。角色出手对齐在正式场景复核。
 
 Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.Run。回归在训练馆场景的测试实例上安装正式组件，验证真实计时、拒绝过早输入、命中、未命中、后台暂停、两球并存、超时和重试。可设置 AIBA_TRAINING_GYM_CAPTURE 输出比赛机位和侧面截图。
+
+正式场景交付使用 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.RunWiredScene。它直接打开 Git 中保存的场景，检查唯一启用的真实驱动、触控、飞行球以及同一颗手持球，然后复跑实际对局。通过此项后，从游戏内的开始按钮手动再走一遍，确认 HUD 的目标、球架、暂停、结果页和重试都读取真实对局。
