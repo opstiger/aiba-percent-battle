@@ -1,3 +1,4 @@
+using System;
 using AiBA.Runtime;
 using UnityEngine;
 
@@ -10,7 +11,8 @@ namespace AiBA.Presentation
     /// </summary>
     public sealed class VisionGuideController : MonoBehaviour
     {
-        [SerializeField] private bool showDemoSwitcherInEditor = true;
+        public event Action MotionRequested;
+        public event Action TouchRequested;
 
         public VisionStateModel Model { get; } = new VisionStateModel();
 
@@ -21,6 +23,7 @@ namespace AiBA.Presentation
 
         public void SwitchToTouchFallback()
         {
+            TouchRequested?.Invoke();
             Model.TriggerTouchFallback("Switched to Touch Controls (Ready)");
         }
 
@@ -29,29 +32,55 @@ namespace AiBA.Presentation
             Model.SetCollapsedPreference(collapsed);
         }
 
+        private Rect ToggleBounds(Rect safe, float scale) =>
+            new Rect(safe.xMax - 140f * scale, safe.y + 52f * scale, 128f * scale, 30f * scale);
+
+        private Rect CardBounds(Rect safe, float scale) =>
+            new Rect(safe.x + 12f, safe.y + 96f * scale, Mathf.Min(safe.width - 28f, 236f * scale), 156f * scale);
+
+        private Rect StripBounds(Rect safe, float scale) =>
+            new Rect(safe.x + 8f, safe.y + 110f * scale, 16f * scale, 96f * scale);
+
+        private Rect SafeBounds()
+        {
+            Rect safe = Screen.safeArea;
+            return new Rect(safe.x, Screen.height - safe.yMax, safe.width, safe.height);
+        }
+
+        public bool ContainsTouch(Vector2 screenPoint)
+        {
+            if (MotionRequested == null) return false;
+            Rect safe = SafeBounds();
+            float scale = Mathf.Clamp(safe.width / 430f, 0.85f, 1.4f);
+            var point = new Vector2(screenPoint.x, Screen.height - screenPoint.y);
+            if (ToggleBounds(safe, scale).Contains(point)) return true;
+            if (Model.State == VisionSessionState.Off) return false;
+            return (Model.IsPanelCollapsed ? StripBounds(safe, scale) : CardBounds(safe, scale)).Contains(point);
+        }
+
         private void OnGUI()
         {
-            if (Model.State == VisionSessionState.Off && !showDemoSwitcherInEditor) return;
-
-            Rect safe = Screen.safeArea;
-            Rect safeGui = new Rect(safe.x, Screen.height - (safe.y + safe.height), safe.width, safe.height);
-            float scale = Mathf.Clamp(safeGui.width / 430f, 0.85f, 1.4f);
+            Rect safe = SafeBounds();
+            float scale = Mathf.Clamp(safe.width / 430f, 0.85f, 1.4f);
+            bool touchMode = Model.State == VisionSessionState.Off ||
+                Model.State == VisionSessionState.TouchFallback ||
+                Model.State == VisionSessionState.PermissionDenied;
+            if (MotionRequested != null &&
+                GUI.Button(ToggleBounds(safe, scale), touchMode ? "Motion Camera" : "Use Touch"))
+            {
+                if (touchMode) MotionRequested.Invoke();
+                else SwitchToTouchFallback();
+            }
 
             if (Model.IsPanelCollapsed)
             {
-                DrawCollapsedStrip(safeGui, scale);
+                DrawCollapsedStrip(safe, scale);
                 return;
             }
 
-            if (Model.State == VisionSessionState.Off)
-            {
-                return;
-            }
+            if (Model.State == VisionSessionState.Off) return;
 
-            // Expanded vision guide card inside left-middle safe area
-            float w = Mathf.Min(safeGui.width - 28f, 236f * scale);
-            float h = 156f * scale;
-            Rect card = new Rect(safeGui.x + 12f, safeGui.y + 96f * scale, w, h);
+            Rect card = CardBounds(safe, scale);
             GUI.Box(card, GUIContent.none);
 
             var titleStyle = new GUIStyle(GUI.skin.label)
@@ -111,7 +140,8 @@ namespace AiBA.Presentation
             {
                 if (GUI.Button(new Rect(card.x + 10, card.y + 106 * scale, card.width - 20, 30 * scale), "Retry Motion Camera", btnStyle))
                 {
-                    Model.ApplySample(new VisionTelemetrySample { state = VisionSessionState.Initializing });
+                    if (MotionRequested != null) MotionRequested.Invoke();
+                    else Model.ApplySample(new VisionTelemetrySample { state = VisionSessionState.Initializing });
                 }
             }
         }
@@ -119,9 +149,7 @@ namespace AiBA.Presentation
         private void DrawCollapsedStrip(Rect safeGui, float scale)
         {
             // Compact 16x96 left-edge tracking indicator strip (cyan -> yellow -> green)
-            float w = 16f * scale;
-            float h = 96f * scale;
-            Rect strip = new Rect(safeGui.x + 8f, safeGui.y + 110f * scale, w, h);
+            Rect strip = StripBounds(safeGui, scale);
             GUI.Box(strip, GUIContent.none);
 
             float fillH = (strip.height - 4f) * Mathf.Clamp01(Model.TrackingConfidence01);

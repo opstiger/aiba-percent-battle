@@ -22,6 +22,9 @@ namespace AiBA.Runtime
 
         private int activeFingerId = -1;
         private Vector2 touchDownPos;
+        private bool keyboardHolding;
+
+        public Func<Vector2, bool> CapturesTouch { get; set; }
 
         public void SyncClockTick(int tick, bool sessionActive, bool sessionPaused)
         {
@@ -32,6 +35,7 @@ namespace AiBA.Runtime
             {
                 IsHoldingCharge = false;
                 activeFingerId = -1;
+                keyboardHolding = false;
             }
         }
 
@@ -42,14 +46,15 @@ namespace AiBA.Runtime
             // Keyboard Spacebar (Editor / Desktop testing)
             if (Input.GetKeyDown(KeyCode.Space) && !IsHoldingCharge)
             {
-                RequestBeginCharge();
+                keyboardHolding = RequestBeginCharge().sequence != 0 && IsHoldingCharge;
             }
             else if (Input.GetKeyDown(KeyCode.Escape) && IsHoldingCharge)
             {
                 RequestCancelCharge();
             }
-            else if (Input.GetKeyUp(KeyCode.Space) && IsHoldingCharge)
+            else if (Input.GetKeyUp(KeyCode.Space) && keyboardHolding)
             {
+                keyboardHolding = false;
                 RequestRelease();
             }
 
@@ -59,14 +64,16 @@ namespace AiBA.Runtime
                 for (int i = 0; i < Input.touchCount; i++)
                 {
                     Touch t = Input.GetTouch(i);
-                    if (activeFingerId == -1 && t.phase == TouchPhase.Began)
+                    if (activeFingerId == -1 && !IsHoldingCharge && t.phase == TouchPhase.Began)
                     {
                         // Ignore top HUD button strip
-                        if (t.position.y < Screen.height * 0.78f)
+                        if (t.position.y < Screen.height * 0.78f && CapturesTouch?.Invoke(t.position) != true)
                         {
-                            activeFingerId = t.fingerId;
-                            touchDownPos = t.position;
-                            RequestBeginCharge();
+                            if (RequestBeginCharge().sequence != 0 && IsHoldingCharge)
+                            {
+                                activeFingerId = t.fingerId;
+                                touchDownPos = t.position;
+                            }
                         }
                     }
                     else if (t.fingerId == activeFingerId)
@@ -124,6 +131,7 @@ namespace AiBA.Runtime
             IsSessionPaused = false;
             IsSessionActive = true;
             activeFingerId = -1;
+            keyboardHolding = false;
             return Emit(RackRushInput.Start);
         }
 
@@ -136,6 +144,7 @@ namespace AiBA.Runtime
             IsSessionPaused = false;
             IsSessionActive = true;
             activeFingerId = -1;
+            keyboardHolding = false;
             return Emit(RackRushInput.Retry);
         }
 
@@ -158,6 +167,7 @@ namespace AiBA.Runtime
             if (!IsSessionActive || !IsHoldingCharge) return default;
             IsHoldingCharge = false;
             activeFingerId = -1;
+            keyboardHolding = false;
             return Emit(RackRushInput.CancelCharge);
         }
 
