@@ -126,6 +126,14 @@ namespace AiBA.Content.Editor
             replayerSo.FindProperty("autoPlayOnStart").boolValue = true;
             replayerSo.ApplyModifiedPropertiesWithoutUndo();
 
+            var adapter = driverGo.AddComponent<RackRushCommandAdapter>();
+            var sessionDriver = driverGo.AddComponent<RackRushSampleSessionDriver>();
+            var driverSo = new SerializedObject(sessionDriver);
+            driverSo.FindProperty("presenter").objectReferenceValue = presenter;
+            driverSo.FindProperty("sampleReplayer").objectReferenceValue = replayer;
+            driverSo.FindProperty("commandAdapter").objectReferenceValue = adapter;
+            driverSo.ApplyModifiedPropertiesWithoutUndo();
+
             // Camera + Rig + Safe-area HUD
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -147,6 +155,8 @@ namespace AiBA.Content.Editor
             hudSo.FindProperty("cameraRig").objectReferenceValue = rig;
             hudSo.FindProperty("presenter").objectReferenceValue = presenter;
             hudSo.FindProperty("replayer").objectReferenceValue = replayer;
+            hudSo.FindProperty("commandAdapter").objectReferenceValue = adapter;
+            hudSo.FindProperty("sessionDriver").objectReferenceValue = sessionDriver;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, GymScenePath);
