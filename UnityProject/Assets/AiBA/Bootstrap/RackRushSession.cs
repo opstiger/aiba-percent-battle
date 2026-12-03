@@ -27,6 +27,7 @@ namespace AiBA.Bootstrap
         public bool HasHeldBall => active && match.HasHeldBall;
         public bool BallInFlight => active && match.BallInFlight;
         public double Charge01 => active ? match.Power / 100 : 0;
+        public bool PowerMeterVisible => active && match.PowerMeterVisible;
         public int RackStock => match.RackStock;
         public int Attempts => match.Attempts;
         public int Makes => match.Makes;

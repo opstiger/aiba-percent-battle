@@ -3,7 +3,8 @@
   "rootNamespace": "AiBA.Bootstrap",
   "references": [
     "AiBA.Contracts",
-    "AiBA.Gameplay"
+    "AiBA.Gameplay",
+    "AiBA.Runtime"
   ],
   "autoReferenced": true
 }

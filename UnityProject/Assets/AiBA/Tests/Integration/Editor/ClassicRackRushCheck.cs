@@ -239,8 +239,13 @@ namespace AiBA.Tests.Integration
             {
                 Require(match.Rules.Snapshot().level == level + 1 && match.Rules.RemainingTicks == durations[level] * 60,
                     $"round {level + 1} must start with the documented duration");
+                var priorAttempts = match.Rules.Attempts;
                 while (match.Rules.RemainingTicks > 18)
                 {
+                    var showMeter = level < 2 ||
+                        (level == 2 && match.Rules.RemainingTicks > 1800) ||
+                        (level == 3 && match.Rules.Attempts - priorAttempts < 5);
+                    Require(match.Rules.PowerMeterVisible == showMeter, $"round {level + 1}: web power meter visibility");
                     if (match.Rules.CanShoot) match.Shoot(18);
                     else match.Rules.Advance();
                 }

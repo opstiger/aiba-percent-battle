@@ -102,6 +102,13 @@ namespace AiBA.Gameplay
         public int Makes { get; private set; }
         public int LevelScore => levelScore;
         public int LevelTarget => runId == 0 ? 0 : Levels[levelIndex].Target(difficulty);
+        public bool PowerMeterVisible => runId != 0 && (levelIndex switch
+        {
+            0 or 1 => true,
+            2 => RemainingTicks > (Levels[levelIndex].Seconds - 10) * TicksPerSecond,
+            3 => levelAttempts < 5,
+            _ => false
+        });
         public bool HasHeldBall => held && !finished && !between && RemainingTicks > 0;
         public bool BallInFlight => flights.Count != 0;
         public bool IsFinished => finished;
