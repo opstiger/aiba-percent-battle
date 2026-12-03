@@ -69,13 +69,14 @@ try {
   /* 必须带 intro=0:首屏开场仪式会把 G.state 设成 "bootshot" 并收起面板,
      和下面的 goDiff/pickDiff 抢状态,测试会卡在难度页。
      这条测试关心的是"同一个 seed 结果可复现",开场演出与它无关。 */
-  await page.goto(`${origin}/index.html?seed=2024&intro=0&quality=low`, {
+  const venue = rackRushReference ? "&scene=indoor" : "";
+  await page.goto(`${origin}/index.html?seed=2024&intro=0&quality=low${venue}`, {
     waitUntil:"domcontentloaded",timeout:60_000
   });
   await page.waitForFunction(() => typeof renderer !== "undefined" && typeof G !== "undefined"
     && typeof goDiff === "function" && typeof pickDiff === "function", undefined, {timeout:60_000});
   console.log("正式入口已初始化");
-  if(process.argv.includes("--reduced-rendering") ||rackRushReference){
+  if(process.argv.includes("--reduced-rendering") || rackRushReference){
     // Keep a real gameplay frame in each state while avoiding software-GPU backpressure.
     await page.evaluate(()=>{
       const draw=renderer.render;
@@ -94,7 +95,11 @@ try {
   await page.waitForTimeout(600);
 
   /* Use the real picker and skip button. The fixed-position skip button has no offsetParent. */
-  await page.evaluate(()=>{goDiff("rackrush");pickDiff("normal");});
+  await page.evaluate(fixedPlayer => {
+    if (fixedPlayer) chooseAIBAPlayer(fixedPlayer);
+    goDiff("rackrush");
+    pickDiff("normal");
+  }, rackRushReference ? "curry" : null);
   if (rackRushReference) {
     await page.locator('input[name="rushSpot"][value="2"]').check();
   }

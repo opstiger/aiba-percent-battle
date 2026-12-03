@@ -33,6 +33,20 @@ bash BuildTools/build-ios.sh
 - `AIBA_UNITY_BIN`：覆盖默认 Unity `6000.3.29f1` 路径
 - `AIBA_UNITY_BUILD_LOG`：覆盖日志输出路径（默认 `UnityProject/Logs/ios-export.log`）
 
+## 用 Xcode 验证原生编译
+
+从 Unity 工程目录运行，使用上一步生成的工程。
+
+```sh
+/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild \
+  -project Builds/iOS/Unity-iPhone.xcodeproj \
+  -scheme Unity-iPhone -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -derivedDataPath Builds/XcodeDerivedData CODE_SIGNING_ALLOWED=NO build
+```
+
+2026-12-03 已用 Xcode 26.6 验证 TrainingGym 构建，产物为 `Release-iphoneos/aiBABasketball.app`，可执行文件为 arm64。第 IOS-02 项记录签名、安装、启动和实体机上的生命周期验证。
+
 ## 签名与凭据安全红线
 
 - **禁止任何 Apple Team ID、Provisioning Profile、证书（`.p12`/`.cer`/`.mobileprovision`）或 `ExportOptions.plist` 入库**。

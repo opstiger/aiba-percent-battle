@@ -49,6 +49,7 @@ export async function captureRackRushReference(page) {
     AIBARandom.reseed(seedValue);
     const metadata = {
       version: GAME_VERSION, rackSpot: G.rush.spot, player: G.myStar.id, difficulty: G.diff,
+      scene: currentScenePreset,
       levels: RACK_RUSH_LEVELS.map(({ name, time, feed, targets }) => ({
         name, seconds: time, feedSeconds: feed, target: targets?.[G.diff] ?? null,
       })),
@@ -58,6 +59,8 @@ export async function captureRackRushReference(page) {
   assert.equal(setup.version, "v2.49.16");
   assert.equal(setup.rackSpot, 2);
   assert.equal(setup.difficulty, "normal");
+  assert.equal(setup.player, "curry");
+  assert.equal(setup.scene, "indoor");
 
   const observations = [];
   for (let i = 1; i <= 16; i++) {

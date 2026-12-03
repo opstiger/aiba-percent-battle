@@ -6,6 +6,7 @@
     "rackSpot": 2,
     "player": "curry",
     "difficulty": "normal",
+    "scene": "indoor",
     "levels": [
       {
         "name": "热身启动",
@@ -50,8 +51,8 @@
       "kind": "pause",
       "atShot": 1,
       "paused": true,
-      "timer": 29.05320000004768,
-      "readyIn": -0.006899999976158145,
+      "timer": 29.097100000023833,
+      "readyIn": 0.007100000023841854,
       "stock": [
         1,
         2,
@@ -64,18 +65,18 @@
       "previous": 0,
       "score": 0,
       "stock": 4,
-      "remainingSeconds": 29.203399999976156,
+      "remainingSeconds": 29.23289999997615,
       "power": 74,
       "number": 1,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 29.12010000002384,
+      "releasedWithSeconds": 29.14999999999999,
       "origin": [
-        0.0052444829417004485,
-        1.7024354169256768,
-        -0.5309843346092683
+        -0.024540644705694552,
+        1.6464070976907865,
+        -0.5920614086203482
       ],
       "simulationOrigin": [
         0,
@@ -95,18 +96,18 @@
       "previous": 1,
       "score": 2,
       "stock": 3,
-      "remainingSeconds": 27.40329999995232,
+      "remainingSeconds": 27.447999999999986,
       "power": 74,
       "number": 2,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 27.319600000023847,
+      "releasedWithSeconds": 27.36370000004767,
       "origin": [
-        -0.1321600074311795,
-        1.288631396463059,
-        -0.7129262861662758
+        -0.1338409524892443,
+        1.22088491500464,
+        -0.6980925781712671
       ],
       "simulationOrigin": [
         0,
@@ -126,18 +127,18 @@
       "previous": 2,
       "score": 4,
       "stock": 3,
-      "remainingSeconds": 25.63639999997615,
+      "remainingSeconds": 25.74710000002384,
       "power": 74,
       "number": 3,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 25.553499999999996,
+      "releasedWithSeconds": 25.663899999976156,
       "origin": [
-        -0.12187243331928062,
-        1.354295410247189,
-        -0.7188287326871511
+        -0.11930651411390347,
+        1.3503818569150259,
+        -0.7180285888415538
       ],
       "simulationOrigin": [
         0,
@@ -157,18 +158,18 @@
       "previous": 3,
       "score": 6,
       "stock": 3,
-      "remainingSeconds": 23.93620000004769,
+      "remainingSeconds": 24.04720000004767,
       "power": 74,
       "number": 4,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 23.853200000047693,
+      "releasedWithSeconds": 23.96420000004767,
       "origin": [
-        -0.13192440846922354,
-        1.2836088353003487,
-        -0.7125855993679466
+        -0.12835693880301072,
+        1.2849769000115352,
+        -0.7132862445107195
       ],
       "simulationOrigin": [
         0,
@@ -188,18 +189,18 @@
       "previous": 4,
       "score": 8,
       "stock": 3,
-      "remainingSeconds": 22.236700000047698,
+      "remainingSeconds": 22.298200000047682,
       "power": 74,
       "number": 5,
       "outcome": "swish",
       "value": 3,
       "bonus": 0,
       "money": true,
-      "releasedWithSeconds": 22.15310000002386,
+      "releasedWithSeconds": 22.2135,
       "origin": [
-        -0.1307675768017967,
-        1.2911611202706226,
-        -0.7132177605706814
+        -0.12870096916050075,
+        1.2858241266986676,
+        -0.7129902771643281
       ],
       "simulationOrigin": [
         0,
@@ -219,18 +220,18 @@
       "previous": 5,
       "score": 11,
       "stock": 3,
-      "remainingSeconds": 20.53660000002389,
+      "remainingSeconds": 20.564700000047683,
       "power": 74,
       "number": 6,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 20.45310000002389,
+      "releasedWithSeconds": 20.480600000023838,
       "origin": [
-        -0.14088246627047807,
-        1.2332313076728307,
-        -0.703872731280477
+        -0.1293905242828497,
+        1.266132157377625,
+        -0.7105046443183154
       ],
       "simulationOrigin": [
         0,
@@ -250,18 +251,18 @@
       "previous": 6,
       "score": 13,
       "stock": 3,
-      "remainingSeconds": 18.78729999995237,
+      "remainingSeconds": 18.84760000002384,
       "power": 74,
       "number": 7,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 18.703100000023895,
+      "releasedWithSeconds": 18.764299999952314,
       "origin": [
-        -0.13508576854685936,
-        1.224604616486531,
-        -0.6980811376374728
+        -0.12828978941654268,
+        1.2850653144897175,
+        -0.7132826512784052
       ],
       "simulationOrigin": [
         0,
@@ -281,18 +282,18 @@
       "previous": 7,
       "score": 15,
       "stock": 3,
-      "remainingSeconds": 17.069899999976222,
+      "remainingSeconds": 17.14820000004768,
       "power": 74,
       "number": 8,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 16.98660000002391,
+      "releasedWithSeconds": 17.06410000002384,
       "origin": [
-        -0.10841502854360999,
-        1.4237910746536449,
-        -0.7121724675194355
+        -0.12821023063495027,
+        1.2860624967541823,
+        -0.7133186519253315
       ],
       "simulationOrigin": [
         0,
@@ -312,18 +313,18 @@
       "previous": 8,
       "score": 17,
       "stock": 3,
-      "remainingSeconds": 15.35429999995239,
+      "remainingSeconds": 15.38170000004769,
       "power": 74,
       "number": 9,
       "outcome": "swish",
       "value": 2,
       "bonus": 0,
       "money": false,
-      "releasedWithSeconds": 15.27089999997623,
+      "releasedWithSeconds": 15.29820000004769,
       "origin": [
-        -0.12268396977891119,
-        1.3556354457430337,
-        -0.7178105965804935
+        -0.11927407805933404,
+        1.3504259544852557,
+        -0.7183564622185554
       ],
       "simulationOrigin": [
         0,
@@ -343,18 +344,18 @@
       "previous": 9,
       "score": 19,
       "stock": 3,
-      "remainingSeconds": 13.653500000000077,
+      "remainingSeconds": 13.648399999976165,
       "power": 74,
       "number": 10,
       "outcome": "swish",
       "value": 3,
       "bonus": 0,
       "money": true,
-      "releasedWithSeconds": 13.571200000047762,
+      "releasedWithSeconds": 13.564799999952323,
       "origin": [
-        -0.13063698039656843,
-        1.2888520276852544,
-        -0.7133376431910481
+        -0.11758417131327038,
+        1.352107483506939,
+        -0.7179823248047446
       ],
       "simulationOrigin": [
         0,
