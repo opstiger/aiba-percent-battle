@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using AiBA.Contracts;
+
+namespace AiBA.Gameplay
+{
+    public readonly struct RackRushShotSettings
+    {
+        public readonly CourtPoint Origin;
+        public readonly double FlightSeconds;
+        public readonly double IdealPower;
+        public readonly double ChargeRate;
+        public readonly double SweetZone;
+
+        public RackRushShotSettings(CourtPoint origin, double flightSeconds, double idealPower, double chargeRate, double sweetZone)
+        {
+            if (!(flightSeconds > 0 && idealPower > 0 && idealPower <= 100 && chargeRate > 0 && sweetZone > 0) ||
+                !double.IsFinite(flightSeconds) || !double.IsFinite(chargeRate) || !double.IsFinite(sweetZone))
+                throw new ArgumentOutOfRangeException(nameof(idealPower), "Flight time, charge rate, ideal power and sweet zone must describe a valid shot.");
+            Origin = origin;
+            FlightSeconds = flightSeconds;
+            IdealPower = idealPower;
+            ChargeRate = chargeRate;
+            SweetZone = sweetZone;
+        }
+    }
+
+    public readonly struct RackRushLevelResult
+    {
+        public readonly int Level;
+        public readonly int Score;
+        public readonly int Target;
+        public readonly int Attempts;
+        public readonly int Makes;
+        public readonly bool Passed;
+
+        internal RackRushLevelResult(int level, int score, int target, int attempts, int makes, bool passed)
+        {
+            Level = level;
+            Score = score;
+            Target = target;
+            Attempts = attempts;
+            Makes = makes;
+            Passed = passed;
+        }
+    }
+
+    /// <summary>Fixed-step indoor Classic Rack Rush. The caller owns input and animation.</summary>
+    public sealed class ClassicRackRush
+    {
+        public const int TicksPerSecond = 60;
+        private const int ReleaseDelayTicks = 6;
+        private const double PickupSeconds = .64;
+        private const int RackCapacity = 5;
+        private const int RefillTicks = 74;
+        private const int AssistantResetTicks = 14;
+        private const int BetweenLevelsTicks = 258;
+
+        private static readonly Level[] Levels =
+        {
+            new Level(30, 1.35, 18, 20, 22),
+            new Level(35, 1.25, 26, 30, 34),
+            new Level(40, 1.15, 36, 42, 48),
+            new Level(40, 1.05, 48, 56, 64),
+            new Level(45, .95, 62, 72, 80),
+            new Level(30, .90, 0, 0, 0)
+        };
+
+        private readonly RackRushShotSettings settings;
+        private readonly ShotDifficulty difficulty;
+        private readonly uint seed;
+        private readonly IndoorShotLauncher launcher = new();
+        private readonly List<ActiveShot> flights = new();
+        private readonly List<RackRushLevelResult> levels = new();
+        private readonly List<RackRushNotice> notices = new();
+        private ShotRandom random;
+        private PendingRelease? pending;
+        private long runId;
+        private long lastCommand;
+        private long lastEvent;
+        private int simTick;
+        private int levelIndex;
+        private int levelScore;
+        private int levelAttempts;
+        private int levelMakes;
+        private int chargeStart;
+        private int nextPickup;
+        private int refillAt;
+        private int betweenUntil;
+        private int shotId;
+        private bool paused;
+        private bool held;
+        private bool charging;
+        private bool finished;
+        private bool between;
+
+        public int Tick { get; private set; }
+        public int RemainingTicks { get; private set; }
+        public int Score { get; private set; }
+        public int RackStock { get; private set; }
+        public int Attempts { get; private set; }
+        public bool CanShoot => held && pending == null && !paused && RemainingTicks > 0 && !finished && !between;
+        public bool Completed { get; private set; }
+        public double Power => charging ? Math.Min(100, (simTick - chargeStart) * settings.ChargeRate / TicksPerSecond) : 0;
+        public IReadOnlyList<RackRushNotice> Notices => notices;
+        public IReadOnlyList<RackRushLevelResult> LevelResults => levels;
+
+        public ClassicRackRush(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed)
+        {
+            this.settings = settings;
+            this.difficulty = difficulty;
+            this.seed = seed;
+            random = new ShotRandom(seed);
+        }
+
+        public bool TryApply(RackRushCommand command)
+        {
+            if (command.kind == RackRushInput.Start || command.kind == RackRushInput.Retry)
+            {
+                if (command.runId <= runId || command.sequence != 1 || command.tick != 0 ||
+                    (command.kind == RackRushInput.Retry && runId == 0))
+                    return false;
+                Reset(command.runId);
+                return true;
+            }
+
+            if (runId == 0 || command.runId != runId || command.tick != Tick || command.sequence <= lastCommand || finished)
+                return false;
+
+            switch (command.kind)
+            {
+                case RackRushInput.Pause when !paused:
+                    paused = true;
+                    charging = false;
+                    break;
+                case RackRushInput.Resume when paused:
+                    paused = false;
+                    break;
+                case RackRushInput.BeginCharge when CanShoot && !charging:
+                    charging = true;
+                    chargeStart = simTick;
+                    break;
+                case RackRushInput.Release when charging && !paused:
+                    QueueRelease();
+                    break;
+                case RackRushInput.CancelCharge when charging && !paused:
+                    charging = false;
+                    break;
+                default:
+                    return false;
+            }
+
+            lastCommand = command.sequence;
+            return true;
+        }
+
+        public void Advance()
+        {
+            if (runId == 0 || finished) return;
+            Tick++;
+            if (paused) return;
+            simTick++;
+
+            if (between)
+            {
+                if (simTick >= betweenUntil) BeginLevel(levelIndex + 1);
+                return;
+            }
+
+            if (RemainingTicks > 0)
+            {
+                RemainingTicks--;
+                if (RemainingTicks == 0 && charging) QueueRelease();
+            }
+
+            if (pending is PendingRelease next && next.Tick <= simTick) Launch(next);
+            for (var i = 0; i < flights.Count;)
+            {
+                var shot = flights[i];
+                var age = SecondsSince(shot.StartTick);
+                if (!shot.Resolved && age >= shot.ScoreEvent.Seconds)
+                {
+                    shot.Resolved = true;
+                    var points = shot.Ball.Made ? shot.Value : 0;
+                    Score += points;
+                    levelScore += points;
+                    if (shot.Ball.Made) levelMakes++;
+                    Publish(RackRushEvent.ShotResolved, shot.Id, shot.ScoreEvent.Position, shot.Ball.Made, points);
+                }
+                if (age >= shot.Ball.Duration) flights.RemoveAt(i);
+                else i++;
+            }
+
+            if (RemainingTicks == 0)
+            {
+                // The buzzer can arrive while the final shot is still in the release animation.
+                if (pending == null && flights.Count == 0) FinishLevel();
+                return;
+            }
+
+            if (refillAt != 0 && simTick >= refillAt)
+            {
+                RackStock++;
+                refillAt = RackStock <= RackCapacity - 2 ? simTick + AssistantResetTicks + RefillTicks : 0;
+            }
+            if (!held && pending == null && simTick >= nextPickup && RackStock > 0) TakeBall();
+        }
+
+        public void ClearNotices() => notices.Clear();
+
+        public RackRushSnapshot Snapshot()
+        {
+            var latest = flights.Count == 0 ? null : flights[flights.Count - 1];
+            var phase = finished ? RackRushPhase.Finished : between ? RackRushPhase.BetweenLevels :
+                charging ? RackRushPhase.Charging : latest != null ? RackRushPhase.Flight :
+                CanShoot ? RackRushPhase.Ready : RackRushPhase.WaitingForBall;
+            return new RackRushSnapshot
+            {
+                runId = runId, tick = Tick, lastEventSequence = lastEvent, remainingTicks = RemainingTicks,
+                level = runId == 0 ? 0 : levelIndex + 1, totalScore = Score, paused = paused, phase = phase,
+                shotId = latest?.Id ?? shotId,
+                ballPosition = latest == null ? settings.Origin : latest.Ball.SampleAt(SecondsSince(latest.StartTick)).Position
+            };
+        }
+
+        private void Reset(long id)
+        {
+            runId = id;
+            Tick = simTick = Score = Attempts = shotId = 0;
+            lastCommand = 1;
+            lastEvent = 0;
+            paused = finished = Completed = false;
+            random = new ShotRandom(seed);
+            flights.Clear();
+            levels.Clear();
+            notices.Clear();
+            BeginLevel(0);
+        }
+
+        private void BeginLevel(int index)
+        {
+            levelIndex = index;
+            RemainingTicks = Levels[index].Seconds * TicksPerSecond;
+            levelScore = levelAttempts = levelMakes = 0;
+            RackStock = RackCapacity;
+            refillAt = nextPickup = 0;
+            between = charging = held = false;
+            pending = null;
+            TakeBall();
+        }
+
+        private void TakeBall()
+        {
+            RackStock--;
+            held = true;
+            if (RackStock <= RackCapacity - 2 && refillAt == 0) refillAt = simTick + RefillTicks;
+            Publish(RackRushEvent.BallReady, shotId, settings.Origin);
+        }
+
+        private void QueueRelease()
+        {
+            var money = (levelAttempts + 1) % 5 == 0;
+            var worth = (money ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0);
+            pending = new PendingRelease(simTick + ReleaseDelayTicks, Power, worth);
+            held = charging = false;
+        }
+
+        private void Launch(PendingRelease next)
+        {
+            pending = null;
+            Attempts++;
+            levelAttempts++;
+            shotId++;
+            // The frozen JS release path consumes a legacy outcome draw before its physical launch draws.
+            random.Roll();
+            var lateral = -.035 + random.Roll() * .07;
+            var noise = random.Gaussian();
+            var luck = random.Roll();
+            var powerError = (next.Power - settings.IdealPower) / Math.Max(.5, settings.SweetZone);
+            var launch = launcher.Launch(settings.Origin, settings.FlightSeconds, powerError, lateral, noise, luck,
+                difficulty, new ShotMeter(next.Power, settings.IdealPower));
+            var ball = IndoorBallFlight.Simulate(settings.Origin, launch.Velocity, launch.Spin);
+            BallFlightEvent scoreEvent = null;
+            var scoreKind = ball.Made ? BallEventKind.Made : BallEventKind.Decided;
+            foreach (var notice in ball.Events)
+            {
+                if (notice.Kind != scoreKind) continue;
+                scoreEvent = notice;
+                break;
+            }
+            if (scoreEvent == null) throw new InvalidOperationException("Ball flight has no scoring decision.");
+            flights.Add(new ActiveShot(shotId, simTick, next.Value, ball, scoreEvent));
+            var feedDelay = Math.Max(.06, Levels[levelIndex].FeedSeconds -
+                settings.IdealPower / Math.Max(1, settings.ChargeRate) - PickupSeconds);
+            nextPickup = simTick + TicksFor(feedDelay + PickupSeconds);
+            Publish(RackRushEvent.BallReleased, shotId, settings.Origin);
+        }
+
+        private void FinishLevel()
+        {
+            var final = levelIndex == Levels.Length - 1;
+            var target = Levels[levelIndex].Target(difficulty);
+            var passed = final || levelScore >= target;
+            levels.Add(new RackRushLevelResult(levelIndex + 1, levelScore, target, levelAttempts, levelMakes, passed));
+            Publish(RackRushEvent.LevelEnded, shotId, settings.Origin);
+            if (final || !passed)
+            {
+                finished = true;
+                Completed = final;
+                Publish(RackRushEvent.RunEnded, shotId, settings.Origin);
+            }
+            else
+            {
+                between = true;
+                betweenUntil = simTick + BetweenLevelsTicks;
+            }
+        }
+
+        private void Publish(RackRushEvent kind, int id, CourtPoint position, bool made = false, int points = 0)
+            => notices.Add(new RackRushNotice
+            {
+                runId = runId, sequence = ++lastEvent, tick = Tick, kind = kind,
+                shotId = id, ballPosition = position, made = made, points = points
+            });
+
+        private double SecondsSince(int start) => (simTick - start) / (double)TicksPerSecond;
+        private static int TicksFor(double seconds) => (int)Math.Ceiling(seconds * TicksPerSecond);
+
+        private readonly struct Level
+        {
+            public readonly int Seconds;
+            public readonly double FeedSeconds;
+            private readonly int easy, normal, hard;
+            public Level(int seconds, double feedSeconds, int easy, int normal, int hard)
+            {
+                Seconds = seconds;
+                FeedSeconds = feedSeconds;
+                this.easy = easy;
+                this.normal = normal;
+                this.hard = hard;
+            }
+            public int Target(ShotDifficulty difficulty) => difficulty == ShotDifficulty.Easy ? easy
+                : difficulty == ShotDifficulty.Hard ? hard : normal;
+        }
+
+        private readonly struct PendingRelease
+        {
+            public readonly int Tick;
+            public readonly double Power;
+            public readonly int Value;
+            public PendingRelease(int tick, double power, int value) { Tick = tick; Power = power; Value = value; }
+        }
+
+        private sealed class ActiveShot
+        {
+            public readonly int Id, StartTick, Value;
+            public readonly BallFlight Ball;
+            public readonly BallFlightEvent ScoreEvent;
+            public bool Resolved;
+            public ActiveShot(int id, int startTick, int value, BallFlight ball, BallFlightEvent scoreEvent)
+            {
+                Id = id;
+                StartTick = startTick;
+                Value = value;
+                Ball = ball;
+                ScoreEvent = scoreEvent;
+            }
+        }
+    }
+}

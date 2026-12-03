@@ -29,3 +29,9 @@ Unity 球物理对照使用同一米制坐标。空心、打板、涮筐进、�
 独立 C# 玩法模块可用 IndoorShotLauncher 从标准出手点、飞行时间、标准化力度误差和调用方提供的横向误差及随机样本生成初速与旋转。IndoorBallFlight 根据相同输入计算事件和可取样的轨迹。样例覆盖室内软筐和三档难度。持球动画、重力场景变体及整局状态由后续接入验收。
 
 在 Unity 批处理中执行 AiBA.Tests.Integration.IndoorBallFlightCheck.Run。它读取本页的网页数据，比较三档难度的九组出手输入，以及五种球路的比赛结果、碰撞顺序、事件时刻和轨迹采样点。
+
+## Classic Rack Rush 隔离对局 CORE-02
+
+玩法层接收 CTR-01 指令。每次开始或重试使用递增的 `runId`、`sequence=1`、`tick=0`。之后按当前 `Tick` 提交指令，由调用方每秒调用 60 次 `Advance()`。表现层读取 `Snapshot()` 和按序发布的 `Notices`，消费后调用 `ClearNotices()`。可开投与球架库存分别由 `CanShoot` 和 `RackStock` 提供。比赛结算由 `LevelResults` 提供。暂停冻结比赛时间、供球和球路，输入时钟继续推进。
+
+执行 `AiBA.Tests.Integration.ClassicRackRushCheck.Run`，对照冻结网页的随机数值、normal 首关 10 投 22 分和第二关无出手超时。测试另外覆盖花球、暂停供球、压哨成功计入结算、退出菜单后再开局，以及用固定力度跑通六个回合，包括 Final Rush。测试采用固定室内出手点和蓄力参数。真实触控、动作驱动的供球节奏及进阶关打隐藏力度条的显示规则随场景接入验证。
