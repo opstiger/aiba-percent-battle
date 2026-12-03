@@ -339,21 +339,23 @@
     lander.rotation.y=-.22;
     s.root.add(lander);lander.updateWorldMatrix(true,false);
 
+    const LANDER_SCALE=1.28;
     const point=(x,y,z)=>new THREE.Vector3(x,y,z);
     const padDust=[],padOffsets=[];
     let ladderExit;
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2,dx=Math.sin(a),dz=Math.cos(a);
-      const pad=point(dx*3.17,0,dz*3.17),p=lander.localToWorld(pad.clone());
+      const pad=point(dx*3.17*LANDER_SCALE,0,dz*3.17*LANDER_SCALE),p=lander.localToWorld(pad.clone());
       p.y=floorY(p.x,p.z);
       pad.y=p.y-lander.position.y;
-      padOffsets.push(pad.y);
-      padDust.push([p.x,p.z,.78,.68,i*.74]);
-      if(i===0)ladderExit=lander.localToWorld(point(.12,0,pad.z+.57));
+      padOffsets.push(pad.y/LANDER_SCALE);
+      padDust.push([p.x,p.z,.98,.86,i*.74]);
+      if(i===0)ladderExit=lander.localToWorld(point(.12,0,pad.z+.65));
     }
 
     loadLunarGlb("assets/lunar/apollo-lander.glb",()=>!!(lander.parent&&s.root.parent),sceneRoot=>{
       const model=sceneRoot.getObjectByName("ApolloLunarLander")||sceneRoot;
+      model.scale.setScalar(LANDER_SCALE);
       for(let i=0;i<4;i++){
         const fp=model.getObjectByName(`Footpad_${i}`);
         if(fp)fp.position.y=padOffsets[i];
@@ -874,6 +876,7 @@
       roverWheels.push(wg);
     }
     rover.position.set(6,terrainY(6,-28.5),-28.5);
+    rover.scale.setScalar(1.30);
     s.root.add(rover);
     loadLunarGlb("assets/lunar/lunar-rover.glb",()=>!!(rover.parent&&s.root.parent),sceneRoot=>{
       const chassis=sceneRoot.getObjectByName("RoverChassis");
@@ -1152,7 +1155,31 @@
     }
     s.root.add(floatGrp);
 
-    const hare=AIBALunarHare.create(),rabbit=hare.group;
+    // Refined Blender Jade Rabbit GLB (realistic ~0.68 m spirit-hare height instead of 2.1 m giant)
+    const rabbit=new THREE.Group();rabbit.name="lunarJadeRabbit";
+    const hare={
+      group:rabbit,body:new THREE.Group(),head:new THREE.Group(),
+      earL:new THREE.Group(),earR:new THREE.Group(),
+      foreL:new THREE.Group(),foreR:new THREE.Group(),
+      hindL:new THREE.Group(),hindR:new THREE.Group(),
+      tail:new THREE.Group(),eyes:[],coat:{uniforms:{uTuck:{value:0},uEclipse:{value:0}}}
+    };
+    loadLunarGlb("assets/lunar/jade-rabbit.glb",()=>!!(rabbit.parent&&s.root.parent),sceneRoot=>{
+      const model=sceneRoot.getObjectByName("JadeRabbitRoot")||sceneRoot;
+      rabbit.add(model);
+      const tgt=typeof jadeRabbit!=="undefined"?jadeRabbit:hare;
+      const bNode=model.getObjectByName("HareBody");if(bNode)tgt.body=bNode;
+      const hNode=model.getObjectByName("HareHead");if(hNode)tgt.head=hNode;
+      const eL=model.getObjectByName("HareEarL");if(eL)tgt.earL=eL;
+      const eR=model.getObjectByName("HareEarR");if(eR)tgt.earR=eR;
+      const fL=model.getObjectByName("HareForeL");if(fL)tgt.foreL=fL;
+      const fR=model.getObjectByName("HareForeR");if(fR)tgt.foreR=fR;
+      const hiL=model.getObjectByName("HareHindL");if(hiL)tgt.hindL=hiL;
+      const hiR=model.getObjectByName("HareHindR");if(hiR)tgt.hindR=hiR;
+      const tNode=model.getObjectByName("HareTail");if(tNode)tgt.tail=tNode;
+      const eyeL=model.getObjectByName("HareEyeL"),eyeR=model.getObjectByName("HareEyeR");
+      tgt.eyes=[eyeL,eyeR].filter(Boolean);
+    });
     const rx0=-3.6,rz0=-12.7,ry0=terrainY(rx0,rz0);
     // The halo and motes appear only during the encounter.
     const rabHaloMat=new THREE.ShaderMaterial({
@@ -1468,23 +1495,47 @@
     s.root.add(droneGrp);
 
     // 15. 轨道补给着陆器垂直反推降落 + 采矿塔 1/6G 尘柱 + 日全食篮筐工业补光灯
+    const SUPPLY_SCALE=1.35;
     const lander=new THREE.Group();lander.name="lunarSupplyLander";
     const lx=5.2,lz=-19.8,ly0=terrainY(lx,lz);
-    const hatch=new THREE.Group();hatch.position.set(0,.92,1.26);lander.add(hatch);
+    const hatch=new THREE.Group();hatch.position.set(0,.92*SUPPLY_SCALE,1.26*SUPPLY_SCALE);lander.add(hatch);
     const flameMat=new THREE.MeshBasicMaterial({color:0x7ad8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
-    const flameCone=new THREE.Mesh(new THREE.ConeGeometry(0.65,3.8,12,1,true),flameMat);
-    flameCone.position.set(0,-1.1,0);flameCone.rotation.x=Math.PI;lander.add(flameCone);
+    const flameCone=new THREE.Mesh(new THREE.ConeGeometry(0.65*SUPPLY_SCALE,3.8*SUPPLY_SCALE,12,1,true),flameMat);
+    flameCone.position.set(0,-1.1*SUPPLY_SCALE,0);flameCone.rotation.x=Math.PI;lander.add(flameCone);
     const dustRingMat=new THREE.MeshBasicMaterial({color:0xd8ccb8,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false});
-    const dustRing=new THREE.Mesh(new THREE.RingGeometry(1.2,2.8,24),dustRingMat);
+    const dustRing=new THREE.Mesh(new THREE.RingGeometry(1.5,3.5,24),dustRingMat);
     dustRing.rotation.x=-Math.PI/2;dustRing.position.set(lx,ly0+0.12,lz);
     s.root.add(dustRing);
     lander.position.set(lx,ly0+36,lz);lander.visible=false;
     s.root.add(lander);
     loadLunarGlb("assets/lunar/supply-lander.glb",()=>!!(lander.parent&&s.root.parent),sceneRoot=>{
       const hull=sceneRoot.getObjectByName("SupplyHull");
-      if(hull)lander.add(hull);
+      if(hull){hull.scale.setScalar(SUPPLY_SCALE);lander.add(hull);}
       const hNode=sceneRoot.getObjectByName("SupplyHatch");
-      if(hNode){hNode.position.set(0,0,0);hatch.add(hNode);}
+      if(hNode){hNode.position.set(0,0,0);hNode.scale.setScalar(SUPPLY_SCALE);hatch.add(hNode);}
+    });
+
+    // 15B. 月球彩蛋：太空圣诞老人从补给舱坡道蹦跳出舱 (Space Santa Easter Egg)
+    const santaGroup=new THREE.Group();santaGroup.name="lunarSpaceSanta";santaGroup.visible=false;
+    s.root.add(santaGroup);
+    const spaceSanta={group:santaGroup,head:null,armR:null,armL:null,legL:null,legR:null,celebrateT:0,ready:false};
+    loadLunarGlb("assets/lunar/space-santa.glb",()=>!!(santaGroup.parent&&s.root.parent),sceneRoot=>{
+      const model=sceneRoot.getObjectByName("SpaceSantaRoot")||sceneRoot;
+      model.traverse(o=>{
+        if(o.isMesh&&/HeadBubbleGlass/i.test(o.name)&&o.material){
+          o.material.transparent=true;
+          o.material.opacity=0.22;
+          o.material.depthWrite=false;
+          o.castShadow=false;
+        }
+      });
+      santaGroup.add(model);
+      spaceSanta.head=model.getObjectByName("SantaHead");
+      spaceSanta.armR=model.getObjectByName("SantaArmR");
+      spaceSanta.armL=model.getObjectByName("SantaArmL");
+      spaceSanta.legL=model.getObjectByName("SantaLegL");
+      spaceSanta.legR=model.getObjectByName("SantaLegR");
+      spaceSanta.ready=true;
     });
 
     // 采矿塔 1/6G 钻探尘柱
@@ -1509,7 +1560,7 @@
       // Lunar Living World state (Crimson-Ring Eclipse + Varied Crystals + Floating Rocks + Jade Rabbit + Hopping Astronauts + 1 Drone + Lander)
       progress:0,progressVel:0,targetProgress:0,eclipseAmount:0,stage:"apolloDay",
       crystalMats,glintMat,jadeRabbit,
-      hoopSwarm,astronauts,drones,droneHotMat,
+      hoopSwarm,astronauts,spaceSanta,drones,droneHotMat,
       lander,hatch,missionTime:-1,makes:0,contacts:0,hareVisit:Math.random()<.32,landerHome:{x:lx,y:ly0,z:lz},flameMat,dustRing,dustRingMat,
       derrickPlume,plumeMat,lunarHoopLight
     };
@@ -4222,15 +4273,15 @@
     if(local<2.8){
       a.mode="egress";
       const along=local/2.8;
-      z+=lerp(.45,3.35,along);
-      y=lerp(home.y+.95,w.terrainY(x,z),THREE.MathUtils.clamp((z-home.z-1.26)/2.09,0,1));
+      z+=lerp(.60,4.45,along);
+      y=lerp(home.y+1.24,w.terrainY(x,z),THREE.MathUtils.clamp((z-home.z-1.70)/2.75,0,1));
       walk=.7;stepPhase=along*Math.PI*5;torso=.14;
     }else if(onSite<0){
       a.mode="approach";
       const u=(local-2.8)/walkTime;
       const ease=smooth(u,0,1);
-      x=lerp(home.x,sx,ease);z=lerp(home.z+3.35,sz,ease);
-      y=w.terrainY(x,z);yaw=Math.atan2(sx-home.x,sz-home.z-3.35);
+      x=lerp(home.x,sx,ease);z=lerp(home.z+4.45,sz,ease);
+      y=w.terrainY(x,z);yaw=Math.atan2(sx-home.x,sz-home.z-4.45);
       walk=Math.sin(Math.PI*u);stepPhase=ease*walkTime*4.1;torso=.09*walk;
     }else{
       a.celebrateT=Math.max(0,a.celebrateT-dt);
@@ -4365,6 +4416,7 @@
       }
     }
     if(w.jadeRabbit.group.visible)w.jadeRabbit.curious=1.25;
+    if(w.spaceSanta&&w.spaceSanta.group.visible)w.spaceSanta.celebrateT=2.4;
     if(w.drones)for(const dr of w.drones)dr.flashT=1.8;
   }
 
@@ -4389,6 +4441,7 @@
     }
     const jr=w.jadeRabbit;
     jr.group.visible=jr.trail.mesh.visible=false;jr.state="hidden";jr.curious=0;
+    if(w.spaceSanta){w.spaceSanta.group.visible=false;w.spaceSanta.celebrateT=0;}
     jr.trail.cursor=0;
     for(const it of jr.trail.items)it.life=0;
     jr.trail.data.fill(0);jr.trail.geo.attributes.aData.needsUpdate=true;
@@ -4478,6 +4531,8 @@
 
       // A rare visitor notices repeated baskets, listens, bounds a short distance and dissolves.
       const jr=w.jadeRabbit;
+      const forceHare=typeof location!=="undefined"&&/[?&]hare=1(?:&|$)/.test(location.search);
+      if(forceHare&&jr.state==="hidden")jr.state="invited";
       if(jr.state==="invited"){
         jr.state="arrive";jr.flank=Math.random()<.5?-1:1;jr.gaze=0;jr.stateT=0;jr.age=0;jr.hops=0;jr.earBeat=0;jr.curious=0;jr.nextBlink=1.3+Math.random()*2;
         jr.bankSide=Math.random()<.5?-1:1;jr.x=jr.bankSide*(3.1+Math.random()*.65);
@@ -4538,8 +4593,8 @@
           jr.trail.mesh.visible=false;jr.state="gone";
         }
         const startled=cosmicGroundFX.response(jr.x,jr.z);
-        jr.group.scale.setScalar(1.14*scale);
-        jr.group.position.set(jr.x,jr.y0+lift+startled*.6-compress*.5,jr.z);jr.group.rotation.y=jr.yaw;
+        jr.group.scale.setScalar(1.0*scale);
+        jr.group.position.set(jr.x,jr.y0+lift+startled*.6-compress*.2,jr.z);jr.group.rotation.y=jr.yaw;
         const breath=jr.state==="listen"?.012*Math.sin(jr.age*3.4):0;
         jr.body.scale.set(1-stretch*.4,1+stretch+breath,1-stretch*.4);
         const blink=THREE.MathUtils.clamp((jr.age-jr.nextBlink)/.19,0,1);
@@ -4660,7 +4715,8 @@
       }
 
       // Start one descent per visit. Its clock keeps running between baskets, including in practice.
-      if(w.missionTime<0&&(p>=.24||w.makes>=3))w.missionTime=0;
+      const forceSanta=typeof location!=="undefined"&&/[?&]santa=1(?:&|$)/.test(location.search);
+      if(w.missionTime<0&&(forceSanta||p>=.24||w.makes>=3))w.missionTime=forceSanta?15.6:0;
       if(w.missionTime>=0)w.missionTime+=step;
       const mission=w.missionTime;
       w.lander.visible=mission>=0;
@@ -4684,6 +4740,55 @@
           }
         }
         w.astronauts.forEach((a,index)=>updateLunarCrew(w,a,index,mission,t,step,ball));
+        // Space Santa Easter Egg: emerges solo from the supply lander boarding ramp at mission >= 15.6s (after all 3 crew clear the ramp)
+        if(w.spaceSanta&&w.spaceSanta.ready&&mission>=15.6){
+          const ss=w.spaceSanta,home=w.landerHome,local=mission-15.6;
+          const smooth=THREE.MathUtils.smoothstep,lerp=THREE.MathUtils.lerp;
+          ss.group.visible=true;
+          ss.celebrateT=Math.max(0,ss.celebrateT-step);
+          const targetX=5.6,targetZ=-13.4;
+          let sx=home.x,sz=home.z,sy=home.y,yaw=0,hop=0,stride=0,wave=0;
+          if(local<2.8){
+            // Walk down the scaled space capsule boarding ramp
+            const u=local/2.8;
+            sz=home.z+lerp(0.60,4.45,u);
+            sy=lerp(home.y+1.24,w.terrainY(sx,sz),THREE.MathUtils.clamp((sz-home.z-1.70)/2.75,0,1));
+            stride=Math.sin(u*Math.PI*5)*0.45;
+            hop=Math.abs(Math.sin(u*Math.PI*5))*0.09;
+          }else if(local<6.8){
+            // 1/6G lunar loping hops from ramp foot to viewing spot right behind the hoop
+            const u=(local-2.8)/4.0,ease=smooth(u,0,1);
+            sx=lerp(home.x,targetX,ease);
+            sz=lerp(home.z+4.45,targetZ,ease);
+            sy=w.terrainY(sx,sz);
+            yaw=Math.atan2(targetX-home.x,targetZ-(home.z+4.45));
+            const hopCycle=u*Math.PI*6;
+            hop=Math.abs(Math.sin(hopCycle))*0.28*Math.sin(u*Math.PI);
+            stride=Math.sin(hopCycle)*0.55;
+            wave=0.35;
+          }else{
+            // Arrived: face the player, wave enthusiastically, hop in 1/6G cheer on made shots!
+            sx=targetX;sz=targetZ;sy=w.terrainY(sx,sz);
+            const look=ball||(typeof P!=="undefined"&&P.pos?P.pos:HOOP);
+            yaw=Math.atan2(look.x-sx,look.z-sz);
+            const cheer=ss.celebrateT>0?Math.min(1,ss.celebrateT*0.6):0;
+            hop=cheer>0?Math.abs(Math.sin(t*7.2))*0.34*cheer:Math.max(0,Math.sin(t*2.1))*0.04;
+            wave=cheer>0?1.0:(0.5+0.5*Math.sin(t*0.75)>0.35?0.85:0.15);
+          }
+          ss.group.position.set(sx,sy+hop,sz);
+          ss.group.rotation.y=yaw;
+          if(ss.legL)ss.legL.rotation.x=stride;
+          if(ss.legR)ss.legR.rotation.x=-stride;
+          if(ss.armL)ss.armL.rotation.x=-stride*0.65+(ss.celebrateT>0?-2.2:0);
+          if(ss.armR){
+            ss.armR.rotation.x=wave>0.2?(-2.35+Math.sin(t*8.5)*0.22*wave):(stride*0.65);
+            ss.armR.rotation.z=wave>0.2?(0.42+Math.sin(t*8.5)*0.36*wave):0.08;
+          }
+          if(ss.head){
+            ss.head.rotation.x=Math.sin(t*2.4)*0.08;
+            ss.head.rotation.y=Math.sin(t*1.3)*0.16;
+          }
+        }
       }
 
       // C2. 6 台好奇跟球并带阻尼闪避的工业巡检无人机

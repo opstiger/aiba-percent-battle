@@ -1,0 +1,25 @@
+{
+  "name": "Bench_Rustic_Log",
+  "builder": "bench",
+  "output": "benches/bench-rustic-log.glb",
+  "params": {
+    "style": "rustic_log",
+    "length_m": 1.95,
+    "seat_height_m": 0.44,
+    "seat_depth_m": 0.44,
+    "backrest": false,
+    "armrests": false
+  },
+  "materials": {
+    "frame": "wood_cedar",
+    "seat": "wood_weathered",
+    "trim": "steel_dark"
+  },
+  "contract": {
+    "min_height_m": 0.40,
+    "max_height_m": 0.56,
+    "ground_tolerance_m": 0.02,
+    "max_tris": 4000,
+    "required_nodes": ["SeatAnchor_0", "SeatAnchor_1", "SeatAnchor_2"]
+  }
+}

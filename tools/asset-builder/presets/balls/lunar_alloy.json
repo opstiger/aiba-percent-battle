@@ -1,0 +1,21 @@
+{
+  "name": "Ball_Lunar_Alloy",
+  "builder": "basketball",
+  "output": "balls/ball-lunar-alloy.glb",
+  "params": {
+    "style": "sci_fi_lunar",
+    "radius_m": 0.16,
+    "panel_colors": ["#D26834", "#363D46", "#B8C2CC"]
+  },
+  "materials": {
+    "shell": {"roughness": 0.34, "metallic": 0.58},
+    "ribs": "kapton_gold"
+  },
+  "contract": {
+    "min_height_m": 0.30,
+    "max_height_m": 0.35,
+    "ground_tolerance_m": 0.01,
+    "max_tris": 6000,
+    "required_nodes": ["BallCenter"]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Ball_Classic_Leather",
+  "builder": "basketball",
+  "output": "balls/ball-classic-leather.glb",
+  "params": {
+    "style": "classic_8panel",
+    "radius_m": 0.16,
+    "panel_colors": ["#C85A24", "#BF531F", "#CE612A", "#C35622"]
+  },
+  "materials": {
+    "shell": {"roughness": 0.68, "metallic": 0.0},
+    "ribs": "rubber_caster"
+  },
+  "contract": {
+    "min_height_m": 0.30,
+    "max_height_m": 0.35,
+    "ground_tolerance_m": 0.01,
+    "max_tris": 6000,
+    "required_nodes": ["BallCenter"]
+  }
+}

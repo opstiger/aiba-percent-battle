@@ -1,0 +1,31 @@
+{
+  "name": "Hoop_Rustic_Timber",
+  "builder": "hoop",
+  "output": "hoops/hoop-rustic-timber.glb",
+  "params": {
+    "style": "rustic_timber",
+    "rim_height_m": 3.05,
+    "rim_radius_m": 0.23,
+    "board_width_m": 1.76,
+    "board_height_m": 1.06,
+    "overhang_m": 1.35,
+    "shot_clock": false,
+    "net_style": "rope_rustic",
+    "net_length_m": 0.45
+  },
+  "materials": {
+    "structure": "wood_cedar",
+    "padding": "wood_weathered",
+    "backboard": "wood_weathered",
+    "board_frame": "steel_dark",
+    "rim": {"color": "#94422C", "roughness": 0.56, "metallic": 0.52},
+    "accent": {"color": "#DAD6CE", "roughness": 0.78, "metallic": 0.02}
+  },
+  "contract": {
+    "min_height_m": 3.75,
+    "max_height_m": 4.25,
+    "ground_tolerance_m": 0.025,
+    "max_tris": 8000,
+    "required_nodes": ["RimAnchor", "BackboardAnchor", "NetAnchor"]
+  }
+}
