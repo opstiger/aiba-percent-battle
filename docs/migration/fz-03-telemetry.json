@@ -1,0 +1,483 @@
+{
+  "baselineSha": "71d350909d13859c5ad2626d4e6cedce5ad33c3c",
+  "version": "v2.49.16",
+  "seed": 20261203,
+  "targetHoldMs": 360,
+  "mutedVerified": true,
+  "rimGeometry": {
+    "centerlineRadiusM": 0.3,
+    "tubeRadiusM": 0.035,
+    "innerRadiusM": 0.265,
+    "innerDiameterM": 0.53,
+    "outerDiameterM": 0.67,
+    "ballRadiusM": 0.16
+  },
+  "venueViews": {
+    "venue_indoor_arc": {
+      "calls": 882,
+      "triangles": 2558714,
+      "camPos": [
+        0,
+        3.3,
+        4.8
+      ],
+      "lookAt": [
+        0,
+        2.45,
+        -8
+      ],
+      "fov": 62
+    },
+    "venue_indoor_corner": {
+      "calls": 892,
+      "triangles": 2564696,
+      "camPos": [
+        -6.6,
+        3.4,
+        2.2
+      ],
+      "lookAt": [
+        0,
+        2.45,
+        -8
+      ],
+      "fov": 62
+    },
+    "venue_indoor_hoop_side": {
+      "calls": 634,
+      "triangles": 2486830,
+      "camPos": [
+        4.2,
+        2.9,
+        -6.2
+      ],
+      "lookAt": [
+        0,
+        2.8,
+        -8.3
+      ],
+      "fov": 48
+    }
+  },
+  "characters": {
+    "star30": {
+      "ready": {
+        "event": "ready",
+        "tSinceKeyupMs": null,
+        "gameState": "round",
+        "canShoot": true,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 0,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          0.0103,
+          -0.05
+        ],
+        "ballPos": [
+          -0.0113,
+          1.2147,
+          -0.582
+        ],
+        "rightHandToBallCenter": 0.4505,
+        "rightHandToBallSurface": 0.2905,
+        "leftHandToBallCenter": 0.2776,
+        "leftHandToBallSurface": 0.1176,
+        "leftFootY": 0.1834,
+        "rightFootY": 0.1834,
+        "leftToeY": 0.0391,
+        "rightToeY": 0.027,
+        "meshMinY": 0.0103,
+        "meshMaxY": 1.8587,
+        "meshWidthX": 0.785,
+        "meshDepthZ": 0.75,
+        "modelId": "star30"
+      },
+      "set_point": {
+        "event": "set_point(pendingRelease)",
+        "actualHoldMs": 373.2,
+        "tSinceKeyupMs": 1.4,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 0,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          -0.03,
+          -0.05
+        ],
+        "ballPos": [
+          -0.0311,
+          1.1519,
+          -0.6947
+        ],
+        "rightHandToBallCenter": 0.4903,
+        "rightHandToBallSurface": 0.3303,
+        "leftHandToBallCenter": 0.3071,
+        "leftHandToBallSurface": 0.1471,
+        "leftFootY": 0.17,
+        "rightFootY": 0.1661,
+        "leftToeY": 0.0095,
+        "rightToeY": 0.0071,
+        "meshMinY": -0.1211,
+        "meshMaxY": 1.7722,
+        "meshWidthX": 0.824,
+        "meshDepthZ": 0.9,
+        "modelId": "star30"
+      },
+      "release": {
+        "event": "ball_released(in_flight)",
+        "actualHoldMs": 373.2,
+        "tSinceKeyupMs": 414.8,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "balls[0](in-flight)",
+        "playerPos": [
+          0,
+          -0.0388,
+          -0.05
+        ],
+        "ballPos": [
+          0.0658,
+          2.4764,
+          -0.9497
+        ],
+        "rightHandToBallCenter": 0.9157,
+        "rightHandToBallSurface": 0.7557,
+        "leftHandToBallCenter": 1.0337,
+        "leftHandToBallSurface": 0.8737,
+        "leftFootY": 0.1711,
+        "rightFootY": 0.1672,
+        "leftToeY": 0.0107,
+        "rightToeY": 0.0083,
+        "meshMinY": -0.1279,
+        "meshMaxY": 1.7636,
+        "meshWidthX": 0.723,
+        "meshDepthZ": 0.812,
+        "modelId": "star30"
+      },
+      "land": {
+        "event": "landed(grounded)",
+        "tSinceReleaseMs": 317.1,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "balls[0](in-flight)",
+        "playerPos": [
+          0,
+          -0.0482,
+          -0.05
+        ],
+        "ballPos": [
+          0.0234,
+          3.2782,
+          -1.5043
+        ],
+        "rightHandToBallCenter": 1.9742,
+        "rightHandToBallSurface": 1.8142,
+        "leftHandToBallCenter": 2.0019,
+        "leftHandToBallSurface": 1.8419,
+        "leftFootY": 0.1723,
+        "rightFootY": 0.1683,
+        "leftToeY": 0.0119,
+        "rightToeY": 0.0096,
+        "meshMinY": -0.1364,
+        "meshMaxY": 1.753,
+        "meshWidthX": 0.722,
+        "meshDepthZ": 0.804,
+        "modelId": "star30"
+      }
+    },
+    "nvidia23": {
+      "ready": {
+        "event": "ready",
+        "tSinceKeyupMs": null,
+        "gameState": "round",
+        "canShoot": true,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          0.006,
+          -0.05
+        ],
+        "ballPos": [
+          -0.08,
+          1.2747,
+          -0.6315
+        ],
+        "rightHandToBallCenter": 0.4344,
+        "rightHandToBallSurface": 0.2744,
+        "leftHandToBallCenter": 0.3615,
+        "leftHandToBallSurface": 0.2015,
+        "leftFootY": 0.1542,
+        "rightFootY": 0.1542,
+        "leftToeY": 0.0403,
+        "rightToeY": 0.0402,
+        "meshMinY": 0.021,
+        "meshMaxY": 1.861,
+        "meshWidthX": 0.749,
+        "meshDepthZ": 0.779,
+        "modelId": "nvidia23"
+      },
+      "set_point": {
+        "event": "set_point(pendingRelease)",
+        "actualHoldMs": 361.8,
+        "tSinceKeyupMs": 1.5,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          -0.0203,
+          -0.05
+        ],
+        "ballPos": [
+          -0.0286,
+          1.1678,
+          -0.6849
+        ],
+        "rightHandToBallCenter": 0.4124,
+        "rightHandToBallSurface": 0.2524,
+        "leftHandToBallCenter": 0.4437,
+        "leftHandToBallSurface": 0.2837,
+        "leftFootY": 0.1556,
+        "rightFootY": 0.1618,
+        "leftToeY": 0.0384,
+        "rightToeY": 0.0491,
+        "meshMinY": -0.0836,
+        "meshMaxY": 1.7564,
+        "meshWidthX": 0.749,
+        "meshDepthZ": 0.779,
+        "modelId": "nvidia23"
+      },
+      "release": {
+        "event": "ball_released(in_flight)",
+        "actualHoldMs": 361.8,
+        "tSinceKeyupMs": 331.8,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 2,
+        "ballSource": "balls[1](in-flight)",
+        "playerPos": [
+          0,
+          -0.0216,
+          -0.05
+        ],
+        "ballPos": [
+          0.1754,
+          2.2515,
+          -0.5171
+        ],
+        "rightHandToBallCenter": 0.3967,
+        "rightHandToBallSurface": 0.2367,
+        "leftHandToBallCenter": 0.5526,
+        "leftHandToBallSurface": 0.3926,
+        "leftFootY": 0.1551,
+        "rightFootY": 0.1613,
+        "leftToeY": 0.0379,
+        "rightToeY": 0.0487,
+        "meshMinY": 0.0169,
+        "meshMaxY": 1.8569,
+        "meshWidthX": 0.659,
+        "meshDepthZ": 0.697,
+        "modelId": "nvidia23"
+      },
+      "land": {
+        "event": "landed(grounded)",
+        "tSinceReleaseMs": 317.2,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 2,
+        "ballSource": "balls[1](in-flight)",
+        "playerPos": [
+          0,
+          -0.0509,
+          -0.05
+        ],
+        "ballPos": [
+          0.0838,
+          2.9703,
+          -1.1023
+        ],
+        "rightHandToBallCenter": 1.301,
+        "rightHandToBallSurface": 1.141,
+        "leftHandToBallCenter": 1.439,
+        "leftHandToBallSurface": 1.279,
+        "leftFootY": 0.1551,
+        "rightFootY": 0.1614,
+        "leftToeY": 0.0379,
+        "rightToeY": 0.0487,
+        "meshMinY": 0.0169,
+        "meshMaxY": 1.8569,
+        "meshWidthX": 0.659,
+        "meshDepthZ": 0.697,
+        "modelId": "nvidia23"
+      }
+    },
+    "husky": {
+      "ready": {
+        "event": "ready",
+        "tSinceKeyupMs": null,
+        "gameState": "round",
+        "canShoot": true,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          -0.0029,
+          -0.05
+        ],
+        "ballPos": [
+          -0.08,
+          1.2688,
+          -0.6351
+        ],
+        "rightHandToBallCenter": 0.3604,
+        "rightHandToBallSurface": 0.2004,
+        "leftHandToBallCenter": 0.424,
+        "leftHandToBallSurface": 0.264,
+        "leftFootY": 0.1766,
+        "rightFootY": 0.1767,
+        "leftToeY": 0.0207,
+        "rightToeY": 0.0208,
+        "meshMinY": 0,
+        "meshMaxY": 1.8398,
+        "meshWidthX": 0.842,
+        "meshDepthZ": 1.076,
+        "modelId": "husky"
+      },
+      "set_point": {
+        "event": "set_point(pendingRelease)",
+        "actualHoldMs": 364.8,
+        "tSinceKeyupMs": 1.4,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": true,
+        "pendingRelease": false,
+        "ballsCount": 1,
+        "ballSource": "pBall(held)",
+        "playerPos": [
+          0,
+          -0.0213,
+          -0.05
+        ],
+        "ballPos": [
+          -0.0288,
+          1.1662,
+          -0.6855
+        ],
+        "rightHandToBallCenter": 0.3973,
+        "rightHandToBallSurface": 0.2373,
+        "leftHandToBallCenter": 0.2731,
+        "leftHandToBallSurface": 0.1131,
+        "leftFootY": 0.1869,
+        "rightFootY": 0.1837,
+        "leftToeY": 0.0086,
+        "rightToeY": 0.0074,
+        "meshMinY": -0.1028,
+        "meshMaxY": 1.8047,
+        "meshWidthX": 0.877,
+        "meshDepthZ": 1.211,
+        "modelId": "husky"
+      },
+      "release": {
+        "event": "ball_released(in_flight)",
+        "actualHoldMs": 364.8,
+        "tSinceKeyupMs": 317.4,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 2,
+        "ballSource": "balls[1](in-flight)",
+        "playerPos": [
+          0,
+          -0.0202,
+          -0.05
+        ],
+        "ballPos": [
+          0.0984,
+          1.7209,
+          -0.573
+        ],
+        "rightHandToBallCenter": 0.3137,
+        "rightHandToBallSurface": 0.1537,
+        "leftHandToBallCenter": 0.5255,
+        "leftHandToBallSurface": 0.3655,
+        "leftFootY": 0.1869,
+        "rightFootY": 0.1837,
+        "leftToeY": 0.0086,
+        "rightToeY": 0.0074,
+        "meshMinY": -0.1028,
+        "meshMaxY": 1.8048,
+        "meshWidthX": 0.716,
+        "meshDepthZ": 1.138,
+        "modelId": "husky"
+      },
+      "land": {
+        "event": "landed(grounded)",
+        "tSinceReleaseMs": 349,
+        "gameState": "round",
+        "canShoot": false,
+        "pBallVisible": false,
+        "pendingRelease": false,
+        "ballsCount": 2,
+        "ballSource": "balls[1](in-flight)",
+        "playerPos": [
+          0,
+          -0.0461,
+          -0.05
+        ],
+        "ballPos": [
+          0.0472,
+          2.7924,
+          -1.1872
+        ],
+        "rightHandToBallCenter": 1.6124,
+        "rightHandToBallSurface": 1.4524,
+        "leftHandToBallCenter": 1.6734,
+        "leftHandToBallSurface": 1.5134,
+        "leftFootY": 0.1903,
+        "rightFootY": 0.1871,
+        "leftToeY": 0.0122,
+        "rightToeY": 0.0112,
+        "meshMinY": -0.1216,
+        "meshMaxY": 1.7768,
+        "meshWidthX": 0.714,
+        "meshDepthZ": 1.119,
+        "modelId": "husky"
+      }
+    }
+  },
+  "iphonePortrait": {
+    "viewport": [
+      430,
+      932
+    ],
+    "dpr": 2,
+    "mode": "rackrush",
+    "state": "rackrush",
+    "calls": 332,
+    "triangles": 2406918
+  }
+}
