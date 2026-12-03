@@ -443,6 +443,9 @@ namespace AiBA.Content.Editor
             profile.targetHeightMeters = targetHeight;
             profile.capsuleRadiusMeters = capsuleRadius;
             profile.capsuleHeightMeters = targetHeight;
+            profile.handBallNormalOffsetMeters = modelId == "nvidia23" ? 0.028f : 0.018f;
+
+            root.AddComponent<AvatarShotMotionController>();
 
             var cap = root.AddComponent<CapsuleCollider>();
             cap.radius = capsuleRadius;
