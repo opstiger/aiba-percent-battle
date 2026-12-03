@@ -102,7 +102,8 @@
 - INT-01 编辑器候选为 [codex/int-01-rack-rush-candidate](https://github.com/opstiger/aiba-percent-battle/tree/codex/int-01-rack-rush-candidate) 的 56eb6d9。RackRushLiveCoreWiringCheck 用训练馆本身的触控适配组件发指令，并把真实 C# 核心的快照和事件交给训练馆的篮球显示组件。理想力度命中得 2 分，过早松手未命中；暂停、超时结算及重试均通过。测试发现球路第零帧存在单精度量化，已在 CORE-02 修复为离手事件和同一步快照共用原始起点。
 - Codex 在同一候选分支交付 6eeba42。Bootstrap 的 RackRushSession 统一管理 60 Hz 时钟，并发布场景所需的快照、事件、蓄力、库存、关卡与结果。编辑器用训练馆现有适配组件复跑，通过 120 Hz 累计、同时飞行和备球、暂停、超时、重试、退出及清空旧输入。CORE-02 和 UNI-03 样例回归同时通过。
 - G2 正式装配候选 febbae9 提供 TrainingGymRackRushDriver。Unity 6000.3.29f1 在 Metal Play Mode 用训练馆测试实例验证真实计时、命中、投偏、后台暂停、两球同时显示、超时与重试。进阶关力度条隐藏规则已用冻结网页的计时与投篮数对照。
-- Antigravity 在自己的训练馆和 HUD 中绑定新组件，使用真实计分、球架库存与关卡结果。比赛和侧面截图确认球架画面仍是样例库存，持球位置和离手动作仍需在正式场景对齐。候选先使用弧顶室内 Classic。Codex 复核正式入口和真机，设备依赖 IOS-02。 [接线说明](https://github.com/opstiger/aiba-percent-battle/blob/codex/int-01-rack-rush-candidate/UnityProject/TestData/README.md#int-01-训练馆正式对局接线)
+- G2 接线以候选提交 6d87d30 为基准。Codex 已处理从松手到实际离手的持球、花球状态、手部起点和物理起点之间的视觉衔接，以及连续投出时多颗飞行球的独立显示和回收。静音 Unity Metal Play Mode 验证两球并行、暂停冻结、命中和投失各结算一次。冻结网页十球累计 22 分和六回合回归通过。
+- Antigravity 在自己的训练馆和 HUD 中绑定新组件，更新实体球架、触控、计时和结果页。首轮范围是室内弧顶 Classic。交付时运行 RunWiredScene 并手动验证开始、投篮、结算和重试，Codex 继续负责正式入口复验和既有 iPhone 的整局验收。 [接线说明](https://github.com/opstiger/aiba-percent-battle/blob/codex/int-01-rack-rush-candidate/UnityProject/TestData/README.md#int-01-训练馆正式对局接线)
 
 ## G3 角色动作与碰撞
 
