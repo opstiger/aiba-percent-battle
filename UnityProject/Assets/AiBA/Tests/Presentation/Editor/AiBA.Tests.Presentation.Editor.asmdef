@@ -3,8 +3,10 @@
   "rootNamespace": "AiBA.Tests.Presentation",
   "references": [
     "AiBA.Contracts",
+    "AiBA.Gameplay",
     "AiBA.Runtime",
-    "AiBA.Presentation"
+    "AiBA.Presentation",
+    "AiBA.Bootstrap"
   ],
   "includePlatforms": [
     "Editor"
