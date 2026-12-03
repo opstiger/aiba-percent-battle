@@ -95,6 +95,37 @@ namespace AiBA.Content.Editor
             var rackRoot = BuildShootingRack(courtRoot.transform, rackMat, ballMat);
             rackRoot.transform.position = TrainingGymConfig.Racks[2].Position + new Vector3(-0.98f, 0f, -0.15f);
 
+            // Dedicated FlightBasketball driven by RackRushScenePresenter (CTR-01 / UNI-02)
+            var flightBall = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            flightBall.name = "FlightBasketball";
+            flightBall.transform.SetParent(courtRoot.transform, false);
+            flightBall.transform.position = new Vector3(0f, 2.60f, -0.96f);
+            flightBall.transform.localScale = Vector3.one * (TrainingGymConfig.BallRadius * 2f);
+            Object.DestroyImmediate(flightBall.GetComponent<Collider>());
+            flightBall.GetComponent<Renderer>().sharedMaterial = ballMat;
+            flightBall.SetActive(false);
+
+            var driverGo = new GameObject("RackRushPlaybackDriver");
+            driverGo.transform.SetParent(courtRoot.transform, false);
+            var presenter = driverGo.AddComponent<RackRushScenePresenter>();
+            var shooterProfile = shooterRoot.GetComponent<AvatarBodyProfile>();
+            GameObject heldBallGo = shooterProfile != null && shooterProfile.heldBall != null
+                ? shooterProfile.heldBall.gameObject
+                : null;
+            var presenterSo = new SerializedObject(presenter);
+            presenterSo.FindProperty("flightBallTransform").objectReferenceValue = flightBall.transform;
+            presenterSo.FindProperty("heldBallVisual").objectReferenceValue = heldBallGo;
+            presenterSo.FindProperty("ticksPerSecond").intValue = 60;
+            presenterSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var replayer = driverGo.AddComponent<RackRushSampleReplayer>();
+            var sampleAsset = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/AiBA/Content/Samples/rack-rush-contract-v0.1.0.json");
+            var replayerSo = new SerializedObject(replayer);
+            replayerSo.FindProperty("presenter").objectReferenceValue = presenter;
+            replayerSo.FindProperty("embeddedSampleJson").objectReferenceValue = sampleAsset;
+            replayerSo.FindProperty("autoPlayOnStart").boolValue = true;
+            replayerSo.ApplyModifiedPropertiesWithoutUndo();
+
             // Camera + Rig + Safe-area HUD
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -114,6 +145,8 @@ namespace AiBA.Content.Editor
             var hud = camGo.AddComponent<TrainingGymHudPlaceholder>();
             var hudSo = new SerializedObject(hud);
             hudSo.FindProperty("cameraRig").objectReferenceValue = rig;
+            hudSo.FindProperty("presenter").objectReferenceValue = presenter;
+            hudSo.FindProperty("replayer").objectReferenceValue = replayer;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, GymScenePath);
