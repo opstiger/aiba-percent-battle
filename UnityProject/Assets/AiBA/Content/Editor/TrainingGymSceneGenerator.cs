@@ -1,4 +1,5 @@
 using System.IO;
+using AiBA.Bootstrap;
 using AiBA.Presentation;
 using AiBA.Runtime;
 using UnityEditor;
@@ -127,14 +128,39 @@ namespace AiBA.Content.Editor
             replayerSo.ApplyModifiedPropertiesWithoutUndo();
 
             var adapter = driverGo.AddComponent<RackRushCommandAdapter>();
+            var liveDriver = driverGo.AddComponent<TrainingGymRackRushDriver>();
+            var liveSo = new SerializedObject(liveDriver);
+            liveSo.FindProperty("heldBallVisual").objectReferenceValue = heldBallGo;
+            liveSo.FindProperty("seed").longValue = 2024;
+            liveSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Disable sample drivers in the wired production scene so strictly one live rules loop runs
+            replayer.enabled = false;
             var sessionDriver = driverGo.AddComponent<RackRushSampleSessionDriver>();
             var driverSo = new SerializedObject(sessionDriver);
             driverSo.FindProperty("presenter").objectReferenceValue = presenter;
             driverSo.FindProperty("sampleReplayer").objectReferenceValue = replayer;
             driverSo.FindProperty("commandAdapter").objectReferenceValue = adapter;
             driverSo.ApplyModifiedPropertiesWithoutUndo();
+            sessionDriver.enabled = false;
 
-            // Camera + Rig + Safe-area HUD
+            // Bind 3D 5-ball rack meshes to live C# RackStock
+            var rackStockVisual = rackRoot.AddComponent<BallRackStockVisual>();
+            var rackBallObjs = new GameObject[5];
+            for (int i = 0; i < 5; i++)
+            {
+                var child = rackRoot.transform.Find($"RackBall_{i + 1}");
+                if (child != null) rackBallObjs[i] = child.gameObject;
+            }
+            var stockSo = new SerializedObject(rackStockVisual);
+            stockSo.FindProperty("liveDriver").objectReferenceValue = liveDriver;
+            var arrProp = stockSo.FindProperty("rackBalls");
+            arrProp.arraySize = rackBallObjs.Length;
+            for (int i = 0; i < rackBallObjs.Length; i++)
+                arrProp.GetArrayElementAtIndex(i).objectReferenceValue = rackBallObjs[i];
+            stockSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Camera + Rig + Safe-area HUD wired to TrainingGymRackRushDriver
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
@@ -154,9 +180,9 @@ namespace AiBA.Content.Editor
             var hudSo = new SerializedObject(hud);
             hudSo.FindProperty("cameraRig").objectReferenceValue = rig;
             hudSo.FindProperty("presenter").objectReferenceValue = presenter;
-            hudSo.FindProperty("replayer").objectReferenceValue = replayer;
             hudSo.FindProperty("commandAdapter").objectReferenceValue = adapter;
-            hudSo.FindProperty("sessionDriver").objectReferenceValue = sessionDriver;
+            hudSo.FindProperty("liveDriver").objectReferenceValue = liveDriver;
+            hudSo.FindProperty("rackStockVisual").objectReferenceValue = rackStockVisual;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, GymScenePath);

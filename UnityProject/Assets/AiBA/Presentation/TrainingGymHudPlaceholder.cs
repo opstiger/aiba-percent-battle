@@ -1,3 +1,4 @@
+using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Runtime;
 using UnityEngine;
@@ -5,25 +6,24 @@ using UnityEngine;
 namespace AiBA.Presentation
 {
     /// <summary>
-    /// UNI-03 safe-area HUD, Pause overlay, and Result page.
-    /// Connects to RackRushScenePresenter, RackRushCommandAdapter, and RackRushSampleSessionDriver
-    /// (while keeping UNI-02 Replay Sample intact).
+    /// G2 live TrainingGym HUD, Start menu, Pause modal, and Result page wired to
+    /// TrainingGymRackRushDriver (Indoor Top-of-Key Classic).
     /// </summary>
     public sealed class TrainingGymHudPlaceholder : MonoBehaviour
     {
         [SerializeField] private TrainingGymCameraRig cameraRig;
         [SerializeField] private RackRushScenePresenter presenter;
-        [SerializeField] private RackRushSampleReplayer replayer;
         [SerializeField] private RackRushCommandAdapter commandAdapter;
-        [SerializeField] private RackRushSampleSessionDriver sessionDriver;
+        [SerializeField] private TrainingGymRackRushDriver liveDriver;
+        [SerializeField] private BallRackStockVisual rackStockVisual;
 
         private void Awake()
         {
             if (cameraRig == null) cameraRig = FindFirstObjectByType<TrainingGymCameraRig>();
             if (presenter == null) presenter = FindFirstObjectByType<RackRushScenePresenter>();
-            if (replayer == null) replayer = FindFirstObjectByType<RackRushSampleReplayer>();
             if (commandAdapter == null) commandAdapter = FindFirstObjectByType<RackRushCommandAdapter>();
-            if (sessionDriver == null) sessionDriver = FindFirstObjectByType<RackRushSampleSessionDriver>();
+            if (liveDriver == null) liveDriver = FindFirstObjectByType<TrainingGymRackRushDriver>();
+            if (rackStockVisual == null) rackStockVisual = FindFirstObjectByType<BallRackStockVisual>();
         }
 
         private void OnGUI()
@@ -63,26 +63,32 @@ namespace AiBA.Presentation
                 fontStyle = FontStyle.Bold
             };
 
-            int level = presenter != null ? presenter.Level : 1;
-            int score = presenter != null ? presenter.TotalScore : 0;
-            float timerSec = presenter != null ? presenter.RemainingSeconds : 30.0f;
-            RackRushPhase phase = presenter != null && presenter.HasSnapshot ? presenter.Phase : RackRushPhase.Ready;
-            bool interactive = sessionDriver != null && sessionDriver.InteractiveModeActive;
-            bool inMenu = sessionDriver != null && sessionDriver.IsInMenu;
-            bool isPaused = sessionDriver != null && sessionDriver.IsPaused;
-            bool isResult = sessionDriver != null && sessionDriver.IsResultVisible;
+            var session = liveDriver != null ? liveDriver.Session : null;
+            bool inMenu = liveDriver == null || liveDriver.IsInMenu;
+            bool isResult = liveDriver != null && liveDriver.IsResultVisible;
+            bool isPaused = session != null && !inMenu && !isResult && session.Current.paused;
 
-            // Top safe-area bar: Rack Rush Level | Timer | Score + Pause button
+            int level = session != null && !inMenu ? session.Current.level : 1;
+            int totalScore = session != null && !inMenu ? session.Current.totalScore : 0;
+            int levelScore = session != null && !inMenu ? session.LevelScore : 0;
+            int levelTarget = session != null && !inMenu && session.LevelTarget > 0 ? session.LevelTarget : 20;
+            float timerSec = session != null && !inMenu ? session.Current.remainingTicks / 60f : 30.0f;
+            RackRushPhase phase = session != null && !inMenu ? session.Current.phase : RackRushPhase.Ready;
+
+            // Top safe-area bar: Rack Rush Classic Level | Timer | Score + Pause button
             float topY = safeGui.y + pad;
-            GUI.Label(new Rect(safeGui.x + pad, topY, 210 * scale, 26 * scale), $"RACK RUSH · L{level}", headerStyle);
-            GUI.Label(new Rect(safeGui.x + pad, topY + 20 * scale, 210 * scale, 22 * scale), $"Target {score} / 20 · {phase}", subStyle);
-            GUI.Label(new Rect(safeGui.x + safeGui.width * 0.5f - 70 * scale, topY, 140 * scale, 34 * scale), $"{timerSec:F1}", timerStyle);
+            GUI.Label(new Rect(safeGui.x + pad, topY, 220 * scale, 26 * scale), $"RACK RUSH · L{level}", headerStyle);
+            GUI.Label(new Rect(safeGui.x + pad, topY + 20 * scale, 220 * scale, 22 * scale),
+                $"Level {levelScore} / {levelTarget} · {phase}", subStyle);
+            GUI.Label(new Rect(safeGui.x + safeGui.width * 0.5f - 70 * scale, topY, 140 * scale, 34 * scale),
+                $"{timerSec:F1}", timerStyle);
 
             float pauseBtnW = 36 * scale;
             var rightHeader = new GUIStyle(headerStyle) { alignment = TextAnchor.UpperRight };
-            GUI.Label(new Rect(safeGui.xMax - pad - pauseBtnW - 120 * scale, topY, 114 * scale, 26 * scale), $"{score} PTS", rightHeader);
+            GUI.Label(new Rect(safeGui.xMax - pad - pauseBtnW - 120 * scale, topY, 114 * scale, 26 * scale),
+                $"{totalScore} PTS", rightHeader);
 
-            if (interactive && !isResult && commandAdapter != null)
+            if (!inMenu && !isResult && commandAdapter != null)
             {
                 if (GUI.Button(new Rect(safeGui.xMax - pad - pauseBtnW, topY, pauseBtnW, 28 * scale), isPaused ? ">" : "||", btnStyle))
                 {
@@ -91,61 +97,38 @@ namespace AiBA.Presentation
                 }
             }
 
-            // Inspection & session controls inside safe area
-            float btnY = topY + 46 * scale;
-            float btnH = 28 * scale;
-            float cx = safeGui.x + pad;
-
-            if (sessionDriver != null && !interactive && !inMenu)
+            // Camera toggle inside top safe area
+            if (cameraRig != null && !inMenu && !isResult)
             {
-                if (GUI.Button(new Rect(cx, btnY, 108 * scale, btnH), "Start Play", btnStyle))
-                {
-                    sessionDriver.StartInteractiveRun();
-                }
-                cx += 114 * scale;
-            }
-            if (cameraRig != null)
-            {
-                if (GUI.Button(new Rect(cx, btnY, 96 * scale, btnH), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                float btnY = topY + 46 * scale;
+                if (GUI.Button(new Rect(safeGui.x + pad, btnY, 108 * scale, 28 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
                 {
                     cameraRig.CycleCameraPreset();
                 }
-                cx += 102 * scale;
-                if (GUI.Button(new Rect(cx, btnY, 108 * scale, btnH), $"Spot: {cameraRig.ActiveSpotName}", btnStyle))
-                {
-                    cameraRig.NextSpot();
-                }
-                cx += 114 * scale;
-            }
-            if (replayer != null && !interactive)
-            {
-                if (GUI.Button(new Rect(cx, btnY, 102 * scale, btnH), "Replay Sample", btnStyle))
-                {
-                    replayer.StartReplay();
-                }
             }
 
-            // Event banner (SWISH! +2 PTS)
-            if (presenter != null && presenter.BannerRemainingSeconds > 0f && !string.IsNullOrEmpty(presenter.LastEventBanner))
+            // Event banner (SWISH! +2 PTS / MISS)
+            if (presenter != null && !inMenu && presenter.BannerRemainingSeconds > 0f && !string.IsNullOrEmpty(presenter.LastEventBanner))
             {
                 var bannerStyle = new GUIStyle(timerStyle)
                 {
                     fontSize = Mathf.RoundToInt(22 * scale),
-                    normal = { textColor = new Color(0.35f, 1f, 0.55f) }
+                    normal = { textColor = presenter.LastShotMade ? new Color(0.35f, 1f, 0.55f) : new Color(1f, 0.45f, 0.35f) }
                 };
                 GUI.Label(new Rect(safeGui.x, topY + 84 * scale, safeGui.width, 36 * scale), presenter.LastEventBanner, bannerStyle);
             }
 
-            // Bottom safe-area: 5-ball rack pips + charge bar + waiting-for-ball status
-            if (!inMenu && !isResult)
+            // Bottom safe-area: live RackStock 5-ball pips + Power meter + status line
+            if (!inMenu && !isResult && session != null)
             {
                 float barW = Mathf.Min(safeGui.width - pad * 2f, 340f * scale);
                 float barH = 18f * scale;
                 float barX = safeGui.x + (safeGui.width - barW) * 0.5f;
                 float barY = safeGui.yMax - pad - 56f * scale;
 
-                // 5-ball rack pip bar (4 orange + 1 gold money ball)
-                int ballsLeft = sessionDriver != null ? sessionDriver.BallsRemainingInRack : 5;
+                // 5-ball rack pip indicator (remaining rack stock + currently held ball)
+                int rackStock = Mathf.Clamp(session.RackStock, 0, 5);
+                int totalLeft = Mathf.Clamp(rackStock + (session.HasHeldBall ? 1 : 0), 0, 5);
                 float pipSize = 14f * scale;
                 float pipGap = 8f * scale;
                 float pipsTotalW = 5 * pipSize + 4 * pipGap;
@@ -154,7 +137,7 @@ namespace AiBA.Presentation
                 Color prevColor = GUI.color;
                 for (int i = 0; i < 5; i++)
                 {
-                    bool available = i >= (5 - ballsLeft);
+                    bool available = i >= (5 - totalLeft);
                     bool moneyBall = i == 4;
                     GUI.color = available
                         ? (moneyBall ? new Color(1f, 0.84f, 0.22f, 1f) : new Color(0.95f, 0.45f, 0.14f, 1f))
@@ -162,54 +145,60 @@ namespace AiBA.Presentation
                     GUI.DrawTexture(new Rect(pipStartX + i * (pipSize + pipGap), pipY, pipSize, pipSize), Texture2D.whiteTexture);
                 }
 
-                // Charge bar + green sweet zone
-                float charge = sessionDriver != null ? sessionDriver.Charge01 : 0f;
-                bool charging = phase == RackRushPhase.Charging;
-                GUI.color = Color.white;
-                GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none);
-                GUI.color = new Color(0.22f, 0.85f, 0.42f, 0.55f);
-                GUI.DrawTexture(new Rect(barX + barW * 0.68f, barY + 2f, barW * 0.12f, barH - 4f), Texture2D.whiteTexture);
-                GUI.color = charging ? new Color(1f, 0.68f, 0.15f, 0.95f) : new Color(0.4f, 0.72f, 1f, 0.75f);
-                GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (barW - 4f) * charge, barH - 4f), Texture2D.whiteTexture);
+                // Power meter driven by live C# session.Charge01 (0..1), honoring PowerMeterVisible
+                if (session.PowerMeterVisible)
+                {
+                    float power01 = Mathf.Clamp01((float)session.Charge01);
+                    bool charging = phase == RackRushPhase.Charging;
+                    GUI.color = Color.white;
+                    GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none);
+                    // Green sweet zone centered at 74% (Classic Normal indoor top-of-key)
+                    GUI.color = new Color(0.22f, 0.85f, 0.42f, 0.55f);
+                    GUI.DrawTexture(new Rect(barX + barW * 0.68f, barY + 2f, barW * 0.12f, barH - 4f), Texture2D.whiteTexture);
+                    GUI.color = charging ? new Color(1f, 0.68f, 0.15f, 0.95f) : new Color(0.4f, 0.72f, 1f, 0.75f);
+                    GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (barW - 4f) * power01, barH - 4f), Texture2D.whiteTexture);
+                }
                 GUI.color = prevColor;
 
-                string statusLine = sessionDriver != null
-                    ? (phase == RackRushPhase.WaitingForBall
-                        ? $"Feeding Next Ball... {sessionDriver.FeedRemainingSeconds:F1}s"
-                        : sessionDriver.StatusMessage)
-                    : "Hold Screen or Space to Charge · Drag Away to Cancel";
+                string statusLine = !session.HasHeldBall
+                    ? $"Waiting for Ball · Rack Stock: {rackStock}"
+                    : (phase == RackRushPhase.Charging
+                        ? $"Charging {session.Charge01 * 100.0:F0}% · Release in Green Zone"
+                        : $"Rack Stock: {rackStock} · Hold Screen or Space to Shoot");
                 GUI.Label(new Rect(barX, barY + barH + 6f * scale, barW, 24f * scale), statusLine, subStyle);
             }
 
             // Start Menu Overlay
-            if (inMenu && sessionDriver != null)
+            if (inMenu && liveDriver != null)
             {
-                DrawModalCard(safeGui, scale, "aiBA · RACK RUSH", "Training Gym · Level 1", btnStyle,
-                    ("Start Rack Rush", () => sessionDriver.StartInteractiveRun()),
-                    ("Replay Sample", () => { if (replayer != null) replayer.StartReplay(); }));
+                DrawModalCard(safeGui, scale, "aiBA · RACK RUSH", "Indoor Top of Key · Classic\nHold Screen / Space to Charge & Release", btnStyle,
+                    ("Start Rack Rush", () => liveDriver.StartInteractiveRun()));
             }
             // Pause Overlay
-            else if (isPaused && sessionDriver != null && commandAdapter != null)
+            else if (isPaused && liveDriver != null && commandAdapter != null)
             {
-                DrawModalCard(safeGui, scale, "PAUSED", $"Score: {score} PTS  |  Time: {timerSec:F1}s", btnStyle,
+                DrawModalCard(safeGui, scale, "PAUSED", $"Score: {totalScore} PTS  |  Time: {timerSec:F1}s", btnStyle,
                     ("Resume", () => commandAdapter.RequestResume()),
-                    ("Retry Run", () => sessionDriver.RetryInteractiveRun()),
-                    ("Quit to Menu", () => sessionDriver.QuitToMenu()));
+                    ("Retry Run", () => liveDriver.RetryInteractiveRun()),
+                    ("Quit to Menu", () => liveDriver.QuitToMenu()));
             }
             // Result Page Overlay
-            else if (isResult && sessionDriver != null)
+            else if (isResult && liveDriver != null && session != null)
             {
-                string summary = $"Final Score: {score} PTS\nMade: {sessionDriver.ShotsMade} / {sessionDriver.ShotsAttempted} ({sessionDriver.AccuracyPercent:F0}%)";
-                DrawModalCard(safeGui, scale, "RUN COMPLETE", summary, btnStyle,
-                    ("Retry (New Run)", () => sessionDriver.RetryInteractiveRun()),
-                    ("Back to Menu", () => sessionDriver.QuitToMenu()));
+                bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
+                float acc = session.Attempts > 0 ? (session.Makes * 100f) / session.Attempts : 0f;
+                string title = passed ? "LEVEL CLEAR" : "RUN COMPLETE";
+                string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%)";
+                DrawModalCard(safeGui, scale, title, summary, btnStyle,
+                    ("Retry (New Run)", () => liveDriver.RetryInteractiveRun()),
+                    ("Back to Menu", () => liveDriver.QuitToMenu()));
             }
         }
 
         private static void DrawModalCard(Rect safeGui, float scale, string title, string body, GUIStyle btnStyle, params (string label, System.Action action)[] buttons)
         {
-            float w = Mathf.Min(safeGui.width - 32f, 300f * scale);
-            float h = (128f + buttons.Length * 40f) * scale;
+            float w = Mathf.Min(safeGui.width - 32f, 310f * scale);
+            float h = (134f + buttons.Length * 40f) * scale;
             Rect card = new Rect(safeGui.x + (safeGui.width - w) * 0.5f, safeGui.y + (safeGui.height - h) * 0.5f, w, h);
 
             GUI.Box(card, GUIContent.none);
@@ -228,9 +217,9 @@ namespace AiBA.Presentation
             };
 
             GUI.Label(new Rect(card.x + 12, card.y + 14 * scale, card.width - 24, 30 * scale), title, titleStyle);
-            GUI.Label(new Rect(card.x + 12, card.y + 48 * scale, card.width - 24, 48 * scale), body, bodyStyle);
+            GUI.Label(new Rect(card.x + 12, card.y + 48 * scale, card.width - 24, 52 * scale), body, bodyStyle);
 
-            float y = card.y + 104 * scale;
+            float y = card.y + 108 * scale;
             foreach (var (label, action) in buttons)
             {
                 if (GUI.Button(new Rect(card.x + 24 * scale, y, card.width - 48 * scale, 32 * scale), label, btnStyle))

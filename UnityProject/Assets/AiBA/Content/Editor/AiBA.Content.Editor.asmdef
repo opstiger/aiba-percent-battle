@@ -3,7 +3,8 @@
   "rootNamespace": "AiBA.Content.Editor",
   "references": [
     "AiBA.Runtime",
-    "AiBA.Presentation"
+    "AiBA.Presentation",
+    "AiBA.Bootstrap"
   ],
   "includePlatforms": [
     "Editor"
