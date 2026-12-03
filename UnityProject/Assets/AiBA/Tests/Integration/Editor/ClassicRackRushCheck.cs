@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using AiBA.Contracts;
 using AiBA.Gameplay;
@@ -14,6 +15,7 @@ namespace AiBA.Tests.Integration
         public static void Run()
         {
             VerifyFrozenRandom();
+            VerifyFrozenWebMatch();
             VerifyRoundAndRetry();
             VerifyPauseFreezesSupply();
             VerifyBuzzer();
@@ -31,6 +33,98 @@ namespace AiBA.Tests.Integration
             };
             var random = new ShotRandom(Seed);
             foreach (var value in expected) Require(random.Roll() == value / 4294967296.0, "frozen RNG draw differs");
+        }
+
+        [Serializable]
+        private sealed class WebMatch
+        {
+            public WebSource source = new();
+            public WebObservation[] observations = Array.Empty<WebObservation>();
+        }
+
+        [Serializable]
+        private sealed class WebSource
+        {
+            public string baselineWebSha = "";
+            public uint seed;
+            public string player = "";
+            public string difficulty = "";
+            public string scene = "";
+        }
+
+        [Serializable]
+        private sealed class WebObservation
+        {
+            public string kind = "";
+            public int number;
+            public int afterShot;
+            public double remainingSeconds;
+            public double power;
+            public double[] simulationOrigin = Array.Empty<double>();
+            public int value;
+            public bool made;
+            public int total;
+        }
+
+        private static void VerifyFrozenWebMatch()
+        {
+            var path = Path.Combine(Application.dataPath, "..", "TestData", "rack-rush-web-reference-v2.49.16.json");
+            var reference = JsonUtility.FromJson<WebMatch>(File.ReadAllText(path));
+            var metadata = reference.source;
+            Require(metadata.baselineWebSha == "71d350909d13859c5ad2626d4e6cedce5ad33c3c" &&
+                metadata.player == "curry" && metadata.scene == "indoor" && metadata.difficulty == "normal",
+                "expected the frozen indoor Curry match");
+            var releases = reference.observations.Where(row => row.kind == "release").ToArray();
+            var results = reference.observations.Where(row => row.kind == "resolved").ToArray();
+            Require(releases.Length == 10 && results.Length == releases.Length, "ten captured releases and resolutions");
+            var first = releases[0];
+            Require(first.simulationOrigin.Length == 3, "frozen canonical release position for Curry");
+            var origin = new CourtPoint
+            {
+                x = first.simulationOrigin[0], y = first.simulationOrigin[1], z = first.simulationOrigin[2]
+            };
+            var zToRim = origin.z + 8;
+            var distance = Math.Sqrt(origin.x * origin.x + zToRim * zToRim);
+            // Frozen Curry profile scales flight time and the normal sweet zone by 1.10.
+            // The web fixture sets power directly. Choose a test charge rate that hits that same power.
+            var chargeRate = first.power * ClassicRackRush.TicksPerSecond / ChargeTicks;
+            var settings = new RackRushShotSettings(origin, 1.10 * (.78 + distance * .062), first.power, chargeRate, 5.5 * 1.10);
+            var match = new Match(settings, ShotDifficulty.Normal, metadata.seed);
+            var expectedScore = 0;
+
+            for (var i = 0; i < releases.Length; i++)
+            {
+                var release = releases[i];
+                var result = results[i];
+                Require(release.number == i + 1 && result.afterShot == release.number &&
+                    release.power == first.power && release.simulationOrigin.SequenceEqual(first.simulationOrigin),
+                    $"web shot {i + 1}: expected complete capture with fixed aim and power");
+                var inputTick = (int)Math.Round((30 - release.remainingSeconds) * ClassicRackRush.TicksPerSecond);
+                var advanceTicks = inputTick - ChargeTicks - match.Rules.Tick;
+                Require(advanceTicks >= 0, $"web shot {i + 1}: captured schedule is out of order");
+                match.Advance(advanceTicks);
+                Require(match.Rules.CanShoot, $"web shot {i + 1}: missing supplied ball at captured charge start");
+                match.Shoot(ChargeTicks);
+                Require(match.Rules.Tick == inputTick, $"web shot {i + 1}: release command tick");
+                match.Until(() => match.Rules.Notices.Any(n => n.shotId == release.number &&
+                    n.kind == RackRushEvent.BallReleased), 12, "release animation");
+                var launched = match.Rules.Notices.Single(n => n.shotId == release.number &&
+                    n.kind == RackRushEvent.BallReleased);
+                Require(launched.ballPosition.Equals(origin), $"web shot {i + 1}: canonical release point");
+            }
+
+            match.Until(() => match.Rules.Notices.Count(n => n.kind == RackRushEvent.ShotResolved) == releases.Length,
+                300, "all frozen shots resolved");
+            for (var i = 0; i < results.Length; i++)
+            {
+                var number = i + 1;
+                var result = results[i];
+                var actual = match.Rules.Notices.Single(n => n.shotId == number && n.kind == RackRushEvent.ShotResolved);
+                expectedScore += actual.points;
+                Require(actual.made == result.made && actual.points == (result.made ? releases[i].value : 0) &&
+                    expectedScore == result.total, $"web shot {number}: expected {result.made}/{result.total}, got {actual.made}/{expectedScore}");
+            }
+            Debug.Log($"[AiBA][CORE-01] PASS frozen Curry replay: matched release origin, hit/miss and scoring for {results.Length} shots");
         }
 
         private static void VerifyRoundAndRetry()
@@ -174,10 +268,14 @@ namespace AiBA.Tests.Integration
             private long sequence;
 
             public Match(ShotDifficulty difficulty = ShotDifficulty.Normal, double chargeRate = 120, double idealPower = 74)
+                : this(new RackRushShotSettings(new CourtPoint { y = 2.6, z = -.96 }, .78 + 7.04 * .062,
+                    idealPower, chargeRate, 8), difficulty, Seed)
             {
-                var settings = new RackRushShotSettings(new CourtPoint { y = 2.6, z = -.96 }, .78 + 7.04 * .062,
-                    idealPower, chargeRate, 8);
-                Rules = new ClassicRackRush(settings, difficulty, Seed);
+            }
+
+            public Match(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed)
+            {
+                Rules = new ClassicRackRush(settings, difficulty, seed);
                 Send(RackRushInput.Start);
             }
 
