@@ -2,7 +2,7 @@
   "name": "AiBA.Platform",
   "rootNamespace": "AiBA.Platform",
   "references": [
-    "AiBA.Contracts"
+    "AiBA.Contracts", "AiBA.Runtime", "AiBA.Presentation", "AiBA.Bootstrap"
   ],
   "autoReferenced": true
 }
