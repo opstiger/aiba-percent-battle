@@ -2155,6 +2155,7 @@
         const mount=i?model.clone(true):model;
         mount.position.z=z-dir*2.4;mount.rotation.y=dir>0?0:Math.PI;
         group.add(mount);
+        if(dir>0)AIBAHoopDynamics.bindSupport(s.root,mount,mount.position.z);
       });
       s.root.add(group);fallback.visible=false;
       return true;
@@ -2164,15 +2165,15 @@
     }
   }
   function hoops(s,kit,supports){
-    const timber=builder(kit),fittings=builder(kit);
+    const fallback=new THREE.Group();fallback.name="forgedHoopFittings";s.root.add(fallback);
     const grain=[0x83817a,0x726f68,0x8a8b86,0x6d6b67,0x7d807f];
     const nearPivot=scene.getObjectByName("boardPivot");
-    let movingBoard=null;
     for(const [z,dir] of supports){
+      const timber=builder(kit),fittings=builder(kit);
       const base=z-dir*2.4;
       const panel=new THREE.Group();panel.name=dir>0?"castleNearSalvagedBoard":"castleFarSalvagedBoard";
       const pivot=new THREE.Group();s.root.add(pivot);
-      if(dir>0&&nearPivot){pivot.position.copy(nearPivot.position);movingBoard={pivot,source:nearPivot};}
+      if(dir>0&&nearPivot){pivot.position.copy(nearPivot.position);AIBAHoopDynamics.bindBoard(s.root,pivot);}
       panel.position.set(0,2.95-pivot.position.y,z-pivot.position.z);panel.rotation.y=dir>0?0:Math.PI;
       pivot.add(panel);
       const boards=builder(kit),fasteners=builder(kit);
@@ -2260,13 +2261,17 @@
         fittings.b.box(0x584e40,side*.51,.031,base, .39,.061,.67,0,side*.10,0);
         for(const q of [-.24,.23])fittings.b.add("blob",0x8f7859,side*.51,.072,base+q,.065,.038,.067);
       }
+      const structure=new THREE.Group(),metal=new THREE.Group();
+      s.root.add(structure);fallback.add(metal);
+      finishSurface(s,timber.b.finish(structure,"salvagedHoopTimbers"),false,{timber:"vertical"});
+      finishSurface(s,fittings.b.finish(metal,"forgedHoopFittingParts"));
+      if(dir>0){
+        AIBAHoopDynamics.bindSupport(s.root,structure,base);
+        AIBAHoopDynamics.bindSupport(s.root,metal,base);
+      }
     }
-    finishSurface(s,timber.b.finish(s.root,"salvagedHoopTimbers"),false,{timber:"vertical"});
-    const fallback=fittings.b.finish(s.root,"forgedHoopFittings");
-    finishSurface(s,fallback);
     s.hoopFittingsReady=loadHoopFittings(s,supports,fallback);
     s.chainNets=[chainBasket(s,true),chainBasket(s,false)];
-    return movingBoard;
   }
   function gears(s,kit){
     const mounts=[];
@@ -2676,7 +2681,6 @@
     s.engineCradle.rotation.z=.010*weight;
     s.engineCradle.position.y=cradleY-.16*Math.cos(t/stepTime*tau*2);
     castle.exhaust(t);visit(s,t);
-    if(castle.movingBoard)castle.movingBoard.pivot.rotation.copy(castle.movingBoard.source.rotation);
     for(const updateNet of s.chainNets)updateNet();
     updateDeckCloth(castle.roofCloth,t);
     for(const {cloth,phase} of castle.flags){
@@ -3241,6 +3245,7 @@
     const cowColors=[0x4d3426,0x785137,0x2a2422,0x8f6b4a,0xd8cfc2].map(linear);
     const dummy=new THREE.Object3D(),r=s.r;
     const sheepPerTile=s.mobile?18:34,cowsPerTile=s.mobile?10:18;
+    const featuredCows=[];
     for(const {tile} of tiles){
       const shInst=new THREE.InstancedMesh(sheepGeo,sheepMat,sheepPerTile);shInst.name="castleGrazingSheep";
       for(let i=0;i<sheepPerTile;i++){
@@ -3263,6 +3268,9 @@
         dummy.scale.setScalar(0.90+r()*0.26);
         dummy.updateMatrix();cwInst.setMatrixAt(i,dummy.matrix);
         cwInst.setColorAt(i,cowColors[i%cowColors.length]);
+        if(i===0){
+          featuredCows.push({tile,batch:cwInst,index:i,x:52,z:z*.60});
+        }
       }
       cwInst.instanceMatrix.needsUpdate=true;if(cwInst.instanceColor)cwInst.instanceColor.needsUpdate=true;
       tile.add(cwInst);
@@ -3302,8 +3310,33 @@
         speed:6.2+r()*3.4,phase:r()*tau,sway:3.5+r()*4.5
       });
     }
+    loadVenueWildlife(s,"cow","pastureCow",featuredCows,(cow,model,mixer,actions)=>{
+      model.position.set(cow.x,heightAt(cow.x,cow.z)-.035,cow.z);
+      model.rotation.y=1.2+featuredCows.indexOf(cow)*.65;
+      model.scale.setScalar(1.12);
+      cow.tile.add(model);
+      dummy.scale.setScalar(0);dummy.updateMatrix();
+      cow.batch.setMatrixAt(cow.index,dummy.matrix);
+      cow.batch.instanceMatrix.needsUpdate=true;
+      cow.action=actions.Graze.play();
+      cow.action.time=featuredCows.indexOf(cow)*.9;
+      cow.mixer=mixer;
+    });
+    const leaders=horses.filter((_,index)=>index%(horseCount/2)<(s.mobile?1:2));
+    loadVenueWildlife(s,"horse","pastureHorse",leaders,(horse,model,mixer,actions)=>{
+      for(const part of horse.g.children)if(part!==horse.dust)part.visible=false;
+      horse.g.add(model);
+      const gallop=actions.Gallop.play();
+      gallop.time=horse.phase*gallop.getClip().duration/tau;
+      gallop.timeScale=horse.speed/8;
+      horse.mixer=mixer;
+    });
+    let previousTime;
     return {
       update(t,travelled){
+        const dt=previousTime==null?0:Math.max(0,Math.min(.08,t-previousTime));
+        previousTime=t;
+        for(const cow of featuredCows)cow.mixer?.update(dt);
         for(const h of horses){
           // Horses gallop forward (-Z, overtaking/pacing the moving castle across the steppe)
           const z=wrap(h.baseZ-t*h.speed+travelled*0.65+145,290)-145;
@@ -3311,9 +3344,10 @@
           const y=heightAt(x,z-travelled);
           const cyc=t*11.5+h.phase;
           const bounce=Math.abs(Math.sin(cyc))*0.24;
-          h.g.position.set(x,y+bounce,z);
+          h.g.position.set(x,y+(h.mixer?0:bounce),z);
           h.g.rotation.y=Math.PI+Math.cos(t*0.32+h.phase)*0.12;
-          h.g.rotation.x=Math.sin(cyc)*0.09;
+          h.g.rotation.x=h.mixer?0:Math.sin(cyc)*0.09;
+          h.mixer?.update(dt);
           h.neck.rotation.x=-0.12+Math.sin(cyc-0.6)*0.16;
           h.fl.rotation.x=Math.sin(cyc)*0.68;
           h.fr.rotation.x=Math.sin(cyc+0.55)*0.68;
@@ -3756,7 +3790,7 @@
     s.atlas.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     const stacks=makeHull(s,kit);upperWorks(s,kit);
     sternWing(s,kit,-1);sternWing(s,kit,1);
-    makeCourtDeck(s,deckTexture,giantBird.deckShadow);const movingBoard=hoops(s,kit,supports);
+    makeCourtDeck(s,deckTexture,giantBird.deckShadow);hoops(s,kit,supports);
     const legs=makeLegs(s,kit);
     for(const leg of legs){
       leg.dust=new THREE.Sprite(new THREE.SpriteMaterial({map:steamMap,color:0xc2ad6f,depthWrite:false,opacity:0}));
@@ -3767,7 +3801,7 @@
       season:seasonKey,seasonParticles,fireflies,rainStreaks,idleWildlife,giantBird,
       startTod:0.22,forcedTod:null,skyGold:0,
       _cA:new THREE.Color(),_cB:new THREE.Color(),_cC:new THREE.Color(),_cD:new THREE.Color(),
-      motes,birds,steamValves:valves,tiles:pasture.tiles,legs,movingBoard,
+      motes,birds,steamValves:valves,tiles:pasture.tiles,legs,
       gears:gears(s,kit),...flagsAndSteam(s,kit,stacks),propeller:sternPropeller(s,kit),
       visitor:turnipVisitor(s,kit),lastTime:s.time,distance:0
     };

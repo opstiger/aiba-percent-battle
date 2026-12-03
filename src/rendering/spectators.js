@@ -195,7 +195,7 @@ totalEmissiveRadiance += vVatColor * 0.26;`);
     _vatCrowd.mat=mat;
     _vatCrowd.ready=true;
     _vatCrowd.loading=false;
-    rebuildVatCrowdMesh();
+    if(!loadArenaFrontRow())rebuildVatCrowdMesh();
     rebuildSpectatorInstances();
   };
   const fail=err=>{console.warn("VAT crowd load failed:",err);_vatCrowd.failed=true;_vatCrowd.loading=false;};
@@ -234,7 +234,7 @@ function rebuildVatCrowdMesh(){
 
   const list=[];
   for(const p of nearCourtCrowd.people){
-    if(p.vatSpec)list.push(p);
+    if(p.vatSpec&&!p.frontRowRig)list.push(p);
   }
   if(!list.length)return;
 
@@ -528,6 +528,11 @@ let _specRigLoading=false;
 const _pendingHeroRigUpgrades=[];
 const _heroRigColoredGeoCache=new Map();
 const _specSkinMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
+const _arenaFrontRowMaterial=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
+_arenaFrontRowMaterial.onBeforeCompile=shader=>{
+  const chunk="#include <emissivemap_fragment>";
+  shader.fragmentShader=shader.fragmentShader.replace(chunk,chunk+"\n totalEmissiveRadiance += diffuseColor.rgb * 0.16;");
+};
 const _rqDq=new THREE.Quaternion(),_rqTgt=new THREE.Quaternion(),_rqInv=new THREE.Quaternion(),_rqCur=new THREE.Quaternion();
 const _rvUp=new THREE.Vector3();
 
@@ -538,7 +543,7 @@ function getColoredRigSpectatorGeo(baseGeo,cfg){
   const accentHex=cfg.accent||cfg.pom||outfitHex;
   const pantsHex=recede(cfg.pants||0x161a24,0.05,0.12);
   const shoeHex=cfg.shoe||0xf2f4f8;
-  const key=`rig_${skinHex}_${hairHex}_${outfitHex}_${accentHex}_${pantsHex}_${shoeHex}`;
+  const key=`rig_${skinHex}_${hairHex}_${outfitHex}_${accentHex}_${pantsHex}_${shoeHex}_${cfg.hairShape||0}`;
   if(_heroRigColoredGeoCache.has(key))return _heroRigColoredGeoCache.get(key);
 
   const geo=baseGeo.clone();
@@ -576,7 +581,13 @@ function getColoredRigSpectatorGeo(baseGeo,cfg){
     else if(vh>=1.62||(vh>=1.49&&vf<-0.02))c=cHair;
     else c=cSkin;
     colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;
+    if(cfg.hairShape&&vh>1.64){
+      const heightOffset=-(vh-1.64)*cfg.hairShape/sH;
+      if(zUp)pos.setZ(i,pos.getZ(i)+heightOffset);
+      else pos.setY(i,pos.getY(i)+heightOffset);
+    }
   }
+  if(cfg.hairShape){geo.computeBoundingBox();geo.computeBoundingSphere();geo.computeVertexNormals();}
   geo.setAttribute("color",new THREE.BufferAttribute(colors,3));
   _heroRigColoredGeoCache.set(key,geo);
   return geo;
@@ -695,6 +706,7 @@ function loadSpectatorRigModel(){
       const item=_pendingHeroRigUpgrades.shift();
       attachHeroRigToPerson(item.person,item.cfg);
     }
+    loadArenaFrontRow();
     rebuildSpectatorInstances();
   },undefined,err=>{
     console.warn("Failed to load spectator_rig.glb:",err);
@@ -727,6 +739,162 @@ function attachHeroRigToPerson(person,cfg){
   person.poseDur=3.0;
   person.poseMood="idle";
   person.poseBlend=1;
+}
+
+const _arenaSeatLift=.104;
+// Rotation angles in rig space, followed by left and right wrist targets in metres.
+// Wrist targets stay in front of the chest and inside a single seat's arm span.
+const _arenaIdlePresets=[
+  {spine:[.12,0,0],head:[-.05,.08,0],hands:[[.14,.57,.34],[-.13,.58,.34]]},        // Lean forward
+  {spine:[.02,.05,-.05],head:[0,.16,.03],hands:[[.15,.58,.31],[-.15,.61,.18]]},    // One hand on a knee
+  {spine:[.10,0,-.04],head:[.035,.08,-.09],hands:[[.102,.969,.220],[-.12,.59,.32]]}, // Chin in hand
+  {spine:[-.03,-.025,.03],head:[-.015,-.10,0],hands:[[-.099,.79,.206],[.108,.715,.269]]}, // Fold arms
+  {spine:[.065,.02,0],head:[.01,.02,.03],hands:[[.035,.64,.343],[-.043,.63,.365]]}, // Clasp hands
+  {spine:[.045,-.06,.015],head:[.03,-.25,.03],hands:[[.14,.58,.33],[-.07,.74,.28]]}, // Look down the court
+  {spine:[.04,.12,-.035],head:[-.015,.43,-.03],hands:[[.146,.84,.242],[-.14,.57,.32]]}, // Talk to a neighbour
+  {spine:[.05,-.08,.04],head:[.025,-.21,.10],hands:[[.14,.58,.34],[-.124,1.012,.213]]}, // Rest a cheek
+  {spine:[.18,.02,.02],head:[-.095,.09,0],hands:[[.082,.59,.416],[-.082,.57,.391]]}, // Forearms on thighs
+  {spine:[-.02,.045,-.045],head:[.015,-.07,-.045],hands:[[-.022,.66,.284],[.029,.603,.285]]} // Wrists on lap
+];
+let _arenaIdleSamples=null;
+let _arenaFrontRowActive=false;
+function loadArenaFrontRow(){
+  if(SCENE_PRESETS[currentScenePreset]?.type!=="indoor"||!_vatCrowd.ready||!window.AIBADance?.ready||_arenaFrontRowActive)return false;
+  if(!_cachedSpecRigGltf){loadSpectatorRigModel();return false;}
+
+  const compact=(window.matchMedia&&window.matchMedia("(pointer:coarse)").matches)||Math.min(innerWidth,innerHeight)<700;
+  const jackets=[0x9b5040,0x486b92,0x9a7751,0x466a56,0x875065,0x637098,0x925b45,0x527377];
+  const seats=nearCourtCrowd.people.filter(person=>person.vip&&person.vatSpec&&Math.abs(Math.abs(person.base.x)-9.20)<.01);
+  const firstRow=[-1,1].flatMap(side=>seats.filter(person=>Math.sign(person.base.x)===side)
+    .sort((a,b)=>Math.abs(a.base.z-COURT.midZ)-Math.abs(b.base.z-COURT.midZ)).slice(0,compact?2:4));
+  firstRow.forEach((person,index)=>{
+    const {skin,hair,shoe}=person.vatSpec;
+    attachHeroRigToPerson(person,{idx:index,skin,hair,shoe,outfit:jackets[index],
+      accent:index%2?0xcbb498:0xa47e57,pants:index%2?0x405571:0x40332b,
+      hairShape:[.70,.40,.64,.33][index%4]});
+    if(!person.heroRig)return;
+    person.frontRowRig=person.heroRig;
+    _arenaIdleSamples??=bakeArenaIdlePoses(person.frontRowRig);
+    const firstPose=[1,6,4,8,2,9,3,7][index];
+    person.frontRowIdle={start:firstPose,elapsed:0,hold:8.2+index*.67,pose:firstPose};
+    person.frontRowRig.root.name="arenaFrontRowFan";
+    person.frontRowRig.mesh.material=_arenaFrontRowMaterial;
+    person.frontRowRig.root.scale.x*=.88;
+    person.frontRowRig.root.position.set(0,_arenaSeatLift,-.018);
+    person.poseClip="sit_fist_pump";
+    person.poseT=0;
+    person.poseDur=6;
+    applyPoseToHeroRig(person.frontRowRig,_arenaIdleSamples[firstPose],1);
+    groundFrontRowShoes(person.frontRowRig,_arenaSeatLift*.90);
+  });
+  _arenaFrontRowActive=true;
+  rebuildVatCrowdMesh();
+  return true;
+}
+
+const _frontRowLimbFit={
+  hip:new THREE.Vector3(),knee:new THREE.Vector3(),foot:new THREE.Vector3(),
+  direction:new THREE.Vector3(),bend:new THREE.Vector3(),
+  from:new THREE.Vector3(),to:new THREE.Vector3(),
+  turn:new THREE.Quaternion(),footRotation:new THREE.Quaternion()
+};
+function aimFrontRowJoint(root,bone,child,target,fit){
+  fit.from.copy(child.position).applyQuaternion(bone.quaternion).normalize();
+  fit.to.copy(target);
+  root.localToWorld(fit.to);
+  bone.parent.worldToLocal(fit.to).sub(bone.position).normalize();
+  bone.quaternion.premultiply(fit.turn.setFromUnitVectors(fit.from,fit.to));
+  bone.updateWorldMatrix(false,true);
+}
+
+function solveFrontRowLimb(fit,upper,lower){
+  fit.direction.copy(fit.foot).sub(fit.hip);
+  const distance=THREE.MathUtils.clamp(fit.direction.length(),Math.abs(upper-lower)+.001,upper+lower-.001);
+  fit.direction.normalize();
+  fit.bend.addScaledVector(fit.direction,-fit.bend.dot(fit.direction)).normalize();
+  const along=(upper*upper+distance*distance-lower*lower)/(2*distance);
+  fit.knee.copy(fit.hip).addScaledVector(fit.direction,along)
+    .addScaledVector(fit.bend,Math.sqrt(Math.max(0,upper*upper-along*along)));
+  fit.foot.copy(fit.hip).addScaledVector(fit.direction,distance);
+}
+
+function bakeArenaIdlePoses(rig){
+  const {root,bones,restInRig}=rig,fit=_frontRowLimbFit;
+  const scale=root.scale.clone(),rootQ=new THREE.Quaternion(),frame=new THREE.Quaternion();
+  const rotation=new THREE.Quaternion(),euler=new THREE.Euler();
+  root.scale.setScalar(1);
+  root.getWorldQuaternion(rootQ);
+  const restSample=window.AIBADance.sample("sit_fist_pump",.11,false);
+  function turn(bone,angles){
+    bone.parent.getWorldQuaternion(frame).invert().multiply(rootQ);
+    euler.fromArray(angles);
+    rotation.setFromEuler(euler);
+    bone.quaternion.premultiply(frame.clone().multiply(rotation).multiply(frame.invert()));
+    bone.updateWorldMatrix(false,true);
+  }
+  const poses=_arenaIdlePresets.map(({spine,head,hands})=>{
+    applyPoseToHeroRig(rig,restSample,1,{fixedHy:-.42});
+    turn(bones.Spine1,spine);
+    turn(bones.Head,head);
+    for(const [index,side] of ["Left","Right"].entries()){
+      const shoulder=bones[side+"Arm"],elbow=bones[side+"ForeArm"],hand=bones[side+"Hand"];
+      root.worldToLocal(shoulder.getWorldPosition(fit.hip));
+      root.worldToLocal(elbow.getWorldPosition(fit.knee));
+      root.worldToLocal(hand.getWorldPosition(fit.foot));
+      const upper=fit.knee.distanceTo(fit.hip),lower=fit.foot.distanceTo(fit.knee);
+      fit.foot.fromArray(hands[index]);
+      fit.bend.set(index?-.17:.17,.70,.16).sub(fit.hip);
+      solveFrontRowLimb(fit,upper,lower);
+      aimFrontRowJoint(root,shoulder,elbow,fit.knee,fit);
+      aimFrontRowJoint(root,elbow,hand,fit.foot,fit);
+    }
+    const q=new Float32Array(_SPEC_DANCE_BONES.length*4);
+    _SPEC_DANCE_BONES.forEach((name,index)=>{
+      bones[name].getWorldQuaternion(rotation);
+      rotation.premultiply(rootQ.clone().invert()).multiply(restInRig[name].clone().invert());
+      rotation.toArray(q,index*4);
+    });
+    return {q,hy:-.42};
+  });
+  root.scale.copy(scale);
+  rig.curInRig={};
+  return poses;
+}
+
+function groundFrontRowShoes(rig,lift){
+  if(lift<.001)return;
+  const fit=_frontRowLimbFit,{root,bones}=rig;
+  for(const side of ["Left","Right"]){
+    const thigh=bones[side+"UpLeg"],shin=bones[side+"Leg"],shoe=bones[side+"Foot"];
+    root.worldToLocal(thigh.getWorldPosition(fit.hip));
+    root.worldToLocal(shin.getWorldPosition(fit.knee));
+    root.worldToLocal(shoe.getWorldPosition(fit.foot));
+    shoe.getWorldQuaternion(fit.footRotation);
+    const upper=fit.knee.distanceTo(fit.hip),lower=fit.foot.distanceTo(fit.knee);
+    fit.foot.y-=lift/root.scale.y;
+    fit.bend.copy(fit.knee).sub(fit.hip);
+    solveFrontRowLimb(fit,upper,lower);
+    aimFrontRowJoint(root,thigh,shin,fit.knee,fit);
+    aimFrontRowJoint(root,shin,shoe,fit.foot,fit);
+    shin.getWorldQuaternion(fit.turn).invert();
+    shoe.quaternion.copy(fit.turn).multiply(fit.footRotation);
+  }
+}
+
+function clearArenaFrontRow(){
+  if(!_arenaFrontRowActive)return;
+  _arenaFrontRowActive=false;
+  for(const person of nearCourtCrowd.people){
+    if(!person.frontRowRig)continue;
+    person.frontRowRig.root.removeFromParent();
+    person.frontRowRig.mesh.skeleton.dispose();
+    person.frontRowRig=null;
+    person.frontRowIdle=null;
+    person.heroRig=null;
+    person.poseClip=null;
+    person.standCooldownUntil=0;
+  }
+  rebuildVatCrowdMesh();
 }
 
 function queueHeroRigUpgrade(person,cfg){
@@ -1566,7 +1734,7 @@ function triggerNearCourtCrowdReaction(kind,points){
     if(D&&D.ready&&(p.heroRig||p.vip||(!p.seated&&!p.staff&&!p.baselineCrew&&(p.kind==="hype"||p.kind==="calm")))){
       const mood=miss?"miss":"cheer";
       if(p.seated){
-        if(!miss&&!p.poseClip){
+        if(!miss&&(!p.poseClip||(p.frontRowRig&&p.poseMood==="idle"))){
           const wantStand=!onCd&&r<standProb;
           const clip=pickCrowdClip(p,"cheer",wantStand);
           if(clip){
@@ -1589,10 +1757,11 @@ function triggerNearCourtCrowdReaction(kind,points){
 }
 function updNearCourtCrowd(t,dt){
   if(!nearCourtCrowd.root)return;
+  if(!_arenaFrontRowActive)loadArenaFrontRow();
   updateVatCrowd(t,dt);
   const hit=nearCourtCrowd.reaction,miss=nearCourtCrowd.miss,base=Math.max(hit*.84,G.cheer*.28),shock=miss*.85;
   nearCourtCrowd.people.forEach((p,i)=>{
-    if(p.vatSpec)return;
+    if(p.vatSpec&&!p.frontRowRig)return;
     const wave=Math.sin(t*(2.5+p.amp*1.4)+p.phase),pulse=Math.max(0,Math.sin(t*(5.2+p.amp)+p.phase));
     const age=t-p.responseStart;
     let react=0;
@@ -1692,14 +1861,34 @@ function updNearCourtCrowd(t,dt){
             }
           }
         }
-        p.poseBlend=Math.min(1,(p.poseBlend==null?1:p.poseBlend)+dt*4.5);
         if(p.poseClip&&D.clips[p.poseClip]){
           const isSeatedIdle=p.seated&&p.poseMood==="idle";
           /* 坐席空闲时只取坐姿起始附近微幅呼吸与偶尔轻振拳，保持端坐椅面 */
           const sampleT=isSeatedIdle?(0.06+0.10*(0.5+0.5*Math.sin(t*1.15+p.phase))):p.poseT;
-          const smp=D.sample(p.poseClip,sampleT,false);
+          const frontRowIdle=isSeatedIdle&&p.frontRowIdle;
+          let smp,blend;
+          if(frontRowIdle){
+            frontRowIdle.elapsed+=dt;
+            frontRowIdle.pose=(frontRowIdle.start+Math.floor(frontRowIdle.elapsed/frontRowIdle.hold)*3)%_arenaIdleSamples.length;
+            smp=_arenaIdleSamples[frontRowIdle.pose];
+            blend=1-Math.exp(-dt*6);
+          }else{
+            smp=D.sample(p.poseClip,sampleT,false);
+            p.poseBlend=Math.min(1,(p.poseBlend==null?1:p.poseBlend)+dt*4.5);
+            blend=p.poseBlend;
+          }
           if(smp){
-            applyPoseToHeroRig(p.heroRig,smp,p.poseBlend,isSeatedIdle?{fixedHy:-0.42}:null);
+            applyPoseToHeroRig(p.heroRig,smp,blend,isSeatedIdle?{fixedHy:-0.42}:null);
+            if(p.frontRowRig){
+              const rise=isSeatedIdle?0:THREE.MathUtils.smoothstep(smp.hy,-.42,-.22);
+              // Fit the retargeted pelvis above the cushion and clear the backrest before standing.
+              const lift=_arenaSeatLift*(1-rise);
+              p.heroRig.root.position.y=lift;
+              const targetZ=-.018-rise*.35;
+              p.heroRig.root.position.z=THREE.MathUtils.lerp(p.heroRig.root.position.z,targetZ,Math.min(1,dt*9));
+              // Raising the hips to the cushion should not lift the soles off the aisle.
+              groundFrontRowShoes(p.heroRig,lift*.90);
+            }
           }
         }
       }

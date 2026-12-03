@@ -396,27 +396,28 @@
     const chrome=stdMat(0xd6deea,0.18,0.88,0.82);
     const ledFrame=new THREE.MeshBasicMaterial({color:0xffaa2b});
 
+    const boardHardware=new THREE.Group();boardHardware.name="arenaBoardHardware";g.add(boardHardware);
     // 1. 篮板下沿与两侧下包角：加厚哑光黑 U 型防撞软包护垫（严格复刻参考图底部黑边与左右圆角上翻护耳）
-    box(g,1.98,.11,.13,0,2.93,boardZ,blackPad);
-    box(g,1.94,.035,.14,0,2.87,boardZ,blackBase);
+    box(boardHardware,1.98,.11,.13,0,2.93,boardZ,blackPad);
+    box(boardHardware,1.94,.035,.14,0,2.87,boardZ,blackBase);
     for(const sx of [-1,1]){
-      box(g,.095,.44,.13,sx*.955,3.14,boardZ,blackPad);
-      prism(g,.095,.07,.13,sx*.955,3.395,boardZ,blackPad,0.65,0.85,0);
+      box(boardHardware,.095,.44,.13,sx*.955,3.14,boardZ,blackPad);
+      prism(boardHardware,.095,.07,.13,sx*.955,3.395,boardZ,blackPad,0.65,0.85,0);
       // 篮板玻璃内侧左上/右上角深灰金属 L 型加固角码（3D 实体层）
-      box(g,.16,.038,.06,sx*.82,3.97,boardZ-dir*.02,darkSteel);
-      box(g,.038,.14,.06,sx*.88,3.91,boardZ-dir*.02,darkSteel);
+      box(boardHardware,.16,.038,.06,sx*.82,3.97,boardZ-dir*.02,darkSteel);
+      box(boardHardware,.038,.14,.06,sx*.88,3.91,boardZ-dir*.02,darkSteel);
     }
 
     // 2. 篮板背部中央单中柱脊梁 + 斜向加强筋（彻底取消横跨玻璃左右翼的横杆，保证玻璃两侧通透纯净）
     const spineZ=boardZ-dir*.11;
-    box(g,.32,.13,.10,0,3.04,boardZ-dir*.08,darkSteel);      // 篮筐后方承力底座块
-    box(g,.16,1.02,.11,0,3.50,spineZ,darkSteel);             // 中央垂直主脊柱（y=2.99..4.01）
-    beam(g,
+    box(boardHardware,.32,.13,.10,0,3.04,boardZ-dir*.08,darkSteel);      // 篮筐后方承力底座块
+    box(boardHardware,.16,1.02,.11,0,3.50,spineZ,darkSteel);             // 中央垂直主脊柱（y=2.99..4.01）
+    beam(boardHardware,
       new THREE.Vector3(-0.08,3.06,boardZ-dir*.09),
       new THREE.Vector3(0.02,3.98,spineZ),
       .12,.08,steel
     );                                                       // 靶框后方标志性斜向支撑梁
-    beam(g,
+    beam(boardHardware,
       new THREE.Vector3(0,3.52,boardZ-dir*.26),
       new THREE.Vector3(0,3.98,spineZ),
       .14,.09,darkSteel

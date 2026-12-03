@@ -702,7 +702,7 @@
       if(dir===1&&nearPivot)panelRig.position.copy(nearPivot.position);
       panel.position.set(0,-panelRig.position.y,z-panelRig.position.z);
       panel.rotation.y=dir===1?0:Math.PI;
-      if(dir===1&&nearPivot)s.rainforest.boardMotion={panelRig,nearPivot};
+      if(dir===1&&nearPivot)AIBAHoopDynamics.bindBoard(s.root,panelRig);
       const {map,bump}=reclaimedBoardTexture(planks,68179+dir*373);
       const timber=new THREE.MeshPhongMaterial({map,bumpMap:bump,bumpScale:.019,
         shininess:6,specular:0x292b29});
@@ -753,12 +753,13 @@
       mount.position.set(.022,3.50,-.086);
       const anchor=points=>points.map(([x,y,worldZ])=>new THREE.Vector3(dir*x,y,z+dir*(worldZ-(back+face)*.5)));
       const stem=anchor(pole),stay=anchor(brace);
-      tube(fixed,stem,radius,iron,"rainforestCurvedSteelPole",30);
-      tube(fixed,stay,braceRadius,iron,"rainforestWeldedBrace",11);
+      const support=new THREE.Group();fixed.add(support);
+      tube(support,stem,radius,iron,"rainforestCurvedSteelPole",30);
+      tube(support,stay,braceRadius,iron,"rainforestWeldedBrace",11);
       const tie=stay[0].clone().add(new THREE.Vector3(.008*dir,.085,.035*dir));
-      grassLashing(fixed,tie,new THREE.Vector3(.012,1,.038*dir),[.142,.142],4,.13,grass);
+      grassLashing(support,tie,new THREE.Vector3(.012,1,.038*dir),[.142,.142],4,.13,grass);
       const joint=stem[5].clone().add(new THREE.Vector3(-.004*dir,.005,-.087*dir));
-      grassLashing(fixed,joint,new THREE.Vector3(.055*dir,.15,dir),[.133,.135],4,.145,grass);
+      grassLashing(support,joint,new THREE.Vector3(.055*dir,.15,dir),[.133,.135],4,.145,grass);
       for(const [i,x] of [-.616,-.170,.078,.320,.533].entries()){
         const y=i%2===0?3.246+i*.018:3.597-i*.013;
         for(const side of [-1,1]){
@@ -768,6 +769,7 @@
         }
       }
       const bottom=stem[0];
+      if(dir===1)AIBAHoopDynamics.bindSupport(s.root,support,bottom.z);
       const base=new THREE.IcosahedronGeometry(.53,1),v=base.attributes.position;
       for(let i=0;i<v.count;i++){
         const x=v.getX(i),y=v.getY(i),zz=v.getZ(i);
@@ -3762,8 +3764,6 @@
     const rf=s.rainforest;
     rf.uniforms.forestTime.value=s.time;
     const {night,firefly}=updateCycle(rf,dt,progress);
-    const board=rf.boardMotion;
-    if(board)board.panelRig.rotation.x=board.nearPivot.rotation.x;
     const pWind={wx:rf.phantom?rf.phantom.wx:0,wy:rf.phantom?rf.phantom.wy:0,env:rf.phantom&&rf.phantom.active?(rf.phantom.glitch||0):0};
     if(rf.uniforms.phantomWind)rf.uniforms.phantomWind.value.set(pWind.wx,pWind.wy,pWind.env);
     updateFalling(rf.falling,s.time,pWind);

@@ -54,7 +54,16 @@ aiBA, or use the aiBA name or logo as its own product brand.
     vendor/three.min.r128.js   Earlier Three.js snapshot — MIT
     vendor/mediapipe/          MediaPipe — Apache-2.0
 
-These remain under their own licenses.
+    assets/christmas/coy-westie.glb  Coy by the lake, by lindaxdiva — CC BY-SA 4.0
+    https://sketchfab.com/3d-models/coy-by-the-lake-e69abb6769784558997ba1c3512f1a82
+    aiBA extracted the dog, adapted its brush meshes, rigged it and added a scarf.
+    The adapted GLB is available under https://creativecommons.org/licenses/by-sa/4.0/.
+
+    assets/venue-life/{gull,cow,horse}.glb — models by vinish.dev, CC BY 4.0
+    https://vinish.dev/free-3d-models/
+    Meshes and textures reduced for aiBA. See assets/venue-life/SOURCES.md.
+
+These remain under their own licenses and are excluded from section 2.
 
 
 --------------------------------------------------------------------------

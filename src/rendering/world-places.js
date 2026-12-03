@@ -655,7 +655,7 @@
 
     const supports=new THREE.Group();supports.name="placeHoop:lunarCrater";
     hoopSupports().forEach(([z,dir])=>{
-      const rigGrp=new THREE.Group();
+      let rigGrp=new THREE.Group();
       const up=new THREE.Vector3(0,1,0);
       const addBox=(w,h,d,x,y,z,mat=tiMain,rx=0,ry=0,rz=0)=>{
         const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
@@ -786,6 +786,8 @@
         rigGrp.add(cone);
       }
       // 4. 月球就地取材粗糙圆形玄武岩石板篮板 (Rough Circular Lunar Basalt Stone Slab Backboard)
+      const structure=AIBAModelDetail.batchFixedHardware(rigGrp);
+      rigGrp=new THREE.Group();
       const slab=new THREE.Mesh(stoneSlabGeo,stoneMat);
       slab.name="lunarBasaltBackboard";
       slab.position.set(0,3.50,z);
@@ -820,7 +822,9 @@
       addBox(.40,.025,.13,0,4.33,z-dir*.02,hazardMat);
       addCyl(.020,.020,.035,8,-.11,4.28,z+dir*.045,cyanLamp,Math.PI/2,0,0);
       addCyl(.020,.020,.035,8,.11,4.28,z+dir*.045,amberLamp,Math.PI/2,0,0);
-      supports.add(AIBAModelDetail.batchFixedHardware(rigGrp));
+      const board=AIBAModelDetail.batchFixedHardware(rigGrp);
+      supports.add(structure,board);
+      if(dir>0){AIBAHoopDynamics.bindSupport(root,structure,base);AIBAHoopDynamics.bindBoard(root,board);}
     });
     root.add(supports);
     setPlaceHoops(true,true);
@@ -883,7 +887,8 @@
     const glassMat=new THREE.MeshStandardMaterial({map:boardTex,roughness:.24,metalness:.06,transparent:true,opacity:.92,depthWrite:false,side:THREE.DoubleSide});
     const markMat=new THREE.MeshStandardMaterial({color:0xf0f3f6,roughness:.42,metalness:.12});
     const redMountMat=new THREE.MeshStandardMaterial({color:0xc8241b,roughness:.36,metalness:.28});
-    const grp=new THREE.Group();grp.name="angelsGateHoops";
+    const hoops=new THREE.Group();hoops.name="angelsGateHoops";
+    let grp;
 
     const addShadowBox=(w,h,d,x,y,z,mat,rx=0,ry=0,rz=0)=>{
       const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
@@ -896,6 +901,7 @@
       [.95,1.0],[-.95,1.0],[-.95,.52],[-.58,.42],[-.58,-.42],[-.95,-.52]
     ];
     hoopSupports().forEach(([z,dir])=>{
+      grp=new THREE.Group();hoops.add(grp);
       // 还原天使之门实景 90° 大弯弧:柱脚退至篮板后 2.28m，先直立再大弧度水平托住篮板底端(y=3.04)
       const baseZ=z-dir*2.28;
       const p0=new THREE.Vector3(0,-.04,baseZ);
@@ -943,9 +949,11 @@
         const mound=new THREE.Mesh(new THREE.CylinderGeometry(.22+tarR()*.12,.30+tarR()*.14,.04+tarR()*.025,9),tarBaseMat);
         mound.position.set(Math.cos(ang)*.10,.018,baseZ+Math.sin(ang)*.10);
         mound.scale.set(1+tarR()*.45,1,.85+tarR()*.45);
-        mound.receiveShadow=true;grp.add(mound);
+        mound.receiveShadow=true;hoops.add(mound);
       }
 
+      const support=grp;grp=new THREE.Group();hoops.add(grp);
+      if(dir>0)AIBAHoopDynamics.bindSupport(root,support,baseZ);
       // 3) 篮板后方两根竖向黑钢加强筋 + 实景同款亮红篮筐底座外壳
       addShadowBox(.88,.09,.10,0,3.04,z-dir*.08,darkSteel);
       for(const sx of [-.36,.36]){
@@ -967,15 +975,23 @@
       addShadowBox(.62,.040,.022,0,3.07,z+dir*.032,markMat);
       addShadowBox(.040,.40,.022,-.29,3.255,z+dir*.032,markMat);
       addShadowBox(.040,.40,.022,.29,3.255,z+dir*.032,markMat);
+      if(dir>0)AIBAHoopDynamics.bindBoard(root,grp);
     });
-    root.add(grp);
-    s.medHoops=grp;
+    root.add(hoops);
+    s.medHoops=hoops;
     setPlaceHoops(true,true);
   }
-  function themeHoops(s,b,faceMarks=b){
+  function themeHoops(s){
     const beach=s.name==="beachSunset",vice=s.name==="outdoorSunny",lunar=s.name==="lunarCrater",tokyo=s.name==="tokyoRooftop",rain=s.name==="rainyCourt",color=beach?0x36c2ce:vice?0xe8edf2:lunar?0xeef1f5:tokyo?0x1f2530:s.name==="arcticSnow"?0x25343e:s.name==="spanishQuarter"?0x635344:rain?0x293a3d:0x526264;
     hoopSupports().forEach(([z,dir])=>{
-      const base=z-dir*1.55;
+      const base=z-dir*1.55,b=batch(),faceMarks=batch();
+      const finish=()=>{
+        const support=new THREE.Group(),board=new THREE.Group();
+        s.root.add(support,board);
+        b.finish(support,"themedHoopPost");
+        faceMarks.finish(board,"themedBackboard");
+        if(dir>0){AIBAHoopDynamics.bindSupport(s.root,support,base);AIBAHoopDynamics.bindBoard(s.root,board);}
+      };
       if(beach){
         // Vice Beach 大弧度鹅颈篮架 + 热带粉青霓虹包边
         const N=12;
@@ -990,16 +1006,16 @@
           b.box(i%2?0x28bfd4:0xeaf4f6,0,(y0+y1)*.5,(z0+z1)*.5,thick,len,thick,ang,0,0);
         }
         b.box(0x28bfd4,0,.08,base,.56,.16,.56);
-        b.box(0xdaf0f5,0,3.5,z,1.9,1.1,.1);
+        faceMarks.box(0xdaf0f5,0,3.5,z,1.9,1.1,.1);
         const ink=0xe03e7a,cyanInk=0x28bfd4;
         [-1,1].forEach(a=>{faceMarks.box(cyanInk,0,3.5+a*.51,z+dir*.056,1.86,.042,.014);faceMarks.box(cyanInk,a*.915,3.5,z+dir*.056,.042,1.05,.014);
           faceMarks.box(ink,a*.3,3.25,z+dir*.059,.040,.36,.015);faceMarks.box(ink,0,3.25+a*.18,z+dir*.059,.63,.040,.015);});
-        b.box(0xe03e7a,0,3.04,z+dir*.09,.24,.09,.12);
-        return;
+        faceMarks.box(0xe03e7a,0,3.04,z+dir*.09,.24,.09,.12);
+        finish();return;
       }
       b.box(color,0,1.75,base,.24,3.5,.24);b.box(color,0,3.46,z-dir*.76,.22,.22,1.55);
       b.box(lunar?0xcfd5de:vice?0xe03e7a:color,0,2.955,base+dir*.505,.13,1.48,.13,dir*Math.PI/4);b.box(lunar?0xa9a8a6:vice?0x28bfd4:0x757b76,0,.1,base,.75,.2,.75);
-      b.box(lunar?0xdce2ea:vice?0xf4f0ea:tokyo?0x283242:rain?0xc5c1a9:s.name==="spanishQuarter"?0x91988c:0xd6d1b9,0,3.5,z,1.9,1.1,.12);
+      faceMarks.box(lunar?0xdce2ea:vice?0xf4f0ea:tokyo?0x283242:rain?0xc5c1a9:s.name==="spanishQuarter"?0x91988c:0xd6d1b9,0,3.5,z,1.9,1.1,.12);
       const ink=lunar?0xc68059:vice?0x28bfd4:tokyo?0xff4d32:rain?0x704f40:0x384f56;
       const aimInk=lunar?0xf5d18d:vice?0xe03e7a:ink,aimWidth=(lunar||vice)?.044:.035;
       if(vice){
@@ -1012,7 +1028,7 @@
         faceMarks.box(aimInk,a*.3,3.25,z+dir*.069,aimWidth,.36,.014);
         faceMarks.box(aimInk,0,3.25+a*.18,z+dir*.069,.63,aimWidth,.014);
       }
-      for(let x of [-.84,.84])for(let y of [3.04,3.96])b.box(lunar?0x22262e:0x494640,x,y,z+dir*.073,.035,.035,.025);
+      for(let x of [-.84,.84])for(let y of [3.04,3.96])faceMarks.box(lunar?0x22262e:0x494640,x,y,z+dir*.073,.035,.035,.025);
       if(lunar){
         // NASA 土星五号白黑滚转涂装 + 金色 Kapton 隔热环 + 钛合金连接件
         b.box(0x1b1f26,0,.55,base,.255,.32,.255);
@@ -1036,12 +1052,13 @@
         for(let j=0;j<32;j++){
           const x=(rr()-.5)*1.75,y=3.05+rr()*.94;
           if(Math.abs(x)<.35&&y<3.47)continue;
-          b.box(j%3===0?0x6e4f36:s.name==="spanishQuarter"?0xb9794e:0x718e89,x,y,z+dir*.078,.03+rr()*.1,.015+rr()*.055,.008);
+          faceMarks.box(j%3===0?0x6e4f36:s.name==="spanishQuarter"?0xb9794e:0x718e89,x,y,z+dir*.078,.03+rr()*.1,.015+rr()*.055,.008);
         }
         // Tag strokes stay outside the inner target rectangle.
         for(let j=0;j<5;j++)b.box(s.name==="spanishQuarter"?0x99452e:0xbe7864,-.76+j*.11,3.77+Math.sin(j)*.06,z+dir*.084,.045,.21,.009,0,0,.28-j*.13);
       }
-    });setPlaceHoops(true);
+      finish();
+    });setPlaceHoops(true,true);
   }
   function tree(s,b,x,z,style,scale=1){
     const h=(style==="palm"?6.3:style==="bamboo"?4.4:4)*scale;
@@ -2517,23 +2534,57 @@
   }
   function makeBirdPool(s){
     // Pool before gameplay starts: no UUID allocation / Math.random in flight updates.
+    const coast=s.name==="beachSunset";
     s.birdPool=[];
     for(let i=0;i<3;i++){
       const g=new THREE.Group(),body=batch();body.add("sphere",s.name==="beachSunset"?0xdedbcb:0x565650,0,0,0,.09,.08,.27);body.finish(g,"birdBody");const wings=[];
       for(let side of [-1,1]){const w=new THREE.Group(),b=batch();b.box(s.name==="beachSunset"?0xd5d4c7:0x4b514e,side*.23,0,0,.48,.045,.18,0,side*.3);b.finish(w,"birdWing");g.add(w);wings.push(w);}
-      g.visible=false;s.root.add(g);s.birdPool.push({g,wings,dir:new THREE.Vector3(),age:0,speed:0,phase:0});
+      g.visible=false;s.root.add(g);s.birdPool.push({g,wings,body:g.children[0],dir:new THREE.Vector3(),age:0,speed:0,phase:0});
+    }
+    if(coast){
+      s.nextBird=5.5;
+      loadVenueWildlife(s,"gull","coastGull",s.birdPool,(bird,model,mixer,actions)=>{
+        bird.g.add(model);
+        bird.body.visible=false;
+        bird.wings.forEach(wing=>{wing.visible=false;});
+        bird.flight={mixer,actions,active:null};
+      });
     }
   }
   function birds(s,dt){
     if(!s.birdPool)return;
     s.nextBird-=dt;if(s.nextBird<=0&&s.birds.length===0){
-      s.nextBird=22+s.r()*26;const a=s.r()*Math.PI*2,count=1+Math.floor(s.r()*3);
+      const coast=s.name==="beachSunset";
+      s.nextBird=coast?17+s.r()*12:22+s.r()*26;
+      const a=s.r()*Math.PI*2,count=1+Math.floor(s.r()*3);
+      const shoreDirection=Math.cos(a)>0?1:-1;
       for(let i=0;i<count;i++){
-        const b=s.birdPool[i],g=b.g;b.dir.set(Math.cos(a),0,Math.sin(a));b.age=0;b.speed=3.5+s.r()*1.2;b.phase=s.r()*6.28;
-        g.position.set(-b.dir.x*52+i,8+s.r()*11,-b.dir.z*52+COURT.midZ+i*1.2);g.rotation.y=Math.atan2(b.dir.x,b.dir.z);g.visible=true;s.birds.push(b);
+        const b=s.birdPool[i],g=b.g;
+        b.dir.set(coast?shoreDirection:Math.cos(a),0,coast?(s.r()-.5)*.16:Math.sin(a));
+        b.age=0;b.speed=(coast?4.4:3.5)+s.r()*1.2;b.phase=s.r()*6.28;
+        g.position.set(coast?-shoreDirection*(29+i*1.7):-b.dir.x*52+i,
+          coast?5+i*.61+s.r()*1.8:8+s.r()*11,coast?-28-i*2+s.r()*3:-b.dir.z*52+COURT.midZ+i*1.2);
+        g.rotation.set(0,Math.atan2(b.dir.x,b.dir.z),0,"YXZ");
+        if(b.flight){b.flight.mixer.stopAllAction();b.flight.active=null;}
+        g.visible=true;s.birds.push(b);
       }
     }
-    for(let i=s.birds.length-1;i>=0;i--){const b=s.birds[i];b.age+=dt;b.g.position.addScaledVector(b.dir,dt*b.speed);b.wings.forEach((w,j)=>w.rotation.z=(j?1:-1)*(.1+Math.sin(b.age*7+b.phase)*.35));if(b.age>31){b.g.visible=false;s.birds.splice(i,1);}}
+    for(let i=s.birds.length-1;i>=0;i--){
+      const bird=s.birds[i],g=bird.g;
+      bird.age+=dt;g.position.addScaledVector(bird.dir,dt*bird.speed);
+      if(bird.flight){
+        const {mixer,actions,active}=bird.flight;
+        const next=(bird.age+bird.phase*.55)%6.1<1.65?actions.Fly:actions.Glide;
+        if(active!==next){
+          next.reset().play();
+          if(active)active.crossFadeTo(next,.42,false);
+          bird.flight.active=next;
+        }
+        g.rotation.z=Math.sin(bird.age*.75+bird.phase)*.13;
+        mixer.update(dt);
+      }else bird.wings.forEach((wing,j)=>{wing.rotation.z=(j?1:-1)*(.1+Math.sin(bird.age*7+bird.phase)*.35);});
+      if(bird.age>(s.name==="beachSunset"?15:31)){g.visible=false;s.birds.splice(i,1);}
+    }
   }
   const _vfxDummy=new THREE.Object3D(),_vfxColor=new THREE.Color();
   function buildViceAtmosphere(s){
@@ -2718,7 +2769,7 @@
     }else if(name==="rainforest"||s.christmas){
       setPlaceHoops(true,true);
     }else{
-      themeHoops(s,b);
+      themeHoops(s);
     }
     const architecture=b.finish(root,`placeArchitecture:${name}`);
     if(name==="rainforest"&&architecture)architecture.castShadow=true;

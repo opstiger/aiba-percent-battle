@@ -1,14 +1,16 @@
 /* ---------------- scene presets ---------------- */
 let rainState=null;
 function disposeEnvironmentRoot(root){
-  const geometries=new Set(),materials=new Set();
+  const geometries=new Set(),materials=new Set(),skeletons=new Set();
   root.traverse(o=>{
+    if(o.isSkinnedMesh&&o.skeleton)skeletons.add(o.skeleton);
     if(o.geometry&&o.geometry.dispose)geometries.add(o.geometry);
     if(o.material){
       const mats=Array.isArray(o.material)?o.material:[o.material];
       mats.forEach(m=>{if(m)materials.add(m);});
     }
   });
+  skeletons.forEach(s=>s.dispose());
   geometries.forEach(g=>g.dispose());
   materials.forEach(m=>{
     for(const k of ["map","bumpMap","normalMap","roughnessMap","alphaMap"]){
@@ -18,6 +20,41 @@ function disposeEnvironmentRoot(root){
   });
   while(root.children.length)root.remove(root.children[0]);
   root.userData={};
+}
+// Only the venue that requested the wildlife owns its GLTF resources.
+function loadVenueWildlife(state,file,name,slots,onReady){
+  if(!THREE.GLTFLoader||!slots.length)return;
+  new THREE.GLTFLoader().load("assets/venue-life/"+file+".glb",({scene:model,animations})=>{
+    if(state.root.userData.placeState!==state){
+      disposeEnvironmentRoot(model);
+      return;
+    }
+    const sourceNodes=[];
+    model.traverse(node=>sourceNodes.push(node));
+    const models=slots.map((_,index)=>{
+      if(!index)return model;
+      const clone=model.clone(true),clonedNodes=[];
+      clone.traverse(node=>clonedNodes.push(node));
+      const map=new Map(sourceNodes.map((node,i)=>[node,clonedNodes[i]]));
+      const skeletons=new Map();
+      sourceNodes.forEach((node,i)=>{
+        if(!node.isSkinnedMesh)return;
+        if(!skeletons.has(node.skeleton)){
+          skeletons.set(node.skeleton,new THREE.Skeleton(node.skeleton.bones.map(bone=>map.get(bone)),node.skeleton.boneInverses));
+        }
+        clonedNodes[i].bind(skeletons.get(node.skeleton),node.bindMatrix);
+      });
+      return clone;
+    });
+    slots.forEach((slot,index)=>{
+      const actor=models[index];
+      actor.name=name;
+      actor.traverse(node=>{if(node.isSkinnedMesh)node.frustumCulled=false;});
+      const mixer=new THREE.AnimationMixer(actor);
+      const actions=Object.fromEntries(animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
+      onReady(slot,actor,mixer,actions);
+    });
+  },undefined,error=>console.warn("[Venue activity]",file,error));
 }
 function buildOutdoorPark(rainy,flower){
   const grassColor=flower?0x626b55:(rainy?0x4d6650:0x5f8b49);
@@ -936,6 +973,7 @@ function applyScenePreset(name,opts){
   if(typeof applyRackVenue==="function")applyRackVenue(name);
   const rainforest=name==="rainforest",castle=name==="walkingCastle"&&!!window.AIBAWalkingCastle;
   const preset=SCENE_PRESETS[name],outdoor=preset.type==="outdoor",rainy=preset.weather==="rain",flower=preset.progression==="flowerBloom",beach=preset.progression==="sunsetToNight";
+  if(outdoor)clearArenaFrontRow();
   currentWeather=preset.weather;
   indoorRoot.visible=!outdoor;
   rainState=null;
@@ -1186,6 +1224,7 @@ function applyScenePreset(name,opts){
     buildArenaVolumetricBeams("indoor");
     updJumbo();
   }
+  if(!outdoor)loadArenaFrontRow();
   setHoopRimTheme(name);
   window.AIBAModelDetail?.setArenaHoopStyle(name);
   document.documentElement.dataset.scenePreset=name;

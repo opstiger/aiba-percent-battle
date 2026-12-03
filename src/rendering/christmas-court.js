@@ -152,11 +152,15 @@
     },{smooth:true,mipmaps:true});
   }
 
-  function needles(seed,slim,reduced=false,cedar=true){
+  function needles(seed,slim,reduced=false,cedar=true,profile=null){
     const random=courtWoodRng(seed),foliage=[],snow=[],bark=[],barkUV=[],barkIndices=[],leafUV=[],snowUV=[];
     const center=y=>{
-      const leader=cedar?smooth(y,.79,1):0;
-      return V((.014*Math.sin(y*3.4)+.025*y)*y+leader*.069,y-leader*.017,.018*y*Math.sin(y*6.3));
+      if(profile){
+        const t=lerp(profile.crownBase,1,y);
+        return V(Math.sin(t*4.8)*t*.036*profile.lean/profile.crownWidth,y,Math.sin(t*3.6+1.5)*t*.020/profile.crownWidth);
+      }
+      const leader=smooth(y,.79,1);
+      return V((.014*Math.sin(y*3.4)+.025*y)*y+leader*.041,y-leader*.010,.018*y*Math.sin(y*6.3));
     };
     const sides=reduced?7:11,rings=8;
     function barkVertex(y,u){
@@ -194,7 +198,8 @@
       const up=layer/layers,baseY=(cedar&&!slim?.18:.12)+(cedar&&!slim?.77:.83)*up,arms=reduced?4:up<.56?7:5;
       for(let arm=0;arm<arms;arm++){
         const a=layer*2.395+arm*tau/arms+(random()-.5)*.59;
-        const width=(.31*(1-up)**(slim?1.28:.78)+.021)*(.76+random()*.33);
+        const crownWidth=profile?Math.sin((.21+.78*up)*Math.PI)**.64*.79+.17:(1-up)**(slim?1.28:.78);
+        const width=(.31*crownWidth+.018)*(.70+random()*.39);
         const out=V(Math.cos(a),0,Math.sin(a)),side=V(-Math.sin(a),0,Math.cos(a)),root=center(baseY);
         root.y+=(random()-.50)*.046;
         const end=root.clone().addScaledVector(out,width);
@@ -207,6 +212,16 @@
           edge.y+=width*(random()-(cedar?.68:.28))*.31;
           sprig(fork,edge,side,width*.29,j*(.46+random()*.75));
         }
+      }
+    }
+    for(let layer=0;layer<4;layer++){
+      const y=.884+layer*.031;
+      for(let arm=0;arm<(reduced?3:5);arm++){
+        const a=layer*2.4+arm*2.1+random()*.5;
+        const r=(profile?.123:.095)*(1-layer*.20)*(.7+random()*.55);
+        const start=center(y),end=center(Math.min(1.002,y+.04+random()*.021));
+        end.x+=Math.cos(a)*r;end.z+=Math.sin(a)*r;
+        sprig(start,end,V(-Math.sin(a),0,Math.cos(a)),r*.45,(random()-.4)*.9);
       }
     }
     return [[foliage,leafUV],[snow,snowUV],[bark,barkUV]].map(([points,uv])=>{
@@ -272,14 +287,17 @@
   function forestWind(material,state,amplitude){
     material.onBeforeCompile=shader=>{
       shader.uniforms.christmasWind=state.forestWind;
-      shader.vertexShader="uniform vec2 christmasWind;\n"+shader.vertexShader.replace("#include <begin_vertex>", /* glsl */`
+      shader.uniforms.christmasBreeze={value:state.windDirection};
+      shader.vertexShader="uniform vec2 christmasWind,christmasBreeze;\n"+shader.vertexShader.replace("#include <begin_vertex>", /* glsl */`
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 anchor=instanceMatrix[3].xz;
           float sway=sin(christmasWind.x*1.38+dot(anchor,vec2(.14,.087)));
           float gust=clamp(.34+christmasWind.y*.73+.31*sway,.08,1.22);
           float crown=pow(clamp(position.y,0.0,1.0),1.55);
-          transformed.xz+=${amplitude.toFixed(4)}*crown*gust*vec2(.63+.37*sway,.29*sin(christmasWind.x+anchor.y*.32));
+          mat2 worldToTree=transpose(mat2(normalize(instanceMatrix[0].xz),normalize(instanceMatrix[2].xz)));
+          vec2 wind=worldToTree*christmasBreeze;
+          transformed.xz+=${amplitude.toFixed(4)}*crown*gust*(wind*(.55+.45*sway)+.18*wind.yx*sin(christmasWind.x+anchor.y*.32));
         #endif
       `);
     };
@@ -313,8 +331,8 @@
     const hue=new THREE.Color(),char=new THREE.Color(0x644d40),edge=new THREE.Color(0xffd5b0),wet=new THREE.Color(0xc4b0a4);
     const wrapDistance=(u,offset)=>Math.abs(u-offset-Math.round(u-offset));
     function trunk(t,a){
-      const y=t**1.62,u=a/tau;
-      const r=.042*(1-y)**.69+.003+.049*Math.exp(-y*35);
+      const y=t**1.62*.974,u=a/tau;
+      const r=.042*(1-t)**.69+.0008+.049*Math.exp(-y*35);
       const flutes=1+.100*Math.sin(a*11+y*8+split)+.056*Math.sin(a*17-y*19)+.15*Math.exp(-y*15)*Math.cos(a*7+split);
       const knotEdge=Math.hypot(wrapDistance(u,knot[0]+.035*(y-knot[1]))/.041,(y-knot[1])/.040);
       const scarWidth=.052*Math.max(.12,1-y/.156)**.7*(1+.12*Math.sin(y*96));
@@ -325,7 +343,7 @@
       const radius=r*(flutes-.25*hollow+.08*lip);
       hue.setRGB(1,1,1).lerp(wet,(1-smooth(y,.006,.126))*(.35+.31*Math.sin(a*3+split)**2));
       hue.lerp(edge,.47*lip).lerp(char,.91*hollow);
-      return center(y).add(V(radius*Math.cos(a),0,radius*Math.sin(a)));
+      return center(y).add(V(radius*Math.cos(a),-.024*(1-smooth(t,0,.20)),radius*Math.sin(a)));
     }
     function skin(segments,rings,point,isTrunk=false){
       const start=positions.length/3;
@@ -422,7 +440,7 @@
     const layout=groveLayout(random,state.mobile,hero),pose=new THREE.Object3D();
     const close=([x,z])=>Math.hypot(x,z+11)<(state.mobile?27:38);
     state.groves=layout;state.forestWind={value:new THREE.Vector2()};
-    forestWind(evergreen,state,.020);forestWind(pineSnow,state,.020);
+    forestWind(evergreen,state,.067);forestWind(pineSnow,state,.067);
     const cedarBark=barkMaterial("cedar",.20);
     layout.cedars.forEach((trees,index)=>{
       for(const reduced of [false,true]){
@@ -433,7 +451,7 @@
       }
     });
     const redwood=barkMaterial("sequoia",.32,true);
-    forestWind(redwood,state,.004);
+    forestWind(redwood,state,.006);
     for(const reduced of [false,true]){
       for(const [i,profile] of sequoiaProfiles.entries()){
         const entries=layout.giants.filter((tree,index)=>{
@@ -441,7 +459,7 @@
           return variant===i&&close(tree)!==reduced;
         });
         if(!entries.length)continue;
-        const [foliage,snow,trunk]=needles(3658+profile.seed,true,reduced,false),crowns=[foliage,snow];
+        const [foliage,snow,trunk]=needles(3658+profile.seed,true,reduced,false,profile),crowns=[foliage,snow];
         trunk.dispose();
         for(const geo of crowns){
           geo.scale(profile.crownWidth,1-profile.crownBase,profile.crownWidth);
@@ -451,8 +469,10 @@
           ["christmasSequoiaTrunks","christmasSequoiaCrown","christmasSequoiaCrownSnow"],1);
       }
     }
+    forestInstances(state,needles(51781,true,true),[evergreen,pineSnow,cedarBark],AIBAChristmasWestie.bushes,
+      ["westieCoverNeedles","westieCoverSnow","westieCoverStems"],1.45);
     const fineNeedles=new THREE.MeshStandardMaterial({color:0x355944,side:THREE.DoubleSide,roughness:.91});
-    forestWind(fineNeedles,state,.020);
+    forestWind(fineNeedles,state,.067);
     forestInstances(state,[nearCedarSprays(2406)],[fineNeedles],layout.near,["christmasCedarSprays"],.98);
     const [x,z,h]=hero,base=height(x,z);
     const bulbs=[],ornaments=[];
@@ -495,10 +515,10 @@
       if(i===0)star.moveTo(px,py);else star.lineTo(px,py);
     }
     star.closePath();
-    const starHeight=base+h-.14;
-    mesh(state.root,new THREE.ExtrudeGeometry(star,{depth:.04,bevelEnabled:true,bevelSegments:1,bevelThickness:.022,bevelSize:.02}),starColor,x,starHeight,z);
+    const starHeight=base+h+.12,starX=x+.29,starZ=z-.04;
+    mesh(state.root,new THREE.ExtrudeGeometry(star,{depth:.04,bevelEnabled:true,bevelSegments:1,bevelThickness:.022,bevelSize:.02}),starColor,starX,starHeight,starZ);
     const starHalo=new THREE.Sprite(haloMat);
-    starHalo.position.set(x,starHeight,z);starHalo.scale.setScalar(1.14);state.root.add(starHalo);
+    starHalo.position.set(starX,starHeight,starZ);starHalo.scale.setScalar(1.14);state.root.add(starHalo);
     for(let i=0;i<7;i++){
       const px=x+(random()-.5)*2.7,pz=z+random()*1.7,parcel=mesh(state.root,gifts().geo.clone(),(i%2?gifts().red:gifts().fir).clone(),px,height(px,pz)+.19,pz);
       // Yard props own their materials; ball meshes continue to share the reusable gift texture.
@@ -673,10 +693,16 @@
       const stand=place(state.root,"christmasSteelStanchion",0,0,z,dir===1?0:Math.PI);
       tube(stand,iron,[V(.14,.11,-1.46),V(.13,1.15,-1.38),V(.09,2.42,-1.19),V(0,3.29,-.35),V(0,3.53,-.056)],.097,24).castShadow=true;
       tube(stand,iron,[V(.14,.68,-1.45),V(.08,1.69,-1.48),V(.01,2.68,-.67)],.041);
-      box(stand,wood,.14,.12,-1.47,.60,.24,.52);
-      const pivot=!index?courtHoopRigs[0]?.getObjectByName("boardPivot"):null;
-      const panel=place(stand,"christmasTimberBackboard",0,3.55,-.003);
-      panel.position.z=.022;
+      const foot=z-dir*1.47;
+      box(state.root,wood,dir*.14,.12,foot,.60,.24,.52);
+      const panelRig=place(state.root,"christmasBoardFlex",0,3.45,z-dir*.06);
+      const panel=place(panelRig,"christmasTimberBackboard",0,.10,dir*.082,dir>0?0:Math.PI);
+      const rimLayer=place(state.root,"christmasRimAttachments",0,0,0);
+      if(!index){
+        AIBAHoopDynamics.bindSupport(state.root,stand,foot);
+        AIBAHoopDynamics.bindBoard(state.root,panelRig);
+        AIBAHoopDynamics.bindBoard(state.root,rimLayer,{followRim:true});
+      }
       for(let i=0;i<7;i++){
         const rid=(i-3)*.261,w=.252+(i%3)*.003,h=1.055+(i%3)*.026;
         box(panel,boards[i],rid,.012+Math.sin(i*1.8)*.014,0,w,h,.076);
@@ -695,7 +721,7 @@
       for(let i=0;i<15;i++){
         const a=i*tau/15,arc=i%4!==1;
         if(!arc)continue;
-        const item=snowLump(state.root,snow,Math.cos(a)*.289,HOOP.y+.021,hoopZ+Math.sin(a)*.289,.029,.015,.031,i);
+        const item=snowLump(rimLayer,snow,Math.cos(a)*.289,HOOP.y+.021,hoopZ+Math.sin(a)*.289,.029,.015,.031,i);
         frost.push({item,height:item.scale.y,restingY:item.position.y,amount:1});
       }
       const bells=[],brass=new THREE.MeshStandardMaterial({color:0xc69753,roughness:.32,metalness:.62});
@@ -703,47 +729,56 @@
       const bellGeo=new THREE.LatheGeometry(profile,14),clapperGeo=new THREE.SphereGeometry(.011,8,6);
       const tetherGeo=new THREE.CylinderGeometry(.005,.005,.047,6);
       for(const [i,a] of [0.12,2.52,5.04].entries()){
-        const bell=place(state.root,"christmasChainBell",.317*Math.cos(a),HOOP.y-.049,hoopZ+.317*Math.sin(a));
+        const bell=place(rimLayer,"christmasChainBell",.317*Math.cos(a),HOOP.y-.049,hoopZ+.317*Math.sin(a));
         mesh(bell,tetherGeo,iron,0,-.018,0);
         mesh(bell,bellGeo,brass,0,-.069,0);
         mesh(bell,clapperGeo,iron,0,-.102,0);
         bells.push({bell,a,i});
       }
-      return {hoopZ,dir,panel,pivot,patches,frost,bells,swing:0,kickTime:0,lastRing:-10};
+      return {hoopZ,dir,panel,patches,frost,bells,swing:0,kickTime:0,lastRing:-10};
     });
   }
 
   function particles(state){
-    const count=state.mobile?570:1260;
-    const positions=new Float32Array(count*3),seeds=new Float32Array(count);
+    const count=state.mobile?920:1900;
+    const positions=new Float32Array(count*3),seeds=new Float32Array(count),foreground=new Float32Array(count);
     for(let i=0;i<count;i++){
       positions[i*3]=(state.random()-.5)*61;
       positions[i*3+1]=state.random()*19;
       positions[i*3+2]=(i%5===0?-16:-7)+(state.random()-.5)*(i%5===0?65:39);
-      seeds[i]=state.random();
+      seeds[i]=state.random();foreground[i]=i%3===0?1:0;
     }
     const snowGeo=new THREE.BufferGeometry();
     snowGeo.setAttribute("position",new THREE.BufferAttribute(positions,3));
     snowGeo.setAttribute("flake",new THREE.BufferAttribute(seeds,1));
-    const uniforms={time:{value:0},gust:{value:0},rate:{value:.6},pixel:{value:renderer.getPixelRatio()}};
+    snowGeo.setAttribute("foreground",new THREE.BufferAttribute(foreground,1));
+    const uniforms={time:{value:0},gust:{value:0},rate:{value:.6},pixel:{value:renderer.getPixelRatio()},
+      drift:{value:state.windOffset},fall:{value:0},night:{value:0}};
     const snowMat=new THREE.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
       vertexShader:/* glsl */`
-        uniform float time,gust,rate,pixel;
-        attribute float flake;
+        uniform float time,gust,rate,pixel,fall,night;
+        uniform vec2 drift;
+        attribute float flake,foreground;
         varying float snowAlpha,snowWarm;
         void main(){
           vec3 p=position;
-          p.x=mod(p.x+30.5+time*(.19+flake*.31)+gust*4.1,61.)-30.5;
-          p.x+=sin(time*(.63+flake)+p.y+flake*19.)*(.11+gust*.61);
-          p.y=mod(p.y-time*(.78+flake*1.04),19.)-.08;
+          p.x=mod(p.x+30.5+drift.x*(.48+flake*.9),61.)-30.5;
+          p.z=mod(p.z+47.+drift.y*(.48+flake*.9),75.)-47.;
+          p.x+=sin(time*(.63+flake)+p.y+flake*19.)*(.13+gust*.72);
+          p.z+=cos(time*(.70+flake)+p.y+flake*29.)*(.12+gust*.39);
+          if(foreground>.5){
+            p.x=mod(position.x+drift.x*(.56+flake*.92)-cameraPosition.x,29.)-14.5+cameraPosition.x;
+            p.z=mod(position.z+drift.y*(.56+flake*.92)-cameraPosition.z,32.)-16.+cameraPosition.z;
+          }
+          p.y=mod(p.y-(time*.80+fall)*(.62+flake*1.14),19.)-.08;
           vec4 eye=modelViewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*eye;
           float distanceToCamera=-eye.z;
-          gl_PointSize=clamp((17.+23.*flake)*pixel/max(distanceToCamera,2.),1.,7.0);
+          gl_PointSize=clamp((23.+38.*flake+16.*gust)*pixel/max(distanceToCamera,2.),1.,8.0);
           snowWarm=exp(-dot(p-vec3(-8.,5.,-7.),p-vec3(-8.,5.,-7.))*.015)
             + exp(-dot(p-vec3(8.,5.,-7.),p-vec3(8.,5.,-7.))*.015);
           snowAlpha=(1.-smoothstep(16.,42.,distanceToCamera))*smoothstep(1.7,3.5,distanceToCamera)
-            *smoothstep(0.,.65,p.y)*smoothstep(flake-.15,flake+.10,rate)*(.37+flake*.59);
+            *smoothstep(0.,.65,p.y)*smoothstep(flake-.11,flake+.10,rate)*(.53+flake*.48)*mix(.92,1.12,night);
         }`,
       fragmentShader:/* glsl */`
         varying float snowAlpha,snowWarm;
@@ -838,25 +873,25 @@
   }
 
   function sky(state){
-    const colors={skyTop:{value:new THREE.Color(0x101f3b)},skyHorizon:{value:new THREE.Color(0x7c859e)},skyNight:{value:0}};
+    const colors={skyTop:{value:new THREE.Color(0x101f3b)},skyHorizon:{value:new THREE.Color(0x7c859e)},skyNight:{value:0},skyClock:{value:0},skyCloud:{value:0},skyGlow:{value:0}};
     const material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:colors,
       vertexShader:"varying vec3 direction; void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader:/* glsl */`
         varying vec3 direction;
         uniform vec3 skyTop,skyHorizon;
-        uniform float skyNight;
+        uniform float skyNight,skyClock,skyCloud,skyGlow;
         void main(){
           vec3 d=normalize(direction);
           float h=smoothstep(-.17,.79,d.y);
           vec3 air=mix(skyHorizon,skyTop,h);
-          float glow=pow(max(0.0,dot(d,normalize(vec3(-.52,.11,-.91)))),8.0)*(1.0-skyNight);
+          float glow=pow(max(0.0,dot(d,normalize(vec3(-.52,.11,-.91)))),8.0)*skyGlow;
           air+=glow*vec3(.17,.087,.042)*(1.0-smoothstep(.10,.57,d.y));
-          float cloud=smoothstep(.37,.82,sin(d.x*22.0+d.z*4.0+sin(d.y*43.0)*.7)*.22+sin(d.z*12.0+d.y*66.0)*.15+.46);
-          air=mix(air,skyHorizon*.82,cloud*.22*smoothstep(.015,.21,d.y));
+          float cloud=smoothstep(.37,.82,sin(d.x*19.0+d.z*4.0+sin(d.y*38.0)*.8+skyClock*.083)*.24+sin(d.z*12.0+d.y*54.0+skyClock*.041)*.17+.46);
+          air=mix(air,skyHorizon*.82,cloud*(.23+skyCloud*.51)*smoothstep(-.035,.21,d.y));
           vec3 moon=normalize(vec3(.43,.41,-.88));
           float m=max(0.0,dot(d,moon));
           air+=vec3(.17,.235,.36)*pow(m,500.0)*skyNight;
-          air+=vec3(.64,.72,.85)*smoothstep(.99975,.99995,m)*skyNight;
+          air+=vec3(.64,.72,.85)*smoothstep(.99975,.99995,m)*skyNight*(1.-cloud*skyCloud*.94);
           gl_FragColor=vec4(air,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -865,16 +900,27 @@
     state.sky.frustumCulled=false;state.sky.renderOrder=-100;state.skyColors=colors;
   }
 
+  function pawHeight(x,z){
+    const yard=height(x,z);
+    return Math.abs(x)<16&&z>=COURT.floorMinZ&&z<=COURT.floorMaxZ?Math.max(.011,yard):yard;
+  }
   function build(placeState,supports){
     const state={root:placeState.root,mobile:placeState.mobile,random:placeState.r,snow:matte(0xc1d0dc),
       wood:matte(0x604743),iron:new THREE.MeshStandardMaterial({color:0x353d46,roughness:.56,metalness:.72}),
-      time:0,day:0,marks:0,footSteps:new WeakMap(),lastShed:0};
+      time:0,day:0,marks:0,footSteps:new WeakMap(),lastShed:0,fall:0,windOffset:new THREE.Vector2(),windDirection:new THREE.Vector2(1,0)};
     placeState.christmas=state;placeState.menuOrbit=[16.4,18.8,6.5,2.4];
     sky(state);terrain(state);forest(state,state.random);
     architecture(state);trailside(state);valleyAir(state);
     court(state);hoops(state,supports);particles(state);
+    AIBAChristmasWestie.load(state,()=>active()===state);
     state.lamps=lamps(state,state.wood,state.iron);
-    state.colors=[0x76859c,0x253651,0x26394e,0x08142c,0x576981,0x172739].map(hex=>new THREE.Color(hex));
+    state.lightPhases=[
+      [[0x9196a9,0x364967,0xb49aa3,0xffd0a0,0xffbb7c,0xbacde7],1.15,.65,.27],
+      [[0x637e9d,0x1b315a,0x7a8cae,0x929acd,0xadd1ff,0x819ecb],.68,.60,.23],
+      [[0x344a69,0x081426,0x344e76,0x596e99,0x95beff,0x7e9bc7],.38,.46,.20]
+    ].map(([colors,...levels])=>({colors:colors.map(hex=>new THREE.Color(hex)),levels}));
+    state.stormTint=new THREE.Color(0x7390af);
+    state.lightColors=state.lightPhases[0].colors.map(color=>color.clone());
     return state;
   }
   function foot(player,side,pos,heading,lift){
@@ -901,8 +947,13 @@
     const hoop=s.hoops[Math.abs(z-COURT.farHoopZ)<3?1:0],isNet=kind==="net";
     hoop.swing=Math.min(1.5,hoop.swing*.42+level);
     hoop.kickTime=s.time;hoop.direction=dir||1;
+    for(const item of hoop.bells){
+      item.phase=(item.i+1)*.24+Math.random()*.81;
+      item.frequency=15.8+item.i*2.3+Math.random()*3.4;
+      item.resonance=.72+Math.random()*.36;
+    }
     if(s.time-hoop.lastRing<(isNet?.085:.28))return;
-    if(typeof playChristmasBells==="function"&&playChristmasBells(level,kind))hoop.lastRing=s.time;
+    if(typeof playChristmasBells==="function"&&playChristmasBells(level,kind,dir))hoop.lastRing=s.time;
   }
   function hoopHit(type,event,force){
     const s=active();
@@ -923,42 +974,59 @@
       snowBurst(s,x,rim?HOOP.y+.033:4.15,rim?z:hoop.panel.getWorldPosition(V(0,0,0)).z+hoop.dir*.06,
         clamp(j*.55+remaining,1.4,9),rim?"rim":"board",hoop.dir);
     }
-    if(rim)ring(clamp(.16+j*.101,.22,.69),"rim",z,Math.sign(x));
+    if(rim)ring(clamp(.13+j*.11,.18,.86),"rim",z,Math.sign(x));
+    else if(j>3.1)ring(clamp(j*.06,.18,.43),"board",z,Math.sign(x));
   }
   function update(s,dt){
     const c=s.christmas;
     if(!c)return;
-    const {time}=c;
-    if(playable())c.day=Math.min(1,c.day+dt/76);
     c.time+=dt;
-    const weather=.46+.31*Math.sin(time*.102-.6)+.23*Math.sin(time*.218-1.3);
-    const gust=smooth(weather,.57,.93);
-    const snowRate=lerp(.34,.96,smooth(weather,.09,.99));
-    const night=smooth(c.day,.02,.73),[fogA,fogB,skyA,skyB,horizonA,horizonB]=c.colors;
-    scene.fog.color.copy(fogA).lerp(fogB,night);scene.fog.far=lerp(118,90,night)-gust*14;
-    c.sky.position.copy(camera.position);
-    c.skyColors.skyNight.value=night;
-    c.skyColors.skyTop.value.copy(skyA).lerp(skyB,night);
-    c.skyColors.skyHorizon.value.copy(horizonA).lerp(horizonB,night);
-    ambient.intensity=lerp(.30,.19,night);hemi.intensity=lerp(.70,.43,night);sun.intensity=lerp(.88,.32,night);
-    c.windowLight.intensity=lerp(4.5,13,night);
-    c.treeLights.material.color.setRGB(lerp(1.63,3.31,night),lerp(.63,1.35,night),lerp(.22,.46,night));
-    c.treeFill.intensity=lerp(3.6,13,night);
-    c.lamps.forEach(lamp=>{lamp.intensity=lerp(15,40,night);});
+    if((playable()&&!PAUSE.on)||G.state==="menu"||G.state==="diff")c.day=Math.min(1,c.day+dt/62);
+    const time=c.time,cycle=time%67;
+    const front=smooth(cycle,8,23)*(1-smooth(cycle,34,50));
+    const breath=(.5+.5*Math.sin(time*.73+.28*Math.sin(time*.41)))*(.5+.5*Math.sin(time*.28+1.6));
+    const gust=clamp(.09+.20*breath+front*(.43+.51*breath),0,1);
+    const snowRate=clamp(.21+front*.70+breath*.11,0,1);
+    c.gust=gust;
+    const windAngle=.27+.48*Math.sin(time*.083);
+    c.windDirection.set(Math.cos(windAngle),Math.sin(windAngle));
+    c.windOffset.addScaledVector(c.windDirection,dt*(.48+3.2*gust));
+    c.fall+=dt*gust*.63;
+    const night=smooth(c.day,.20,.89),blue=c.day<.47;
+    const phase=smooth(c.day,blue?0:.47,blue?.47:1);
+    const start=c.lightPhases[blue?0:1],end=c.lightPhases[blue?1:2];
+    const [fog,top,horizon,warmHorizon,key,fill]=c.lightColors;
+    c.lightColors.forEach((color,i)=>color.copy(start.colors[i]).lerp(end.colors[i],phase));
+    fog.lerp(c.stormTint,front*.27);top.lerp(c.stormTint,front*.34);horizon.lerp(warmHorizon,(1-night)*.36*(1-front));
+    scene.fog.color.copy(fog);scene.fog.near=lerp(16,7,front);scene.fog.far=lerp(119,90,night)-front*40;
+    c.sky.position.copy(camera.position);c.skyColors.skyNight.value=night;
+    c.skyColors.skyTop.value.copy(top);c.skyColors.skyHorizon.value.copy(horizon);
+    c.skyColors.skyClock.value=time;c.skyColors.skyCloud.value=front;c.skyColors.skyGlow.value=(1-night)*(1-front*.85);
+    const [keyLevel,fillLevel,ambientLevel]=start.levels.map((level,i)=>lerp(level,end.levels[i],phase));
+    ambient.intensity=ambientLevel;hemi.intensity=fillLevel*(1-front*.21);
+    sun.intensity=keyLevel*(1-front*.59);sun.color.copy(key);hemi.color.copy(fill);
+    sun.position.set(lerp(-17,-7,night),lerp(10,19,night),lerp(6,-10,night));
+    c.windowLight.intensity=lerp(4.5,12,night)+front*1.5;
+    const twinkle=1+.044*Math.sin(time*1.6)+.029*Math.sin(time*4.37);
+    c.treeLights.material.color.setRGB(lerp(1.63,3.31,night)*twinkle,lerp(.63,1.35,night)*twinkle,lerp(.22,.46,night));
+    c.treeFill.intensity=lerp(3.6,10,night)+front*1.6;
+    c.lamps.forEach(lamp=>{lamp.intensity=lerp(10,29,night)+front*10;});
+    AIBAChristmasWestie.update(c,dt,pawHeight,(x,y,z)=>snowBurst(c,x,y,z,.30,"paw"),playable()&&!PAUSE.on&&!G.cutAway&&!G.battleCut);
     for(const {p,phase} of c.smoke){
       const age=(time*.134+phase)%1;
       p.position.set(1.41+.24*age+gust*.58*age*age,5.20+age*2.1,-.31+Math.sin(time+phase*10)*age*.23);
       p.scale.setScalar(.28+age*1.78);
       p.material.opacity=.64*Math.sin(Math.PI*age);
     }
-    c.flakes.time.value=time;c.flakes.gust.value=gust;c.flakes.rate.value=snowRate;
+    c.flakes.time.value=time;c.flakes.gust.value=gust;c.flakes.rate.value=snowRate;c.flakes.fall.value=c.fall;c.flakes.night.value=night;
     c.forestWind.value.set(time,gust);
     c.valleyAir.shade.value.copy(scene.fog.color);c.valleyAir.clock.value=time;c.valleyAir.gust.value=gust;
     document.documentElement.dataset.environmentPhase=c.day<.28?"christmasDusk":c.day<.68?"christmasBlueHour":"christmasNight";
-    document.documentElement.dataset.snowWeather=gust>.36?"flurry":snowRate>.54?"snow":"light";
-    if(gust>.52&&time-c.lastShed>2.5){
+    document.documentElement.dataset.snowWeather=front>.67?"flurry":front>.23?"snow":"light";
+    if(gust>.58&&time-c.lastShed>2.7){
       c.lastShed=time;
-      snowBurst(c,-9.35,3.2,-14.8,1.45,"fir");
+      const x=-9.2+(c.random()-.5)*1.1;
+      snowBurst(c,x,3+c.random()*1.1,-14.8-c.random()*1.25,1.5+gust,"fir",Math.sign(c.windDirection.y)||1);
     }
     c.traces.tick+=dt;
     if(c.traces.dirty&&c.traces.tick>.35){
@@ -968,7 +1036,6 @@
       marks.needsUpdate=true;c.traces.tick=0;
     }
     for(const hoop of c.hoops){
-      if(hoop.pivot)hoop.panel.rotation.x=hoop.pivot.rotation.x;
       for(const patches of [hoop.patches,hoop.frost])for(const p of patches){
         p.amount=Math.min(1,p.amount+dt*snowRate*.033);
         p.item.visible=p.amount>.055;
@@ -976,9 +1043,10 @@
         p.item.position.y=p.restingY-(p.height-p.item.scale.y)*.60;
       }
       const age=time-hoop.kickTime;
-      for(const {bell,a,i} of hoop.bells){
-        const amp=hoop.swing*Math.exp(-age*(1.62+i*.11));
-        const swing=Math.sin(age*(18.3+i*1.6)+i*.30)*amp*.71;
+      for(const {bell,a,i,phase=0,frequency=18,resonance=1} of hoop.bells){
+        const amp=hoop.swing*Math.exp(-age*(1.64+i*.15));
+        const swing=Math.sin(age*frequency+phase)*amp*resonance*.65+
+          (.012+gust*.10)*Math.sin(time*3.6+i*1.9);
         bell.rotation.x=swing*Math.sin(a)*hoop.direction;
         bell.rotation.z=swing*Math.cos(a)*hoop.direction;
       }
@@ -986,7 +1054,7 @@
     let n=0;
     for(let i=c.burst.length-1;i>=0;i--){
       const p=c.burst[i];
-      p.life-=dt;p.vy-=8.1*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      p.life-=dt;p.vy-=8.1*dt;p.vx+=c.windDirection.x*gust*dt*.72;p.vz+=c.windDirection.y*gust*dt*.72;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
       if(p.life<=0||p.y<.012){c.burst.splice(i,1);continue;}
       c.pose.position.set(p.x,p.y,p.z);c.pose.rotation.set(p.life*6,p.x*3,0);
       c.pose.scale.setScalar(p.sz*Math.min(1,p.life*3.6));c.pose.updateMatrix();
@@ -997,7 +1065,8 @@
   function reset(placeState){
     const s=placeState?.christmas;
     if(!s)return false;
-    s.time=0;s.day=0;s.marks=0;s.lastShed=0;s.footSteps=new WeakMap();s.burst.length=0;
+    AIBAChristmasWestie.reset(s.dog);
+    s.time=0;s.day=0;s.fall=0;s.windOffset.set(0,0);s.marks=0;s.lastShed=0;s.footSteps=new WeakMap();s.burst.length=0;
     const {ctx,marks}=s.traces;ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);marks.needsUpdate=true;
     s.traces.dirty=false;s.traces.tick=0;
     for(const hoop of s.hoops){
