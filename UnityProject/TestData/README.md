@@ -49,3 +49,7 @@ TrainingGymRackRushDriver 装配一个真实 Classic Rack Rush 对局，接收�
 Unity Metal Play Mode 入口为 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.Run。回归在训练馆场景的测试实例上安装正式组件，验证真实计时、拒绝过早输入、命中、未命中、后台暂停、双球并行、超时和重试。检查包括待离手仍持球、离手时画面位置贴合手部、飞行与备球并存、两颗飞行球独立结算和回收。可设置 AIBA_TRAINING_GYM_CAPTURE 输出比赛机位和侧面截图。
 
 正式场景交付使用 AiBA.Tests.Integration.TrainingGymLivePlayModeCheck.RunWiredScene。它直接打开 Git 中保存的场景，检查唯一启用的真实驱动、触控、飞行球以及同一颗手持球，然后复跑实际对局。通过此项后，从游戏内的开始按钮手动再走一遍，确认 HUD 的目标、球架、暂停、结果页和重试都读取真实对局。
+
+## G3 供球助理
+
+在训练馆表现层读取 RackRushSession.TryGetRefill。返回 true 时，SlotIndex 对应 BallRackStockVisual 使用的从零开始槽位顺序，Progress 从 0 推到 1，随同一比赛时钟暂停。玩家若继续取球，下一颗球的目标槽可能变化。接口返回 false 且球架库存增加时，放球完成，由球架原有库存显示接替手中球。重试、离场或计时结束时停止该表现。保留玩法库存作为位置与计分的依据。

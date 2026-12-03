@@ -45,6 +45,18 @@ namespace AiBA.Gameplay
         }
     }
 
+    public readonly struct RackRushRefillState
+    {
+        public readonly int SlotIndex;
+        public readonly float Progress;
+
+        internal RackRushRefillState(int slotIndex, float progress)
+        {
+            SlotIndex = slotIndex;
+            Progress = progress;
+        }
+    }
+
     public readonly struct RackRushFlightPose
     {
         public readonly int ShotId;
@@ -239,6 +251,19 @@ namespace AiBA.Gameplay
                 refillAt = RackStock <= RackCapacity - 2 ? simTick + AssistantResetTicks + RefillTicks : 0;
             }
             if (!held && pending == null && simTick >= nextPickup && RackStock > 0) TakeBall();
+        }
+
+        public bool TryGetRefill(out RackRushRefillState refill)
+        {
+            var ticksUntilRefill = refillAt - simTick;
+            if (refillAt == 0 || RemainingTicks == 0 || between || finished || ticksUntilRefill > RefillTicks)
+            {
+                refill = default;
+                return false;
+            }
+
+            refill = new RackRushRefillState(RackStock, 1f - ticksUntilRefill / (float)RefillTicks);
+            return true;
         }
 
         public void ClearNotices() => notices.Clear();

@@ -203,14 +203,24 @@ namespace AiBA.Tests.Integration
             match.Shoot(ChargeTicks);
             match.Until(() => match.Rules.CanShoot, 120, "second ball");
             Require(match.Rules.RackStock == 3, "second ball must leave three on the rack");
+            Require(match.Rules.TryGetRefill(out var start) && start.SlotIndex == 3 && start.Progress == 0,
+                "refill animation starts at the next empty slot");
             match.Advance(73);
-            Require(match.Rules.RackStock == 3, "assistant should be one tick from filling the next slot");
+            var hasRefillBeforePause = match.Rules.TryGetRefill(out var beforePause);
+            Require(match.Rules.RackStock == 3 && hasRefillBeforePause &&
+                beforePause.Progress > 0.98f && beforePause.Progress < 1f,
+                "assistant should be one tick from filling the next slot");
             match.Send(RackRushInput.Pause);
             match.Advance(120);
-            Require(match.Rules.RackStock == 3, "assistant must wait while paused");
+            Require(match.Rules.RackStock == 3 && match.Rules.TryGetRefill(out var afterPause) &&
+                afterPause.Progress == beforePause.Progress && afterPause.SlotIndex == beforePause.SlotIndex,
+                "assistant animation must freeze with the rack while paused");
             match.Send(RackRushInput.Resume);
             match.Rules.Advance();
-            Require(match.Rules.RackStock == 4, "refill must resume with exactly its remaining tick");
+            Require(match.Rules.RackStock == 4 && !match.Rules.TryGetRefill(out _),
+                "refill animation must end on the same tick as the stock change");
+            match.Retry();
+            Require(!match.Rules.TryGetRefill(out _), "retry clears refill animation state");
         }
 
         private static void VerifyBuzzer()

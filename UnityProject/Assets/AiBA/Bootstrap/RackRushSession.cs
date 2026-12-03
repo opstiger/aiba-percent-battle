@@ -38,6 +38,13 @@ namespace AiBA.Bootstrap
         public bool Completed => match.Completed;
         public IReadOnlyList<RackRushLevelResult> LevelResults => match.LevelResults;
 
+        public bool TryGetRefill(out RackRushRefillState refill)
+        {
+            if (active) return match.TryGetRefill(out refill);
+            refill = default;
+            return false;
+        }
+
         public void CopyFlightPoses(List<RackRushFlightPose> destination)
         {
             if (active) match.CopyFlightPoses(destination);
