@@ -99,7 +99,13 @@ namespace AiBA.Gameplay
         public int Score { get; private set; }
         public int RackStock { get; private set; }
         public int Attempts { get; private set; }
-        public bool CanShoot => held && pending == null && !paused && RemainingTicks > 0 && !finished && !between;
+        public int Makes { get; private set; }
+        public int LevelScore => levelScore;
+        public int LevelTarget => runId == 0 ? 0 : Levels[levelIndex].Target(difficulty);
+        public bool HasHeldBall => held && !finished && !between && RemainingTicks > 0;
+        public bool BallInFlight => flights.Count != 0;
+        public bool IsFinished => finished;
+        public bool CanShoot => HasHeldBall && !paused && !charging;
         public bool Completed { get; private set; }
         public double Power => charging ? Math.Min(100, (simTick - chargeStart) * settings.ChargeRate / TicksPerSecond) : 0;
         public IReadOnlyList<RackRushNotice> Notices => notices;
@@ -136,7 +142,7 @@ namespace AiBA.Gameplay
                 case RackRushInput.Resume when paused:
                     paused = false;
                     break;
-                case RackRushInput.BeginCharge when CanShoot && !charging:
+                case RackRushInput.BeginCharge when CanShoot:
                     charging = true;
                     chargeStart = simTick;
                     break;
@@ -184,7 +190,11 @@ namespace AiBA.Gameplay
                     var points = shot.Ball.Made ? shot.Value : 0;
                     Score += points;
                     levelScore += points;
-                    if (shot.Ball.Made) levelMakes++;
+                    if (shot.Ball.Made)
+                    {
+                        Makes++;
+                        levelMakes++;
+                    }
                     Publish(RackRushEvent.ShotResolved, shot.Id, shot.ScoreEvent.Position, shot.Ball.Made, points);
                 }
                 if (age >= shot.Ball.Duration) flights.RemoveAt(i);
@@ -228,7 +238,7 @@ namespace AiBA.Gameplay
         private void Reset(long id)
         {
             runId = id;
-            Tick = simTick = Score = Attempts = shotId = 0;
+            Tick = simTick = Score = Attempts = Makes = shotId = 0;
             lastCommand = 1;
             lastEvent = 0;
             paused = finished = Completed = false;
@@ -301,7 +311,7 @@ namespace AiBA.Gameplay
         private void FinishLevel()
         {
             var final = levelIndex == Levels.Length - 1;
-            var target = Levels[levelIndex].Target(difficulty);
+            var target = LevelTarget;
             var passed = final || levelScore >= target;
             levels.Add(new RackRushLevelResult(levelIndex + 1, levelScore, target, levelAttempts, levelMakes, passed));
             Publish(RackRushEvent.LevelEnded, shotId, settings.Origin);

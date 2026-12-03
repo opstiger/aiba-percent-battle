@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using AiBA.Contracts;
+using AiBA.Gameplay;
+
+namespace AiBA.Bootstrap
+{
+    /// <summary>One Classic Rack Rush match and its fixed-step clock for a scene controller.</summary>
+    public sealed class RackRushSession
+    {
+        private const double TickRoundingTolerance = 1e-9;
+        private readonly ClassicRackRush match;
+        private double pendingTicks;
+        private bool active;
+
+        public RackRushSession(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed)
+        {
+            match = new ClassicRackRush(settings, difficulty, seed);
+        }
+
+        public event Action<RackRushSnapshot> SnapshotPublished;
+        public event Action<RackRushNotice> NoticePublished;
+
+        public RackRushSnapshot Current => match.Snapshot();
+        public bool AcceptsInput => active && !match.IsFinished;
+        public bool CanShoot => AcceptsInput && match.CanShoot;
+        public bool HasHeldBall => active && match.HasHeldBall;
+        public bool BallInFlight => active && match.BallInFlight;
+        public double Charge01 => active ? match.Power / 100 : 0;
+        public int RackStock => match.RackStock;
+        public int Attempts => match.Attempts;
+        public int Makes => match.Makes;
+        public int LevelScore => match.LevelScore;
+        public int LevelTarget => match.LevelTarget;
+        public bool Completed => match.Completed;
+        public IReadOnlyList<RackRushLevelResult> LevelResults => match.LevelResults;
+
+        public bool TryApply(RackRushCommand command)
+        {
+            var opensRun = command.kind == RackRushInput.Start || command.kind == RackRushInput.Retry;
+            if ((!opensRun && !active) || !match.TryApply(command)) return false;
+            if (opensRun)
+            {
+                pendingTicks = 0;
+                active = true;
+                Publish();
+            }
+            return true;
+        }
+
+        public void Advance(double elapsedSeconds)
+        {
+            if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
+            if (!AcceptsInput) return;
+
+            pendingTicks += elapsedSeconds * ClassicRackRush.TicksPerSecond;
+            while (AcceptsInput && pendingTicks + TickRoundingTolerance >= 1)
+            {
+                pendingTicks = Math.Max(0, pendingTicks - 1);
+                match.Advance();
+                Publish();
+            }
+        }
+
+        public void Leave()
+        {
+            active = false;
+            pendingTicks = 0;
+        }
+
+        private void Publish()
+        {
+            SnapshotPublished?.Invoke(match.Snapshot());
+            foreach (var notice in match.Notices) NoticePublished?.Invoke(notice);
+            match.ClearNotices();
+        }
+    }
+}

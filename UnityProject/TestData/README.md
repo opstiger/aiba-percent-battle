@@ -35,3 +35,14 @@ Unity 球物理对照使用同一米制坐标。空心、打板、涮筐进、�
 玩法层接收 CTR-01 指令。每次开始或重试使用递增的 `runId`、`sequence=1`、`tick=0`。之后按当前 `Tick` 提交指令，由调用方每秒调用 60 次 `Advance()`。表现层读取 `Snapshot()` 和按序发布的 `Notices`，消费后调用 `ClearNotices()`。可开投与球架库存分别由 `CanShoot` 和 `RackStock` 提供。比赛结算由 `LevelResults` 提供。暂停冻结比赛时间、供球和球路，输入时钟继续推进。
 
 执行 `AiBA.Tests.Integration.ClassicRackRushCheck.Run`，对照冻结网页的随机数值、normal 首关 10 投 22 分和第二关无出手超时。测试另外覆盖花球、暂停供球、压哨成功计入结算、退出菜单后再开局，以及用固定力度跑通六个回合，包括 Final Rush。测试采用固定室内出手点和蓄力参数。真实触控、动作驱动的供球节奏及进阶关打隐藏力度条的显示规则随场景接入验证。
+
+## INT-01 训练馆正式对局接线
+
+训练馆进入互动对局时创建一个 AiBA.Bootstrap.RackRushSession。创建时传入场地的出手参数、难度和该局种子。由训练馆唯一活动控制器每帧传入经过的秒数，调用 Advance。驱动内部以 60 Hz 推进，不足一步的时间留给下一帧。开始或重试清空上一局和时钟的小数余额。样例控制器与回放器在进入真实对局时停止驱动。
+
+- 先让 presenter 以新 runId 开局，再将 Start 或 Retry 指令交给 session。订阅 SnapshotPublished 和 NoticePublished。每个快照把其 tick 和暂停状态同步回触控适配器，是否继续收输入由 AcceptsInput 决定。
+- 触控仅在 CanShoot 为真时发 BeginCharge。真实蓄力进度读取 Charge01。HasHeldBall、BallInFlight 分别控制手上和飞行中的球，二者可能同时为真。按 RackStock 显示球架的实体库存，手上的球不计入库存。
+- HUD 从 Current 读取关卡、总分和剩余时间，从 LevelScore 和 LevelTarget 读取本关进度。按 Attempts、Makes 和 LevelResults 绘制结算，Completed 表示打完 Final Rush。
+- 返回菜单时调用 Leave，再将触控标记为非活动。进入下一局仍使用递增的 runId；前一局的延迟指令会被拒绝。
+
+在 Unity 批处理中执行 AiBA.Tests.Integration.RackRushLiveCoreWiringCheck.Run。它使用 TrainingGym 场景已绑定的触控和篮球显示组件，覆盖 120 Hz 下的固定步时钟、命中、未命中、飞行与备球并行、暂停、超时、退出及重开。正式场景的启用与 HUD 绑定由场景负责人接入。
