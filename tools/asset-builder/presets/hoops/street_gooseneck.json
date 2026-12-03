@@ -1,0 +1,30 @@
+{
+  "name": "Hoop_Street_Gooseneck",
+  "builder": "hoop",
+  "output": "hoops/hoop-street-gooseneck.glb",
+  "params": {
+    "style": "street_gooseneck",
+    "rim_height_m": 3.05,
+    "rim_radius_m": 0.23,
+    "board_width_m": 1.72,
+    "board_height_m": 1.04,
+    "overhang_m": 1.45,
+    "shot_clock": false,
+    "net_style": "chain_link",
+    "net_length_m": 0.43
+  },
+  "materials": {
+    "structure": "steel_brushed",
+    "backboard": {"color": "#DCE2E6", "roughness": 0.48, "metallic": 0.22},
+    "board_frame": "steel_dark",
+    "rim": "painted_crimson",
+    "accent": "painted_crimson"
+  },
+  "contract": {
+    "min_height_m": 3.70,
+    "max_height_m": 4.20,
+    "ground_tolerance_m": 0.02,
+    "max_tris": 8000,
+    "required_nodes": ["RimAnchor", "BackboardAnchor", "NetAnchor"]
+  }
+}
