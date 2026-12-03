@@ -14,7 +14,7 @@ function buildVenueChainBasket(near){
     if(row===rows)continue;
     for(const to of [col,col+(row%2?1:-1)])spans.push([id(row,col),id(row+1,to)]);
   }
-  const geo=new THREE.TorusGeometry(1,.21,5,9);
+  const geo=new THREE.TorusGeometry(1,.25,5,10);
   const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.52,metalness:.78});
   const links=new THREE.InstancedMesh(geo,mat,spans.length*2);
   links.name=near?"venueNearChainNet":"venueFarChainNet";
@@ -58,7 +58,7 @@ function buildVenueChainBasket(near){
       for(let j=0;j<2;j++){
         dummy.position.copy(a).lerp(b,.25+.50*j);
         dummy.quaternion.setFromUnitVectors(axisY,dir);dummy.rotateY(i*.69+j*Math.PI*.50);
-        dummy.scale.set(.0145,length*.285,.0155);dummy.updateMatrix();links.setMatrixAt(2*i+j,dummy.matrix);
+        dummy.scale.set(.0155,length*.285,.0165);dummy.updateMatrix();links.setMatrixAt(2*i+j,dummy.matrix);
       }
     }
     links.instanceMatrix.needsUpdate=true;
@@ -109,6 +109,7 @@ const hoopFinishes=Object.freeze({
 function setHoopRimTheme(venue){
   if(!hoopRimMat)return;
   window.AIBAHoopDynamics?.setRimStyle(venue);
+  window.AIBAHoopDynamics?.setCourtProfile(venue);
   const usesChain=venue==="walkingCastle"||venue==="flowerCourt"||venue==="rainforest"||venue==="christmasEve";
   const [color,roughness,metalness,clearcoat]=hoopFinishes[venue]||hoopFinishes.indoor;
   const lunar=venue==="lunarCrater",arena=venue==="indoor"||venue==="theater90s";
@@ -355,7 +356,13 @@ function buildHoop(){
     ?new THREE.MeshPhysicalMaterial({color:0xe04819,roughness:0.28,metalness:0.32,clearcoat:0.72,clearcoatRoughness:0.16,envMap:env,envMapIntensity:env?0.72:0})
     :new THREE.MeshLambertMaterial({color:0xe04819});
   hoopRimMat=rimM;
-  if(window.AIBAModelDetail?.enabled)AIBAModelDetail.hoopHardware(grp,BOARD_Z,BASE_Z,1,rimM,boardParts);
+  if(window.AIBAModelDetail?.enabled){
+    const hardware=AIBAModelDetail.hoopHardware(grp,BOARD_Z,BASE_Z,1,rimM,boardParts);
+    if(hoopDynamicsOn()){
+      boardParts.push(hardware.getObjectByName("arenaBoardHardware"));
+      AIBAHoopDynamics.bindSupport(null,hardware,BASE_Z);
+    }
+  }
   if(hoopDynamicsOn()){
     netMesh=AIBAHoopDynamics.buildNear(grp,{hoop:HOOP,rimMat:rimM,boardParts}).mesh;
   }else{

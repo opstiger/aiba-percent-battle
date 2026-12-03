@@ -145,7 +145,7 @@
     const panelRig=new THREE.Group(),panel=new THREE.Group();
     panel.name=dir>0?"meadowNearTimberBoard":"meadowFarTimberBoard";
     s.root.add(panelRig);panelRig.add(panel);
-    if(nearPivot)panelRig.position.copy(nearPivot.position);
+    if(nearPivot){panelRig.position.copy(nearPivot.position);AIBAHoopDynamics.bindBoard(s.root,panelRig);}
     panel.position.set(0,2.95-panelRig.position.y,(z-dir*.048)-panelRig.position.z);
     panel.rotation.y=dir>0?0:Math.PI;
 
@@ -241,11 +241,12 @@
     }
     bolts.name="meadowForgedBolts";panel.add(bolts);
 
-    return {material,panelRig,nearPivot};
+    return material;
   }
 
   function buildHoops(s,supports,batch){
-    const base=batch(),drips=[],boards=[],motions=[];
+    const base=batch(),drips=[],boards=[];
+    let support;
     const logTex=timberLogTexture(s.r);
     const ironTex=forgedIronTexture(s.r);
     const logMat=new THREE.MeshStandardMaterial({map:logTex,roughness:.90,metalness:.02});
@@ -255,19 +256,18 @@
     function curvedLog(pts,radius,segs,mat=logMat,name="meadowTimberPost"){
       const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));
       const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,segs,radius,9,false),mat);
-      mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;s.root.add(mesh);
+      mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;support.add(mesh);
       return mesh;
     }
     function rod(r0,r1,from,to,mat=ironMat){
       const start=new THREE.Vector3(...from),tip=new THREE.Vector3(...to),v=tip.clone().sub(start);
       const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,v.length(),8),mat);
       mesh.position.copy(start).lerp(tip,.5);mesh.quaternion.setFromUnitVectors(axis,v.normalize());
-      mesh.castShadow=true;mesh.receiveShadow=true;s.root.add(mesh);
+      mesh.castShadow=true;mesh.receiveShadow=true;support.add(mesh);
     }
     for(const [z,dir] of supports){
-      const b=board(s,z,dir,ironMat,logMat);
-      boards.push(b.material);
-      if(b.nearPivot)motions.push({panelRig:b.panelRig,nearPivot:b.nearPivot});
+      boards.push(board(s,z,dir,ironMat,logMat));
+      support=new THREE.Group();s.root.add(support);
 
       const foot=z-dir*1.62;
       // River-stone cairn footing anchoring the A-frame twin spruce logs into the alpine meadow.
@@ -319,16 +319,17 @@
           const wrap=new THREE.Mesh(new THREE.TorusGeometry(rad,.016,6,14),w===1?ironMat:ropeMat);
           wrap.position.set(lx,ly+(w-1)*.032,lz);
           wrap.rotation.set(Math.PI/2+(w-1)*.18,0,(w-1)*.22);
-          s.root.add(wrap);
+          support.add(wrap);
         }
       }
 
       for(const x of [-.90,-.73,-.37,.20,.58,.89])drips.push({x,y:2.956,z:z+dir*.05});
+      if(dir>0)AIBAHoopDynamics.bindSupport(s.root,support,foot);
       const rimZ=dir>0?HOOP.z:COURT.farHoopZ;
       for(const x of [-.24,-.10,.11,.25])drips.push({x,y:HOOP.y-.024,z:rimZ+dir*(.31-Math.abs(x)*.55)});
     }
     base.finish(s.root,"meadowFieldstoneFootings").castShadow=true;
-    return {boards,drips,motions};
+    return {boards,drips};
   }
 
   function instances(s,name,geometry,color,opacity,limit){
@@ -721,10 +722,10 @@
   }
 
   function build(s,supports,batch){
-    const {boards,drips,motions}=buildHoops(s,supports,batch);
+    const {boards,drips}=buildHoops(s,supports,batch);
     buildPastureProps(s,batch);
     const ripple=new THREE.RingGeometry(.88,1,24);ripple.rotateX(-Math.PI/2);
-    return {boards,drips,motions,random:s.r,transform:new THREE.Object3D(),heightAt:s.heightAt,wet:0,rain:0,dripClock:0,poolClock:0,
+    return {boards,drips,random:s.r,transform:new THREE.Object3D(),heightAt:s.heightAt,wet:0,rain:0,dripClock:0,poolClock:0,
       windUniform:s.meadow.wind,
       drops:instances(s,"meadowHoopDrips",new THREE.SphereGeometry(1,5,4),0xb7cdd1,.73,s.mobile?24:48),
       splash:instances(s,"meadowBallSplash",new THREE.SphereGeometry(1,5,4),0xd5e6e5,.73,s.mobile?68:138),
@@ -870,11 +871,6 @@
     for(const mat of c.boards){
       mat.roughness=lerp(.88,.48,wet);
       mat.color.setScalar(lerp(1,.72,wet));
-    }
-    if(c.motions){
-      for(const {panelRig,nearPivot} of c.motions){
-        panelRig.rotation.copy(nearPivot.rotation);
-      }
     }
     updateWater(c,dt);
     updatePetals(c,time,dt,rain,clear);

@@ -25,6 +25,7 @@
     christmasEve:{boardMat:"wood",netMat:"chain",rimBase:342,rimBright:.91,rimDecay:.24,boardBody:148,boardRing:395,roomSec:.38,roomWet:.08,lpHz:5600,poleHz:112,valleyEcho:.06},
     arcticSnow:{boardMat:"glass",rimBase:376,rimBright:1.10,rimDecay:0.26,boardBody:124,boardRing:1620,roomSec:0.55,roomWet:0.14,lpHz:5800,poleHz:104,valleyEcho:0.10},
     medCliff:{boardMat:"glass",rimBase:344,rimBright:0.98,rimDecay:0.21,boardBody:121,boardRing:1150,roomSec:0.24,roomWet:0.04,lpHz:6900,poleHz:107,valleyEcho:0},
+    shonanCoast:{boardMat:"acrylic",rimBase:325,rimBright:.87,rimDecay:.24,boardBody:148,boardRing:570,roomSec:.33,roomWet:.07,lpHz:5350,poleHz:102,valleyEcho:.03},
     lunarCrater:{boardMat:"metal",rimBase:258,rimBright:0.65,rimDecay:0.26,boardBody:86,boardRing:390,roomSec:0.12,roomWet:0.015,lpHz:1360,poleHz:78,valleyEcho:0,contactGain:.57}
   };
 
@@ -182,6 +183,23 @@
   }
 
   /* 篮筐混合引擎：真实录制打铁采样主干 + 按撞击次数(hitIndex)/杠杆位置/冲量动态变调 + 物理钢管共振 */
+  function looseChain(ac,bus,t,impulse,weight){
+    const count=impulse>.75?5:3;
+    let tick=.018+Math.random()*.022;
+    for(let i=0;i<count;i++){
+      const frequency=1950+Math.random()*2050,tail=.025+Math.random()*.031;
+      const strength=weight*impulse*(.75+Math.random()*.44)*Math.pow(.73,i);
+      const osc=ac.createOscillator(),gain=ac.createGain();
+      osc.frequency.value=frequency;
+      const start=t+tick;
+      gain.gain.setValueAtTime(.0001,start);
+      gain.gain.linearRampToValueAtTime(strength,start+.002);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+tail);
+      osc.connect(gain);gain.connect(bus);osc.start(start);osc.stop(start+tail+.006);
+      noiseBurst(ac,bus,start,.017,"bandpass",frequency*.86,frequency*.63,2.7,strength*.83);
+      tick+=.021+i*.009+Math.random()*.037;
+    }
+  }
   function playRim(ac,bus,impulse,ev,profile,isMake,samples){
     const t=ac.currentTime;
     const hitIdx=ev&&Number.isFinite(ev.hitIndex)?Math.max(0,ev.hitIndex):0;
@@ -195,7 +213,7 @@
 
     // 1. 真实录音主干（铁链网球场优先使用 ElevenLabs 户外铁框+铁链采样；NBA 馆优先使用 ElevenLabs 职业弹簧钢框采样）
     let usedSample=false;
-    const isChain=profile.netMat==="chain";
+    const isChain=profile.netMat==="chain",outdoor=profile!==PROFILES.indoor&&profile!==PROFILES.theater90s&&!profile.contactGain;
     if(samples){
       const pool=isChain
         ?(isMake&&hitIdx===0?["chainRimMake","chainClank","chainClank2"]:["chainClank","chainClank2"])
@@ -206,7 +224,7 @@
         // 第1撞偏沉实，后续轻弹偏高偏轻；前框偏脆，后框偏沉
         const baseRate=(isMake&&hitIdx===0?0.97:0.93)+lever*0.09+Math.min(hitIdx,3)*0.075+(fNorm-0.6)*0.05+(Math.random()-0.5)*0.05;
         const cutHz=clamp((2200+2800*fNorm+800*lever)*(1-wet*0.18)*(hitIdx>0?0.85:1),1400,6200);
-        const sGain=clamp((0.36+0.62*fNorm)*repeatDecay,0.10,1.08);
+        const sGain=clamp((.36+.62*fNorm)*repeatDecay*(isChain?1.42:outdoor?1.19:1),.10,isChain?1.40:1.17);
         const maxDur=hitIdx>=2?0.22:(hitIdx===1?0.34:0);
         usedSample=playSampleLayer(ac,bus,buf,t,sGain,baseRate,cutHz,90,maxDur);
       }
@@ -219,14 +237,14 @@
     const fPole=(profile.poleHz||112)*(0.96+lever*0.08+hitIdx*0.04);
     poleOsc.frequency.setValueAtTime(fPole*1.12,t);
     poleOsc.frequency.exponentialRampToValueAtTime(fPole,t+0.022); // 真实受击形变瞬态滑落
-    const pGain=(usedSample?0.10:0.20)*clamp(fNorm,0.18,1.25)*poleWeight*repeatDecay;
+    const pGain=(usedSample?.10:.20)*clamp(fNorm,.18,1.25)*poleWeight*repeatDecay*(outdoor?1.42:1);
     poleG.gain.setValueAtTime(pGain,t);
     poleG.gain.exponentialRampToValueAtTime(0.0008,t+0.13*(1+0.25*fNorm));
     poleOsc.connect(poleG);poleG.connect(bus);
     poleOsc.start(t);poleOsc.stop(t+0.18);
 
     // 3. 轻量金属模态着色（有采样时仅作20%位置着色；无采样时自动兜底；带12ms音高滑落去"编钟感"）
-    const modalMix=usedSample?0.22:0.95;
+    const modalMix=usedSample?(outdoor?.34:.22):.95;
     const base=profile.rimBase*(isMake?0.96:1.0)*(0.94+0.11*lever)*(1+Math.min(hitIdx,3)*0.045);
     const ratios=[1.0,1.58,2.63,4.18];
     const bright=profile.rimBright*(0.50+0.50*fNorm)*(0.75+0.32*lever)*(1-wet*0.14);
@@ -253,6 +271,7 @@
 
     // 4. 球皮撞铁瞬态 + 重砸时延迟篮网铁钩微叮当
     noiseBurst(ac,bus,t,0.022,"bandpass",1600+900*lever+hitIdx*260,850,1.7,(usedSample?0.07:0.16)*fNorm*repeatDecay);
+    if(isChain&&fNorm>.26&&hitIdx<3)looseChain(ac,bus,t,fNorm*repeatDecay,.052);
     if(fNorm>0.58&&hitIdx===0){
       noiseBurst(ac,bus,t+0.036,0.018,"bandpass",4200,3100,4.5,0.026*fNorm);
       noiseBurst(ac,bus,t+0.064,0.014,"bandpass",4900,3600,5.0,0.018*fNorm);
@@ -266,7 +285,9 @@
     const x=ev&&Number.isFinite(ev.x)?ev.x:0;
     const edgeFactor=clamp(Math.abs(x)/0.9,0,1);
     const wet=currentWetness();
-    const wetDamp=profile.boardMat==="wood"?(1-wet*0.18):1;
+    const wetDamp=profile.boardMat==="wood"?(1-wet*.18):1;
+    const outdoor=profile!==PROFILES.indoor&&profile!==PROFILES.theater90s&&!profile.contactGain;
+    const bodyGain=outdoor?1.26:1;
 
     let usedBoardSample=false;
     if(profile.boardMat==="glass"&&samples){
@@ -286,7 +307,7 @@
     o.type="sine";
     o.frequency.setValueAtTime(bodyHz*1.28,t);
     o.frequency.exponentialRampToValueAtTime(bodyHz*0.82,t+0.085);
-    g.gain.setValueAtTime(0.27*fNorm,t);
+    g.gain.setValueAtTime(.27*fNorm*bodyGain,t);
     g.gain.exponentialRampToValueAtTime(0.0008,t+(profile.boardMat==="wood"?0.12*wetDamp:0.16));
     o.connect(g);g.connect(bus);o.start(t);o.stop(t+0.18);
 
@@ -314,7 +335,11 @@
 
     // 4. 拍击噪声层
     const cut=(profile.boardMat==="glass"?960:profile.boardMat==="acrylic"?740:440)*wetDamp;
-    noiseBurst(ac,bus,t,0.050,"lowpass",cut,cut*0.52,0.8,0.26*fNorm);
+    noiseBurst(ac,bus,t,.050,"lowpass",cut,cut*.52,.8,.26*fNorm*bodyGain);
+    if(outdoor){
+      noiseBurst(ac,bus,t+.004,.032,"bandpass",profile.boardMat==="wood"?1450:2040,cut*1.04,1.1,.19*fNorm);
+      if(profile.netMat==="chain"&&fNorm>.44)looseChain(ac,bus,t+.028,fNorm,.032);
+    }
   }
 
   /* 篮网 Swish 混合物理引擎：区分空心爽脆刷网 vs 砸框慢掉极轻尼龙擦网，并联动雨天湿网变沉 */
@@ -328,10 +353,11 @@
 
     // 砸框弹跳后慢悠悠掉进篮网：铁链网轻响清脆叮当，尼龙网播极轻柔低速摩擦
     const isChain=profile.netMat==="chain";
+    if(isChain)looseChain(ac,bus,t+.012,sNorm,style==="brush"?.042:.066);
     if(style==="brush"){
       if(isChain&&samples&&(samples.chainSwish||samples.chainSwish2)){
-        const cBuf=samples.chainSwish||samples.chainSwish2;
-        playSampleLayer(ac,bus,cBuf,t,0.34+0.12*sNorm,0.86+0.08*sNorm,4200,480,0.45);
+        const cBuf=(variantCursor.swish++%2===0?samples.chainSwish:samples.chainSwish2)||samples.chainSwish||samples.chainSwish2;
+        playSampleLayer(ac,bus,cBuf,t,0.46+0.21*sNorm,0.86+0.10*sNorm,5400,340,0.58);
         return;
       }
       const bCut=(1350-wet*380)*(0.85+0.3*sNorm);
@@ -350,7 +376,7 @@
       if(buf){
         const rate=(isSoft?0.88:0.93)+sNorm*0.20+(Math.random()-0.5)*0.05;
         const cutHz=clamp((isSoft?(isChain?4600:3200):(isChain?7400:5800))*(1-wet*0.24),2200,7800);
-        const sGain=(isSoft?0.48:0.90)*(0.78+0.32*sNorm);
+        const sGain=(isSoft?.48:.90)*(.78+.32*sNorm)*(isChain?1.33:1);
         usedSample=playSampleLayer(ac,bus,buf,t,sGain,rate,cutHz,isChain?320:240,0);
       }
     }
@@ -373,7 +399,7 @@
     if(!ac||ac.state!=="running")return false;
     const now=ac.currentTime;
     const bucket=kind==="rimMake"?"rim":kind;
-    if(bucket==="rim"||bucket==="board"||bucket==="net"){
+    if(bucket==="rim"||bucket==="board"||bucket==="net"||bucket==="support"){
       if(now-(lastHitTime[bucket]||0)<0.016)return true; // 16ms 内重复微碰撞防爆音
       lastHitTime[bucket]=now;
     }
@@ -383,6 +409,17 @@
     if(kind==="rim")playRim(ac,bus,impulse,ev,profile,false,samples);
     else if(kind==="rimMake")playRim(ac,bus,impulse,ev,profile,true,samples);
     else if(kind==="board"||kind==="connector")playBoard(ac,bus,impulse,ev,profile,samples);
+    else if(kind==="support"){
+      const norm=clamp(impulse/6,.08,1.2),f=profile.poleHz;
+      const pole=ac.createOscillator(),gain=ac.createGain();
+      pole.type="triangle";pole.frequency.setValueAtTime(f*1.12,now);
+      pole.frequency.exponentialRampToValueAtTime(f,now+.04);
+      gain.gain.setValueAtTime(.16*norm,now);
+      gain.gain.exponentialRampToValueAtTime(.0008,now+.19);
+      pole.connect(gain);gain.connect(bus);pole.start(now);pole.stop(now+.20);
+      noiseBurst(ac,bus,now,.043,"bandpass",f*6,f*3,1.6,.21*norm);
+      if(profile.netMat==="chain")looseChain(ac,bus,now,norm,.027);
+    }
     else if(kind==="net"||kind==="swish")playNet(ac,bus,impulse,ev,profile,samples);
     else return false;
     return true;

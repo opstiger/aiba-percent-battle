@@ -63,6 +63,15 @@ const BALL_FLOOR_PHYSICS=Object.freeze({
   rollDrag:4.6,
   rollLife:.65
 });
+/* A nose shove only takes over the ground roll after this shot has been scored or missed. */
+function rollLooseBallByWestie(ball,dx,dz){
+  if(currentScenePreset!=="christmasEve"||!window.AIBAChristmasWestie?.isLoose(ball)||!balls.includes(ball)||ball.mesh.position.y>.28)return false;
+  ball._westiePushed=true;
+  ball.phase="roll";ball.rollT=0;ball.life=Math.max(ball.life,.85);
+  ball.mesh.position.y=BALL_FLOOR_PHYSICS.y;
+  ball.vel.set(dx*2.05,0,dz*2.05);
+  return true;
+}
 function resolveFloorBounce(ball){
   const impactSpeed=Math.max(0,-ball.vel.y),bounceNumber=(Number(ball.bounces)||0)+1;
   const index=Math.min(bounceNumber-1,BALL_FLOOR_PHYSICS.restitution.length-1);
@@ -212,6 +221,7 @@ function startCharge(){
     if(!battleAutoMoveIfNeeded())toast(battleSpotStatus(G.battleSpot).label,"#9fd1ff");
     return false;
   }
+  if(currentScenePreset==="christmasEve"&&window.AIBAChristmasWestie?.blocksPractice())return false;
   if(hero.on&&hero.mode==="speed")endHero();
   G.chargeWetness=meadowBallWetness();
   G.charging=true;G.power=0;G.apexed=false;
@@ -764,7 +774,8 @@ function physicsBallEvent(b,e){
       if(globalThis.AIBAMeadowCourt?.triggerHoopPetals)globalThis.AIBAMeadowCourt.triggerHoopPetals("board",e.impulse||2.4);
       if(globalThis.AIBAWorldPlaces?.hoopImpact)globalThis.AIBAWorldPlaces.hoopImpact("board",e.x??HOOP.x,e.y??(HOOP.y+.35),e.z??(HOOP.z-.35),e.impulse||2.4);
       sfx("board",sBoard);haptic(b,e.impulse);break;
-    case "support":case "scenery":sfx("floor",sBounce);break;
+    case "support":fx?.impact("support",e);sfx("support",sBoard);break;
+    case "scenery":sfx("floor",sBounce);break;
     case "floor":
       if(b.cosmic&&b.groundImpact&&!b.bounces){
         cosmicGroundFX.land(b.groundImpact,b.mesh);
@@ -864,6 +875,7 @@ function updBalls(frameDt){
           if(globalThis.AIBARainforest?.impulse)globalThis.AIBARainforest.impulse(HOOP.x,HOOP.y+.35,HOOP.z-.35,3.2,"board");
           if(globalThis.AIBAMeadowCourt?.triggerHoopPetals)globalThis.AIBAMeadowCourt.triggerHoopPetals("board",3.4);
           if(globalThis.AIBAWorldPlaces?.hoopImpact)globalThis.AIBAWorldPlaces.hoopImpact("board",HOOP.x,HOOP.y+.35,HOOP.z-.35,3.2);
+          AIBAHoopDynamics.impact("board",{x:b.mesh.position.x,y:HOOP.y+.35,z:-8.56,impulse:3.2});
           impactSfx("board",3.2,b.mesh.position);b.phase="bankdrop";b.bt=0;
           b.bFrom=b.mesh.position.clone();
         }else if(b.outcome==="rattle"||b.outcome==="rattleout"){
@@ -939,7 +951,11 @@ function updBalls(frameDt){
         const onBoard=currentScenePreset==="rainforest"?AIBABallPhysics.hitsRainforestBoard(p.x,p.y):
           currentScenePreset==="lunarCrater"?AIBABallPhysics.hitsLunarBoard(p.x,p.y):
           Math.abs(p.x)<(.98+SHOT_BALL_RADIUS)&&p.y>(2.9-SHOT_BALL_RADIUS)&&p.y<(4.1+SHOT_BALL_RADIUS);
-        if(onBoard){p.z=-8.5;const force=-b.vel.z;b.vel.z*=-0.45;impactSfx("board",force,p);}
+        if(onBoard){
+          p.z=-8.5;const force=-b.vel.z;b.vel.z*=-0.45;
+          AIBAHoopDynamics.impact("board",{x:p.x,y:p.y,z:p.z,impulse:force});
+          impactSfx("board",force,p);
+        }
       }
       // floor
       if(p.y<BALL_FLOOR_PHYSICS.y&&b.vel.y<0){

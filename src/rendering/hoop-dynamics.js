@@ -51,19 +51,69 @@
   const state={
     built:false,hoop:null,
     boardPivot:null,rimPivot:null,
-    rimPitch:spring(10.5,.16),rimRoll:spring(12.0,.18),boardPitch:spring(6.2,.10),
+    rimPitch:spring(10.5,.22),rimRoll:spring(12,.23),boardPitch:spring(6.2,.20),
+    boardYaw:spring(7,.21),postPitch:spring(3.8,.24),postRoll:spring(4.6,.24),
+    arenaMounts:[],
     net:null,lastContactT:-9,clock:0,
     courtPreset:"",profile:COURT_PROFILES.indoor
   };
 
+  const springs=[state.rimPitch,state.rimRoll,state.boardPitch,state.boardYaw,state.postPitch,state.postRoll];
+  const rigid=new Set(["indoor","theater90s","lunarCrater"]);
+  const chains=new Set(["rainforest","flowerCourt","christmasEve","walkingCastle"]);
+  const postRotation=new THREE.Euler(),postOrigin=new THREE.Vector3();
+  function mountList(root){return root?(root.userData.hoopMotion??=[]):state.arenaMounts;}
+  function bindSupport(root,target,baseZ){
+    const holder=new THREE.Group();
+    holder.name="hoopSupportFlex";
+    holder.position.set(0,0,baseZ);
+    target.parent.add(holder);
+    target.position.z-=baseZ;
+    holder.add(target);
+    mountList(root).push({target:holder,position:holder.position.clone(),support:true});
+  }
+  function bindBoard(root,target,{followRim=false}={}){
+    mountList(root).push({target,position:target.position.clone(),followRim});
+  }
+  function applyMotion(){
+    const pitch=clamp(state.postPitch.a,-.010,.010),roll=clamp(state.postRoll.a,-.008,.008);
+    const bp=clamp(state.boardPitch.a,-.030,.030),by=clamp(state.boardYaw.a,-.025,.025);
+    const rp=clamp(state.rimPitch.a,-.042,.080),rr=clamp(state.rimRoll.a,-.054,.054);
+    const place=typeof environmentRoot==="undefined"?null:environmentRoot.userData.hoopMotion;
+    const mounts=place||state.arenaMounts;
+    const base=mounts.find(m=>m.support)?.position.z??(BOARD_BACK_Z-1.65);
+    postOrigin.set(0,0,base);postRotation.set(pitch,0,roll);
+    const board=state.boardPivot;
+    board.position.copy(state.boardRest).sub(postOrigin).applyEuler(postRotation).add(postOrigin);
+    board.rotation.set(pitch+bp,by,roll);
+    state.rimPivot.rotation.set(rp,0,rr);
+    board.updateMatrixWorld(true);
+    for(const m of mounts){
+      const {target,position}=m;
+      if(m.support){target.rotation.copy(postRotation);continue;}
+      if(m.followRim){
+        target.position.copy(position).sub(state.rimRest).applyMatrix4(state.rimPivot.matrixWorld);
+        target.quaternion.setFromRotationMatrix(state.rimPivot.matrixWorld);
+        continue;
+      }
+      target.position.copy(position).sub(state.boardRest).applyEuler(board.rotation).add(board.position);
+      target.rotation.copy(board.rotation);
+    }
+  }
+
   function setCourtProfile(preset){
     const key=preset||"indoor";
     if(state.courtPreset===key)return state.profile;
-    const p=COURT_PROFILES[key]||COURT_PROFILES.indoor;
+    const p=COURT_PROFILES[key]||(rigid.has(key)?COURT_PROFILES.indoor:COURT_PROFILES.street);
     state.courtPreset=key;state.profile=p;
-    tuneSpring(state.rimPitch,p.rimFreq,p.rimZeta);
+    tuneSpring(state.rimPitch,p.rimFreq,Math.max(p.rimZeta,key==="indoor"?.25:.17));
     tuneSpring(state.rimRoll,p.rollFreq,p.rollZeta);
-    tuneSpring(state.boardPitch,p.boardFreq,p.boardZeta);
+    const hardwareDamp=key==="indoor"?.29:rigid.has(key)?.23:.20;
+    tuneSpring(state.boardPitch,p.boardFreq,hardwareDamp);
+    tuneSpring(state.boardYaw,p.boardFreq*1.18,hardwareDamp);
+    tuneSpring(state.postPitch,key==="indoor"?5.6:3.45,hardwareDamp+.04);
+    tuneSpring(state.postRoll,key==="indoor"?6.2:4.05,hardwareDamp+.04);
+    reset();
     return p;
   }
   function getCourtProfile(){return state.profile;}
@@ -295,7 +345,7 @@
   /* 休眠：没有球靠近、篮筐篮板也静止时，网已经停在挂好的形状上，整段模拟直接跳过。
      这也让"原状"有精确定义（残余晃动 < .2mm 就吸附到静止形状，复位测试要求 1e-6）。 */
   function springsQuiet(){
-    return state.rimPitch.a===0&&state.rimPitch.v===0&&state.rimRoll.a===0&&state.rimRoll.v===0&&state.boardPitch.a===0&&state.boardPitch.v===0;
+    return springs.every(s=>Math.abs(s.a)<.00025&&Math.abs(s.v)<.011);
   }
   function simulateNet(net,dt){
     if(!net.ready)resetNet(net);
@@ -444,6 +494,7 @@
     state.rimCenterLocal=new THREE.Vector3(0,0,hoop.z-BOARD_FACE_Z);
     buildRimMeshes(rimPivot,state.rimCenterLocal,dir,opts.rimMat);
     state.boardPivot=boardPivot;state.rimPivot=rimPivot;
+    state.boardRest=boardPivot.position.clone();state.rimRest=new THREE.Vector3(hoop.x,hoop.y,BOARD_FACE_Z);
     // 篮网网格：位置与旧 netMesh 相同（测试和取景代码读 netMesh.position）
     const mat=new THREE.MeshLambertMaterial({color:0xecece6,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
@@ -485,33 +536,52 @@
   /* ---------- 冲击 ---------- */
   function impact(type,e){
     if(!state.built||!e)return;
-    const J=clamp(Number(e.impulse)||2.5,0,12),h=state.hoop;
+    const J=clamp(Number.isFinite(e.impulse)?e.impulse:2.5,0,12),h=state.hoop;
+    if(J<.12||Math.abs((e.z??h.z)-h.z)>3.1)return;
+    const x=e.x??h.x,y=e.y??h.y,z=e.z??h.z;
+    const stiffness=state.courtPreset==="indoor"?.29:rigid.has(state.courtPreset)?.53:1;
+    const side=clamp((x-h.x)/RIM.R,-1,1);
+    const chain=chains.has(state.courtPreset);
     if(type==="cosmic"){
-      state.rimPitch.v+=5.0;
+      state.rimPitch.v+=5;
       state.rimRoll.v+=1.1;
       state.boardPitch.v+=1.42;
-      nudgeNet(.078);
+      nudgeNet(.078,side);
       spawnFoleyBurst(h.x,h.y,h.z-.42,14,1.3,.012,.24,3.4);
     }else if(type==="rim"){
-      // 前沿（离铰链远）砸得越靠前，下压越多；侧面砸带一点侧倾
-      const lever=clamp((e.z-BOARD_FACE_Z)/(h.z-BOARD_FACE_Z+RIM.R),0,1);
-      const side=clamp((e.x-h.x)/RIM.R,-1,1);
-      state.rimPitch.v+=J*.4*(.25+.75*lever);
-      state.rimRoll.v+=J*.28*side;
-      if(state.net)nudgeNet(J*.004);
-      if(J>1.4)spawnFoleyBurst(Number.isFinite(e.x)?e.x:h.x,h.y,Number.isFinite(e.z)?e.z:h.z,Math.min(16,4+Math.floor(J*1.3)),.45+J*.12,.011,.25,4.2);
-    }else if(type==="board"||type==="connector"){
-      // 球打在支点（支撑臂）下方的板面上，板的下半部往后倒 = 绕 x 轴正转
-      state.boardPitch.v+=J*.05;
-      state.rimPitch.v+=J*.12;
-      if(J>1.2)spawnFoleyBurst(Number.isFinite(e.x)?e.x:h.x,Number.isFinite(e.y)?e.y:h.y+.35,BOARD_FACE_Z+.05,Math.min(18,5+Math.floor(J*1.4)),.55+J*.14,.013,.18,3.6);
+      const lever=clamp((z-BOARD_FACE_Z)/(h.z-BOARD_FACE_Z+RIM.R),0,1);
+      state.rimPitch.v+=J*stiffness*.56*(.22+.78*lever);
+      state.rimRoll.v-=J*stiffness*.37*side;
+      state.postPitch.v-=J*stiffness*.025;
+      state.postRoll.v-=J*stiffness*.021*side;
+      state.boardPitch.v-=J*stiffness*.043;
+      nudgeNet(J*(chain?.0065:.0028),side);
+      if(J>1.4)spawnFoleyBurst(x,h.y,z,Math.min(16,4+Math.floor(J*1.3)),.45+J*.12,.011,.25,4.2);
+    }else if(type==="board"||type==="connector"||type==="support"){
+      const rear=z<BOARD_BACK_Z?1:-1;
+      const edge=clamp((x-h.x)/.94,-1,1),height=clamp((y-BOARD_ARM_Y)/.57,-1,1);
+      state.postPitch.v+=rear*J*stiffness*(type==="support"?.065:.046);
+      state.postRoll.v+=edge*J*stiffness*.022;
+      if(type!=="support"){
+        state.boardPitch.v+=rear*J*stiffness*.20*height;
+        state.boardYaw.v-=rear*J*stiffness*.12*edge;
+        state.rimPitch.v+=rear*J*stiffness*.12;
+        if(chain)nudgeNet(J*.0038,side);
+        if(J>1.2)spawnFoleyBurst(x,y,BOARD_FACE_Z+.05,Math.min(18,5+Math.floor(J*1.4)),.55+J*.14,.013,.18,3.6);
+      }
     }
+    for(const spring of springs)spring.v=clamp(spring.v,-6,6);
   }
-  /* 篮筐一颤，网也跟着抖一下（顶排已经跟着动，这里给下面几排一点随动速度） */
-  function nudgeNet(amount){
-    const net=state.net;if(!net||!net.ready)return;
+  function nudgeNet(amount,side){
+    const net=state.net;
+    if(!net?.ready)return;
     net.asleep=false;
-    for(let p=NET.cols;p<net.n;p++){const k=p*3;net.prev[k+1]+=amount*(1+(p/NET.cols|0)*.25);}
+    for(let p=NET.cols;p<net.n;p++){
+      const k=p*3,row=(p/NET.cols|0)/NET.rows;
+      net.prev[k+1]+=amount*row;
+      net.prev[k]-=amount*row*side*.76;
+      net.prev[k+2]-=amount*row*.27;
+    }
   }
   /* 兼容旧 pulseNet：过场、回放、旧系统进球仍会调用。刚被真实球碰过就不再额外抖，免得双响。 */
   function kick(amount,dir){
@@ -533,10 +603,10 @@
   /* 复位：篮筐/篮板弹簧归零，网回到挂好的原状（旧 pulseNet(0) 语义） */
   function reset(){
     if(!state.built)return;
-    for(const s of [state.rimPitch,state.rimRoll,state.boardPitch]){s.a=0;s.v=0;}
-    state.rimPivot.rotation.set(0,0,0);state.boardPivot.rotation.x=0;
-    state.boardPivot.updateMatrixWorld(true);
-    if(state.net){state.net.acc=0;resetNet(state.net);state.net.asleep=true;writeNetGeometry(state.net);}
+    for(const s of springs){s.a=0;s.v=0;}
+    state.lastContactT=-9;
+    applyMotion();
+    if(state.net){state.net.acc=0;state.net.passActive=false;state.net.passSpeed=0;resetNet(state.net);state.net.asleep=true;writeNetGeometry(state.net);}
   }
   function update(dt){
     if(!state.built)return;
@@ -547,13 +617,10 @@
     let left=safe;
     while(left>1e-6){
       const h=Math.min(left,1/240);
-      stepSpring(state.rimPitch,h);stepSpring(state.rimRoll,h);stepSpring(state.boardPitch,h);
+      for(const spring of springs)stepSpring(spring,h);
       left-=h;
     }
-    const rp=clamp(state.rimPitch.a,-.02,.09),rr=clamp(state.rimRoll.a,-.05,.05),bp=clamp(state.boardPitch.a,-.03,.03);
-    state.rimPivot.rotation.set(rp,0,rr);
-    state.boardPivot.rotation.x=bp;
-    state.boardPivot.updateMatrixWorld(true);
+    applyMotion();
     if(state.net&&state.net.mesh.visible!==false&&safe>0)simulateNet(state.net,safe);
     if(state.foley&&safe>0){
       const f=state.foley;
@@ -601,7 +668,7 @@
   }
   global.AIBAHoopDynamics=Object.freeze({
     buildNear,buildStaticRim,impact,kick,reset,update,
-    setCourtProfile,getCourtProfile,setRimStyle,
+    setCourtProfile,getCourtProfile,setRimStyle,bindBoard,bindSupport,
     get state(){return state;},
     netConfig:NET,
     courtProfiles:COURT_PROFILES

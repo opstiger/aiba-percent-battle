@@ -476,13 +476,13 @@ function impactSfx(kind,impulse,event){
   const gain=kind==="floor"?Math.max(.22,Math.min(1.15,.2+J/12)):Math.max(.3,Math.min(1.3,.28+J/4.5));
   const prev=sfxImpactGain;sfxImpactGain=gain;
   try{
-    if((kind==="rim"||kind==="rimMake"||kind==="board"||kind==="connector")&&!MUTED&&AC&&AC.state==="running"&&window.AIBAHoopAudio){
+    if((kind==="rim"||kind==="rimMake"||kind==="board"||kind==="connector"||kind==="support")&&!MUTED&&AC&&AC.state==="running"&&window.AIBAHoopAudio){
       if(window.AIBAHoopAudio.trigger(kind,J||2.5,event,AC,sfxBus||master,decodedGameplaySfx))return gain;
     }
     if(kind==="floor"&&currentScenePreset==="flowerCourt"&&playMeadowFloorBounce(J||3.5,event))return gain;
     if(kind==="rim")sClank();
     else if(kind==="rimMake")sRimMake();
-    else if(kind==="board"||kind==="connector")sBoard();
+    else if(kind==="board"||kind==="connector"||kind==="support")sBoard();
     else if(kind==="floor")sBounce(undefined,event);
   }finally{sfxImpactGain=prev;}
   return gain;
@@ -506,22 +506,32 @@ function playDecodedGameplaySfx(k,maxMs){
   }catch(error){noteAudioIssue("sfx-buffer-"+k,error);return false;}
 }
 const christmasBellVoices=new Set();
-let christmasBellGeneration=0;
-function playChristmasBells(strength,kind){
+const bellOpenings=[.069,.422,.776,1.121,1.442]; // Distinct attacks in the ElevenLabs recording.
+let christmasBellGeneration=0,lastBellOpening=-1,christmasWind=null;
+function playChristmasBells(strength,kind,side=0){
   if(currentScenePreset!=="christmasEve"||MUTED||!AC||AC.state!=="running")return false;
   const context=AC,generation=christmasBellGeneration;
   const strike=buffer=>{
     if(!buffer||AC!==context||AC.state!=="running"||MUTED||currentScenePreset!=="christmasEve"||
       generation!==christmasBellGeneration||christmasBellVoices.size>=4)return false;
-    const source=AC.createBufferSource(),gain=AC.createGain();
-    source.buffer=buffer;source.playbackRate.value=.96+Math.random()*.09;
-    gain.gain.value=(kind==="net"?.89:.66)*clamp(strength,.22,1.12);
-    source.connect(gain);gain.connect(mediaBusForKey("christmasBells"));
+    const soft=kind==="board"||strength<.38;
+    const pool=soft?[2,3,4]:kind==="net"?[0,1,2,3]:[0,1,3,4];
+    const choices=pool.filter(index=>index!==lastBellOpening);
+    const index=choices[Math.floor(Math.random()*choices.length)];
+    lastBellOpening=index;
+    const source=AC.createBufferSource(),gain=AC.createGain(),filter=AC.createBiquadFilter();
+    const pan=AC.createStereoPanner?.(),now=AC.currentTime;
+    source.buffer=buffer;
+    source.playbackRate.value=(soft?.88:.94)+Math.random()*(soft?.23:.25);
+    filter.type="lowpass";filter.frequency.value=(soft?3600:6300)+Math.random()*1600;
+    const level=(kind==="net"?1.34:kind==="rim"?1.18:.58)*clamp(strength,.14,1.12)*(.83+Math.random()*.28);
+    gain.gain.setValueAtTime(.0001,now);gain.gain.linearRampToValueAtTime(level,now+.012);
+    source.connect(filter);filter.connect(gain);
+    if(pan){pan.pan.value=clamp(side*.26+(Math.random()-.5)*.27,-.50,.50);gain.connect(pan);}
+    (pan||gain).connect(mediaBusForKey("christmasBells"));
     const voice={source,gain};christmasBellVoices.add(voice);
-    source.onended=()=>{
-      christmasBellVoices.delete(voice);source.disconnect();gain.disconnect();
-    };
-    source.start();
+    source.onended=()=>{christmasBellVoices.delete(voice);source.disconnect();filter.disconnect();gain.disconnect();pan?.disconnect();};
+    source.start(now+.012+Math.random()*.033,bellOpenings[index]);
     return true;
   };
   if(decodedGameplaySfx.christmasBells)return strike(decodedGameplaySfx.christmasBells);
@@ -530,12 +540,35 @@ function playChristmasBells(strength,kind){
   loading.then(strike);
   return true;
 }
+function updateChristmasWind(gust){
+  if(!AC||AC.state!=="running")return;
+  if(!christmasWind||christmasWind.source.context!==AC){
+    if(MUTED)return;
+    const source=AC.createBufferSource(),high=AC.createBiquadFilter(),low=AC.createBiquadFilter(),gain=AC.createGain();
+    source.buffer=mkNoiseBuf(4);source.loop=true;
+    high.type="highpass";high.frequency.value=90;low.type="lowpass";low.Q.value=.64;
+    gain.gain.value=0;
+    source.connect(high);high.connect(low);low.connect(gain);gain.connect(sfxBus||master);
+    source.start();
+    christmasWind={source,high,low,gain};
+  }
+  const now=AC.currentTime;
+  christmasWind.low.frequency.setTargetAtTime(345+gust*550,now,.30);
+  christmasWind.gain.gain.setTargetAtTime(MUTED?0:(.027+gust*.17)*(pauseDuck?.48:1),now,.28);
+}
 function stopChristmasBells(){
   christmasBellGeneration++;
+  lastBellOpening=-1;
   for(const {source,gain} of christmasBellVoices){
     const now=source.context.currentTime;
     gain.gain.setTargetAtTime(0,now,.026);
     source.stop(now+.12);
+  }
+  if(christmasWind){
+    const {source,high,low,gain}=christmasWind,now=source.context.currentTime;
+    gain.gain.setTargetAtTime(0,now,.05);
+    source.onended=()=>{source.disconnect();high.disconnect();low.disconnect();gain.disconnect();};
+    source.stop(now+.24);christmasWind=null;
   }
 }
 function prewarmGameplaySfx(){
@@ -680,6 +713,7 @@ function setPauseAudioDuck(on){
   if(pauseDuck===next)return;
   pauseDuck=next;
   if(next)stopCosmicWind();
+  if(christmasWind)updateChristmasWind(environmentRoot.userData.placeState?.christmas?.gust||0);
   applyBusDuck(.14);
   setCrowdHeat(crowdHeat);   // 顺带按新系数重算人群总线并刷新外部音量
 }
@@ -1087,7 +1121,10 @@ function playRainforestWildlife(){
 }
 function updateSceneAudio(dt){
   sceneAudioTick-=dt;
-  if(sceneAudioTick<=0){sceneAudioTick=.55;syncSceneAmbience();}
+  if(sceneAudioTick<=0){
+    sceneAudioTick=.55;syncSceneAmbience();
+    if(currentScenePreset==="christmasEve")updateChristmasWind(environmentRoot.userData.placeState?.christmas?.gust||0);
+  }
   if(currentScenePreset==="flowerCourt"&&sceneAudioArenaLike()){
     meadowPastureCallTick-=dt;
     if(meadowPastureCallTick<=0){

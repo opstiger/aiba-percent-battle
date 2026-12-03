@@ -97,7 +97,9 @@
          它在中英两种语言下都应该原样显示,翻译反而会把出处译没了。
          fork 本项目请保留这一行,或换成你自己指回来的可见署名(见 NOTICE)。 */
       '<div class="aibaCredit">aiBA · built by TigerBro · MIT<br>'+
-      '<a href="https://github.com/opstiger/aiba-percent-battle" target="_blank" rel="noopener">github.com/opstiger/aiba-percent-battle</a></div>'
+      '<a href="https://github.com/opstiger/aiba-percent-battle" target="_blank" rel="noopener">github.com/opstiger/aiba-percent-battle</a><br>'+
+      '<a href="https://sketchfab.com/3d-models/coy-by-the-lake-e69abb6769784558997ba1c3512f1a82" target="_blank" rel="noopener">Coy by the lake · lindaxdiva</a> · aiBA adaptation · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a><br>'+
+      '<a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener">Herring Gull, Dairy Cow, Bay Horse · vinish.dev</a> · reduced for aiBA · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>'
     );
   }
   function clearHelpState(){
