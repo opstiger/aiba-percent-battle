@@ -1,0 +1,27 @@
+{
+  "name": "BallRack_Wood_Meadow",
+  "builder": "ball_rack",
+  "output": "racks/ball-rack-wood-meadow.glb",
+  "params": {
+    "style": "rustic_wood",
+    "length_m": 1.40,
+    "height_m": 0.80,
+    "width_m": 0.36,
+    "rail_tilt_deg": 3.0,
+    "ball_count": 5,
+    "caster_wheels": false,
+    "side_placard": false
+  },
+  "materials": {
+    "frame": "wood_cedar",
+    "rail": "wood_weathered",
+    "accent": "rope_hemp"
+  },
+  "contract": {
+    "min_height_m": 0.72,
+    "max_height_m": 0.96,
+    "ground_tolerance_m": 0.025,
+    "max_tris": 5000,
+    "required_nodes": ["BallSlot_0", "BallSlot_1", "BallSlot_2", "BallSlot_3", "BallSlot_4"]
+  }
+}

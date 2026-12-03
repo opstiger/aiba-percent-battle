@@ -1,0 +1,29 @@
+{
+  "name": "BallRack_Lunar_SEC07",
+  "builder": "ball_rack",
+  "output": "racks/ball-rack-lunar-sec07.glb",
+  "params": {
+    "style": "lunar_industrial",
+    "length_m": 1.42,
+    "height_m": 0.84,
+    "width_m": 0.38,
+    "rail_tilt_deg": 5.0,
+    "ball_count": 5,
+    "caster_wheels": false,
+    "side_placard": true
+  },
+  "materials": {
+    "frame": "lunar_titanium",
+    "rail": "steel_brushed",
+    "accent": "hazard_amber",
+    "placard": "steel_dark",
+    "foot": "steel_dark"
+  },
+  "contract": {
+    "min_height_m": 0.74,
+    "max_height_m": 1.00,
+    "ground_tolerance_m": 0.02,
+    "max_tris": 6000,
+    "required_nodes": ["BallSlot_0", "BallSlot_1", "BallSlot_2", "BallSlot_3", "BallSlot_4"]
+  }
+}
