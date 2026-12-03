@@ -23,3 +23,9 @@ AIBA_RACK_REFERENCE_OUT=/tmp/aiba-rack-rush-web.json node scripts/rng-determinis
 ```
 
 Unity 球物理对照使用同一米制坐标。空心、打板、涮筐进、弹出和未命中的布尔结果及碰撞事件顺序应一致。固定采样点误差预算为球心距离 5 毫米，入网或结算事件时间误差预算为 1 个 60Hz 逻辑步。出手步必须与同一步的事件和快照一致，跨引擎不以浏览器轮询到的剩余秒数或实际帧时间作逐值断言。按测试场景对比计分、花球、暂停冻结和重试清零。
+
+## 室内 C# 球路对照 CORE-01
+
+独立 C# 玩法模块可用 IndoorShotLauncher 从标准出手点、飞行时间、标准化力度误差和调用方提供的横向误差及随机样本生成初速与旋转。IndoorBallFlight 根据相同输入计算事件和可取样的轨迹。样例覆盖室内软筐和三档难度。持球动画、重力场景变体及整局状态由后续接入验收。
+
+在 Unity 批处理中执行 AiBA.Tests.Integration.IndoorBallFlightCheck.Run。它读取本页的网页数据，比较三档难度的九组出手输入，以及五种球路的比赛结果、碰撞顺序、事件时刻和轨迹采样点。
