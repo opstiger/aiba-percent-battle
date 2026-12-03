@@ -16,6 +16,8 @@ namespace AiBA.Presentation
         [SerializeField] private RackRushCommandAdapter commandAdapter;
         [SerializeField] private TrainingGymRackRushDriver liveDriver;
         [SerializeField] private BallRackStockVisual rackStockVisual;
+        private VisionGuideController visionGuide;
+        private TrainingGymLiveReplayBridge replayBridge;
 
         private void Awake()
         {
@@ -24,6 +26,9 @@ namespace AiBA.Presentation
             if (commandAdapter == null) commandAdapter = FindFirstObjectByType<RackRushCommandAdapter>();
             if (liveDriver == null) liveDriver = FindFirstObjectByType<TrainingGymRackRushDriver>();
             if (rackStockVisual == null) rackStockVisual = FindFirstObjectByType<BallRackStockVisual>();
+            visionGuide = GetComponent<VisionGuideController>() ?? gameObject.AddComponent<VisionGuideController>();
+            replayBridge = GetComponent<TrainingGymLiveReplayBridge>() ?? gameObject.AddComponent<TrainingGymLiveReplayBridge>();
+            replayBridge.Initialize(liveDriver, visionGuide);
         }
 
         private void OnGUI()
@@ -97,13 +102,33 @@ namespace AiBA.Presentation
                 }
             }
 
-            // Camera toggle inside top safe area
-            if (cameraRig != null && !inMenu && !isResult)
+            // Camera & Motion Guide toggles inside top safe area
+            if (!inMenu && !isResult)
             {
                 float btnY = topY + 46 * scale;
-                if (GUI.Button(new Rect(safeGui.x + pad, btnY, 108 * scale, 28 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                float cx = safeGui.x + pad;
+                if (cameraRig != null)
                 {
-                    cameraRig.CycleCameraPreset();
+                    if (GUI.Button(new Rect(cx, btnY, 104 * scale, 28 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                    {
+                        cameraRig.CycleCameraPreset();
+                    }
+                    cx += 110 * scale;
+                }
+                if (visionGuide != null)
+                {
+                    string mLabel = visionGuide.Model.State == VisionSessionState.Off ? "Motion: Off" : $"Motion: {visionGuide.Model.State}";
+                    if (GUI.Button(new Rect(cx, btnY, 134 * scale, 28 * scale), mLabel, btnStyle))
+                    {
+                        var next = (VisionSessionState)(((int)visionGuide.Model.State + 1) % 7);
+                        visionGuide.ApplyNativeSample(new VisionTelemetrySample
+                        {
+                            state = next,
+                            motionPhase = VisionMotionPhase.Ready,
+                            trackingConfidence01 = next == VisionSessionState.TrackingActive ? 0.92f : 0f,
+                            calibrationProgress01 = next == VisionSessionState.Calibrating ? 0.65f : 0f
+                        });
+                    }
                 }
             }
 
@@ -182,14 +207,20 @@ namespace AiBA.Presentation
                     ("Retry Run", () => liveDriver.RetryInteractiveRun()),
                     ("Quit to Menu", () => liveDriver.QuitToMenu()));
             }
-            // Result Page Overlay
+            // Result Page Overlay (with UNI-05 Replay Export & PIP privacy toggle)
             else if (isResult && liveDriver != null && session != null)
             {
                 bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
                 float acc = session.Attempts > 0 ? (session.Makes * 100f) / session.Attempts : 0f;
                 string title = passed ? "LEVEL CLEAR" : "RUN COMPLETE";
-                string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%)";
+                string replayNote = replayBridge != null && !string.IsNullOrEmpty(replayBridge.LastExportStatus)
+                    ? $"\n{replayBridge.LastExportStatus}"
+                    : "";
+                string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){replayNote}";
+                string pipLabel = replayBridge != null && replayBridge.IncludeCameraPipInExport ? "Export PIP: ON" : "Export PIP: OFF (Skeleton Only)";
                 DrawModalCard(safeGui, scale, title, summary, btnStyle,
+                    (pipLabel, () => { if (replayBridge != null) replayBridge.IncludeCameraPipInExport = !replayBridge.IncludeCameraPipInExport; }),
+                    ("Export Replay", () => { if (replayBridge != null) replayBridge.TriggerExport(Camera.main, presenter != null ? presenter.FlightBallTransform : null); }),
                     ("Retry (New Run)", () => liveDriver.RetryInteractiveRun()),
                     ("Back to Menu", () => liveDriver.QuitToMenu()));
             }
