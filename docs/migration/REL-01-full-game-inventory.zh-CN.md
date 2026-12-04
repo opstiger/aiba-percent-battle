@@ -1,0 +1,123 @@
+# REL-01 aiBA 完整游戏迁移全量盘点与首发排序建议
+
+- **网页基线**：`v2.49.16`（冻结 SHA `71d350909d13859c5ad2626d4e6cedce5ad33c3c`，入口 `index.html`）
+- **Unity 基线**：`codex/g4-nat-03-run-idempotency`（G4 验收提交 `a0ec199`，交接提交 `94d8ee8`，iPhone 17 Pro Max 已验收包 `0.1.10 (11)`）
+- **维护负责人**：Antigravity（G5 主责）
+- **盘点日期**：2026-12-04
+
+---
+
+## 一、完整项目总进度汇总（统一分母：50 项）
+
+| 类别 | 已验收 | 总量 | 完成率 | 说明 |
+| :--- | ---: | ---: | ---: | :--- |
+| **A. 完整游戏玩法** | 1 | 7 | 14.3% | `Rack Rush Classic` 训练馆弧顶已验收；余 6 项玩法待迁移 |
+| **B. 完整球场与场景** | 1 | 15 | 6.7% | `indoor` 训练馆样板已验收（待补看台/观众席/大屏）；余 14 个球场待迁移 |
+| **C. 完整球员与动作资产** | 2 | 15 | 13.3% | `star30`、`nvidia23`（及 `passer_qingzi` 助理）已验收；余 13 组球员/NPC/动作包待迁移 |
+| **D. 公共系统、平台与发布** | 5 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、本机存档/隔离排行已完成；音频/震动/更衣室/UI/压测/提审待补 |
+| **全游戏完整迁移总计** | **9** | **50** | **18.0%** | **MVP 样板阶段门槛 G0–G4（20/20）已 100% 真机验收** |
+
+---
+
+## 二、A 类：完整游戏玩法清单（7 项）
+
+| ID | 网页入口 / 模块 | Unity 对应项 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `MODE-01` | `src/modes/rack-rush.js`（Classic 6 关 / Final Rush） | `RackRushSession` + `TrainingGymRackRushDriver` | **首发 P0** | Codex / Antigravity | **完成** | G2/G4 真机 `0.1.10 (11)` 已验收（甜区手感列入缺陷表调优） |
+| `MODE-02` | `src/modes/rack-rush.js`（Speed 100 竞速：3/4 分制） | `RackRushSpeed100Rules`（扩展 `CORE-03`） | **首发 P0** | Antigravity | 待领取 | 复用 Rack Rush 核心与 HUD，补充 3/4 分计分与 100 分冲刺结算 |
+| `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ThreePointContestSession` | **首发 P0** | Antigravity | 待领取 | 需补 5 个三分点位移动、花球架选择与 70 秒倒计时规则 |
+| `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `PracticeSession` | **首发 P0** | Antigravity | 待领取 | 无倒计时无限供球、弧顶/侧翼/底角自由切点与命中统计 |
+| `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `PercentBattleSession` + AI 对手状态机 | **P1 扩展** | Antigravity | 待领取 | 需移植 `opponent.js`、`spots.js`、`results.js` 及双人攻防轮转 |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Antigravity | 待领取 | 需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位与压哨判定 |
+| `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `PanoramicSession` + iOS CoreMotion 陀螺仪 | **P2 扩展** | Antigravity | 待领取 | 需接入设备陀螺仪与绕三分线自由走位 |
+
+---
+
+## 三、B 类：完整球场与场景清单（15 项，来自 `src/config.js` `SCENE_PRESETS`）
+
+| ID | 网页预设 ID / 名称 | 渲染参考模块 | Unity 对应场景 / 资产包 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` | **首发 P0** | Antigravity | **完成（样板）** | G1–G4 已验收；待补观众席、大屏、灯光与大气层次（`UNI-06` 首包升级） |
+| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `Theater90s.unity` | **首发 P0** | Antigravity | 待领取 | 美学标杆：暗看台 + 聚光舞台 + 全场冷蓝灰烟雾 + 清漆地板倒影 |
+| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `MedCliff.unity` | **首发 P0** | Antigravity | 待领取 | 弯弧篮架 + 太平洋海面负空间 + 户外铁链网/硬筐 |
+| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `TokyoRooftop.unity` | **首发 P0** | Antigravity | 待领取 | 夜间天际线、霓虹灯箱、都市高空氛围 |
+| `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
+| `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `environments.js`, `props.js` | `ViceStreet.unity` | **P1 扩展** | Antigravity | 待领取 | 棕榈、霓虹街区、户外沥青球场 |
+| `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `world-life.js` | `ShonanCoast.unity` | **P1 扩展** | Antigravity | 待领取 | 海岸铁路与夏末海天薄雾 |
+| `VEN-08` | `beachSunset`（夕阳 · 罪城海滩） | `environments.js` | `BeachSunset.unity` | **P1 扩展** | Antigravity | 待领取 | 暖金夕阳海面与沙滩球场 |
+| `VEN-09` | `rainyCourt`（雨天 · 京都雨巷） | `environments.js`, `grade.js` | `KyotoRain.unity` | **P1 扩展** | Antigravity | 待领取 | 雨滴粒子、湿滑地面反光、雨天物理修正 |
+| `VEN-10` | `walkingCastle`（风行 · 哈尔的移动城堡） | `walking-castle.js`, `environment-craft.js` | `WalkingCastle.unity` | **P2 扩展** | Antigravity | 待领取 | 风格化手工拼装金属机械堡与草原云海 |
+| `VEN-11` | `rainforest`（热带雨林 · 森林峡谷） | `rainforest.js` | `Rainforest.unity` | **P2 扩展** | Antigravity | 待领取 | 多层树冠、树皮贴图、雨林水汽与环境声 |
+| `VEN-12` | `christmasEve`（圣诞 · 雪松平安夜） | `christmas-court.js`, `christmas-westie.js` | `ChristmasEve.unity` | **P2 扩展** | Antigravity | 待领取 | 飘雪、圣诞树灯串与西高地犬互动 |
+| `VEN-13` | `arcticSnow`（极光 · 雪原冰湖） | `environments.js` | `ArcticSnow.unity` | **P2 扩展** | Antigravity | 待领取 | 极光天空盒、冰面反光与冷雾 |
+| `VEN-14` | `spanishQuarter`（红土 · 西班牙老街） | `world-wonders.js` | `SpanishQuarter.unity` | **P2 扩展** | Antigravity | 待领取 | 欧式石砌立面与红土球场 |
+| `VEN-15` | `lunarCrater`（静海 · 月球陨石坑） | `lunar-hare.js`, `environments.js` | `LunarCrater.unity` | **P2 扩展** | Antigravity | 待领取 | 真空无雾 + 1/6 月球低重力物理 + 玉兔彩蛋 |
+
+---
+
+## 四、C 类：完整球员、NPC 与动作资产清单（15 项）
+
+| ID | 网页资产 / 角色 ID | 资源路径 | Unity 对应 Prefab / 资产 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `AVA-P01` | `star30`（30 号 · 勇士，65 骨） | `assets/models/star30.glb` | `Star30_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
+| `AVA-P02` | `nvidia23`（23 号 · 老黄，35 骨） | `assets/models/nvidia23.glb` | `Nvidia23_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
+| `AVA-P03` | `jean`（8 号 · Jean，T-Mac 干拔） | `assets/models/jean.glb` + `jean_tmac_shot.json` | `Jean_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | 52 骨含五指，高人气写实模型 |
+| `AVA-P04` | `star8`（8 号 · 全明星） | `assets/models/star8.glb` | `Star8_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
+| `AVA-P05` | `star1`（1 号 · 太阳） | `assets/models/star1.glb` | `Star1_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
+| `AVA-P06` | `star15`（15 号 · 猛龙） | `assets/models/star15.glb` | `Star15_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
+| `AVA-P07` | `star3`（3 号 · 雷霆） | `assets/models/star3.glb` | `Star3_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | Mixamo 写实球星 |
+| `AVA-P08` | `star30b`（30 号 · 勇士粉发） | `assets/models/star30b.glb` | `Star30b_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | `star30` 变体 |
+| `AVA-P09` | `husky`（5 号 · 哈士奇） | `assets/models/husky.glb` | `Husky_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | 吉祥物写实模型（FZ-03 已测） |
+| `AVA-P10` | `cat1`（1 号 · 猫吉祥物） | `assets/models/cat1.glb` | `Cat1_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | 吉祥物写实模型 |
+| `AVA-P11` | `mushroom`（77 号 · 金发蘑菇头舞王） | `assets/models/mushroom.glb` | `Mushroom_Avatar.prefab` | **P2 扩展** | Antigravity | 待领取 | 含专属蘑菇舞动画 |
+| `AVA-P12` | 经典/WNBA 程序化球员组（17 人，含左手 `h13`） | `src/config.js` `CLASSIC_LEGENDS` + `player-kit.js` | `ProceduralLegendRig` + 17 组配置 | **P1 扩展** | Antigravity | 待领取 | 含 `nova24`、`curry`、`h13`(左手镜像)、`durant`、`doncic` 等 17 人 |
+| `AVA-P13` | 5 名封面传奇包（`k24`/`j23`/`a03`/`v15`/`t01`） | `src/assets-manifest.js` `coverStars` | `CoverStarsPack` | **P1 扩展** | Antigravity | 待领取 | 含封面图、轻量循环视频与专属出手曲线 |
+| `AVA-P14` | NPC 供球助理与观众席 | `passer_qingzi.glb` + `spectator_rig/sit/vat.glb` | `QingziAssistant` + `SpectatorCrowd` | **首发 P0** | Antigravity | 进行中 | `passer_qingzi` 已验收；观众席 VAT/Instanced 渲染待迁移 |
+| `AVA-P15` | 公共跑动/倒步/扣篮/舞蹈动作包 | `assets/dance/*.json` + `tstage-motion-pack.js` | `AiBA/Content/Animations/` | **首发 P0** | Antigravity | 待领取 | `common_run`、`common_backstep`、`pregame_dunk_aj`、`nvidia23_kb_shot` 等 |
+
+---
+
+## 五、D 类：公共系统、平台能力与发布清单（13 项）
+
+| ID | 网页模块 / 能力 | Unity / iOS 对应项 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `SYS-01` | Unity 工程与 iOS 构建签名链 | `UnityProject` + `BuildTools/build-ios.sh` + `IosBuildPipeline` | **首发 P0** | Codex / Antigravity | **完成** | G1/G4 已验收（`0.1.10 (11)`） |
+| `SYS-02` | 室内软筐物理核心与确定性 RNG | `AiBA.Gameplay` + `AiBA.Contracts` | **首发 P0** | Codex | **完成** | G2 回归 `0.00065 mm` 精度已验收 |
+| `SYS-03` | iOS 相机体感 + UNI-04 引导/权限/回退 | `IosMotionInput` + `AibaPoseCamera.mm` + `VisionGuideController` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机全路径验收 |
+| `SYS-04` | UNI-05 回放合成 + NAT-02 原生导出与分享 | `ReplayOverlayCompositor` + `IosReplayExportSink` + `AibaReplayWriter.mm` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机验收 |
+| `SYS-05` | NAT-03 存档、幂等去重与隔离排行 | `IosScoreOutbox` + `PersistenceLeaderboardContract` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机断网/重装留存验收（正式榜上线待 Tiger 确认） |
+| `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `AiBA.Audio`（导入 `assets/aiba-audio/`） | **首发 P0** | Antigravity | 待领取 | 刷网、打铁、运球、哨声、观众欢呼、BGM 静音开关 |
+| `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `IosHapticsBridge`（CoreHaptics / UIImpactFeedbackGenerator） | **首发 P0** | Antigravity | 待领取 | 蓄力甜区、离手、空心、打铁、蜂鸣震动反馈 |
+| `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` 扩展 + 第一人称镜像手模 | **首发 P0** | Antigravity | 待领取 | 弧顶/底角/侧翼/赛前热身运镜 + 第一人称投篮视角 |
+| `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerScene` / `PlayerSelectorUI` + 360° 预览 | **首发 P0** | Antigravity | 待领取 | 切换已迁球星、查看基础数据与球场切换 |
+| `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | UGUI / UI Toolkit 替换 `OnGUI` 占位 HUD + `i18n` | **首发 P0** | Antigravity | 待领取 | 含 Hero Moments、Hot Hand、中英文切换、安全区适配 |
+| `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | 扩展 `IndoorBallFlight` → `CourtPhysicsModifiers` | **P1 扩展** | Antigravity | 待领取 | 对应 `WEATHER_SHOT_MODIFIERS`（风/雨/雪/月球 1/6G） |
+| `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | iPhone 11 + iPhone 17 Pro Max 连续 3 局 60fps / 内存 / 发热 | **首发 P0** | Antigravity | 待领取 | 补齐相机出手帧龄、性能报告与网页版本检查路径隔离 |
+| `SYS-13` | `REL-02` TestFlight 外测与 App Store 提审 | App Icon、商店截图、隐私说明、版本记录、回滚包 | **首发 P0** | Antigravity | 待领取 | 正式排行榜、外测与提审均由 Tiger 最终确认 |
+
+---
+
+## 六、已知体验缺陷表（随 G5 迭代收口）
+
+| 缺陷 ID | 模块 | 现象 | 当前状态 | 计划修复时机 |
+| :--- | :--- | :--- | :--- | :--- |
+| `BUG-G2-01` | 投篮手感 | 甜区手感与网页版存在轻微偏差 | 已记录（G2 验收留项） | 随 `CORE-03` 玩法扩展一并对照网页参数校准 |
+| `BUG-G3-01` | 角色动作 | G3 样板存在穿模、脚尖上翘与动作僵硬 | **已在 `ava-motion-polish` (`c580b4e`) 完成首轮修复** | 随 G5 首个集成包合入真机复验 |
+| `BUG-G5-01` | 工程校验 | 网页 `scripts/check.js` 将部分 `UnityProject/` 路径计为网页运行时代码 | 已记录（G5 交接说明） | 正式合入 `main` 前隔离两端版本检查规则 |
+
+---
+
+## 七、建议的 G5 首发（TestFlight v1.0）范围与执行排序
+
+为兼顾**“尽快上 TestFlight 可玩高颜值版本”**与**“最终 100% 全量覆盖”**，建议分三波推进：
+
+1. **第一波（TestFlight v1.0 首发包 — 建议立刻开工）**：
+   - **视觉与听觉质变**：合入 `ava-motion-polish`（角色动作精调）+ 升级 `indoor` 室内馆（观众席/记分大屏/灯光雾效）+ 导入 `SYS-06` 音频（BGM + 刷网/打铁/欢呼音效）+ `SYS-07` iOS 震动反馈。
+   - **玩法扩充到 4 个**：保留 `Rack Rush Classic`，补齐 `Speed 100`、`经典三分大赛（70s 五点）`、`自由练习`。
+   - **球场扩充到 4 个**：`indoor`（升级版）+ `theater90s`（90s 复古剧院标杆）+ `medCliff`（洛杉矶海崖）+ `tokyoRooftop`（东京夜场）。
+   - **球员扩充到 6 名写实球星**：`star30`、`nvidia23`、`jean`、`star8`、`star1`、`star15` + 更衣室选人/选场 UI（替换临时 `OnGUI` 占位菜单）。
+   - **收口 `QA-02` + `REL-02`**：性能压测、商店素材、TestFlight 发包。
+2. **第二波（v1.1 竞技与场景扩展）**：
+   - 移植 `百分大战` + `绝杀时刻` + 户外天气物理 + 5 个热门球场（`flowerCourt`、`outdoorSunny`、`shonanCoast`、`beachSunset`、`rainyCourt`）+ 其余写实/封面/经典球星。
+3. **第三波（v1.2 全量 1:1 闭环）**：
+   - 移植 `全景投篮` + 剩余 6 个奇幻/主题球场（`walkingCastle`、`rainforest`、`christmasEve`、`arcticSnow`、`spanishQuarter`、`lunarCrater`）+ `mushroom` 魔性舞王，达成 **50 / 50（100%）** 全量对应。
