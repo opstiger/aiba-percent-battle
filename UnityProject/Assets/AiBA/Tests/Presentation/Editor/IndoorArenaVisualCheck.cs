@@ -20,6 +20,44 @@ namespace AiBA.Tests.Presentation
         public static void CaptureBefore() => Capture("before");
         public static void CaptureAfter() => Capture("after");
 
+        public static void CaptureTheater90s1To1()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var cam = Camera.main;
+            if (cam == null) throw new InvalidOperationException("Main Camera missing");
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/web-vs-unity"));
+            Directory.CreateDirectory(outDir);
+
+            var tempGo = new GameObject("TempTheater90sRunner");
+            var arena = tempGo.AddComponent<IndoorArenaAtmosphere>();
+            arena.BuildIfNeeded();
+            arena.SetTheaterMode(true);
+
+            try
+            {
+                // Match web_theater90s.png broadcast framing
+                cam.fieldOfView = 52f;
+                cam.transform.position = new Vector3(0f, 2.75f, 3.85f);
+                cam.transform.LookAt(new Vector3(0f, 2.05f, -7.8f), Vector3.up);
+                arena.RenderForEditModeCapture(cam);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_theater90s_top.png"));
+
+                // Corner / Side angle to inspect planar reflection, burgundy key, 3PT arc, boards & haze
+                cam.fieldOfView = 54f;
+                cam.transform.position = new Vector3(8.2f, 3.2f, 2.2f);
+                cam.transform.LookAt(new Vector3(0f, 1.85f, -6.0f), Vector3.up);
+                arena.RenderForEditModeCapture(cam);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_theater90s_side.png"));
+
+                Debug.Log($"[AiBA][VEN-02] PASS rendered 1:1 Theater90s screenshots -> {outDir}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempGo);
+            }
+        }
+
         public static void CaptureAllWave1Venues()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

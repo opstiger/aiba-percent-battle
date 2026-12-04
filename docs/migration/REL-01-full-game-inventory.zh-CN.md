@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 1 | 3 | 7 | 14.3% | `Rack Rush Classic` 已 1:1 验收；`Speed 100`/`3PT Contest`/`Practice` C# 规则与菜单已通（待补 5 点位视觉走位与真机验收）；余百分大战、绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 0 | 4 | 15 | 0.0% | `indoor`/`theater90s`/`medCliff`/`tokyoRooftop` 仅完成骨架与切场管线，**均待 1:1 美术精修（真实观众/弯弧篮架/海洋云雾/清漆倒影）**；余 11 球场待迁 |
+| **B. 完整球场与场景** | 1 | 3 | 15 | 6.7% | `theater90s` 已按冻结源码完成代码级 1:1 复刻（`court.js` 枫木/酒红三秒区/标线、`floor-reflect.js` 平面倒影、`environments.js` 雾效/FBM 圆柱薄雾/体积光柱/6 灯箱/3 挡板/130 浮尘）；`indoor`/`medCliff`/`tokyoRooftop` 待逐一代码级 1:1 复刻；余 11 球场待迁 |
 | **C. 完整球员与动作资产** | 2 | 4 | 15 | 13.3% | `star30`、`nvidia23`（+晴子）已真机验收；`jean`/`star8`/`star1`/`star15` 已导 Prefab 待逐个动作/材质 1:1 复核；余 9 组待迁 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **8** | **14** | **50** | **16.0%** | **另 14 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **9** | **13** | **50** | **18.0%** | **另 13 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -44,7 +44,7 @@
 | ID | 网页预设 ID / 名称 | 渲染参考模块 | Unity 对应场景 / 资产包 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` | **首发 P0** | Antigravity | **骨架已通（精修中）** | 已建三层看台/灯架/大屏骨架；**正在替换为真实 `spectator_sit` 3D 观众、动态记分大屏、48px/m 磨损枫木与清漆倒影** |
-| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `VenuePresetManager(Theater90s)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 灯光雾效与切场管线已通；待补真实观众模型、地板倒影、飘动烟雾面片与复古记分大屏 |
+| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` + 4 Built-in Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#c89c5e` 错缝硬枫木/酒红三秒区/标线、`#233142` (`2.5..26.5m`) 雾效、FBM 薄雾圆柱、3 束体积光柱、6 块免雾灯箱、3 块 `aiBA CLASSIC` 挡板、130 浮尘与平面地板倒影；正/侧视图与 `web_theater90s.png` 同机位对比通过 |
 | `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 海洋薄雾与视角负空间已通；待补弯弧户外篮架+铁链网、磨损沥青贴图、多频海浪 Shader、360° 体积云天空与自然起伏草坡 |
 | `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |

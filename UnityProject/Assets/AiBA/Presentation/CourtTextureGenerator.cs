@@ -1,0 +1,506 @@
+using System;
+using AiBA.Runtime;
+using UnityEngine;
+
+namespace AiBA.Presentation
+{
+    /// <summary>
+    /// Code-level 1:1 port of frozen web v2.49.16 src/rendering/court.js
+    /// (paintHardwood + makeCourtTexture for "theater90s" and "indoor").
+    /// Renders authentic Northern Hard Maple staggered strips, wood blotches, grain,
+    /// sneaker scuffs, burgundy/purple painted key, free-throw solid+dashed circle,
+    /// 4 lane hash marks, restricted area arc, and regulation 7.24m 3-point line.
+    /// </summary>
+    public static class CourtTextureGenerator
+    {
+        private const int TexW = 1024;
+        private const int TexH = 1536;
+
+        private struct WoodRng
+        {
+            private uint state;
+            public WoodRng(uint seed) { state = seed; }
+            public float Next()
+            {
+                unchecked { state = state * 1664525u + 1013904223u; }
+                return state / 4294967296f;
+            }
+        }
+
+        public static Texture2D GenerateCourtTexture(bool theater90s)
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(theater90s ? 0x51a7c3d9u : 0x9e3779b1u);
+
+            // 1. Base Northern Hard Maple (#c89c5e for theater90s, #cfc3b0 for indoor)
+            Color32 baseCol = theater90s ? new Color32(200, 156, 94, 255) : new Color32(207, 195, 176, 255);
+            for (int i = 0; i < buf.Length; i++) buf[i] = baseCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float pxPerMeterZ = TexH / TrainingGymConfig.CourtLength;
+
+            // 1.5 Staggered narrow NBA maple strips (0.12m theater, 0.28m indoor)
+            float plankW = (theater90s ? 0.12f : 0.28f) * pxPerMeterX;
+            for (float px = 0f; px < TexW; px += plankW)
+            {
+                int ix0 = Mathf.Clamp(Mathf.FloorToInt(px), 0, TexW - 1);
+                int ix1 = Mathf.Clamp(Mathf.CeilToInt(px + plankW), ix0 + 1, TexW);
+                float py = -rng.Next() * 2.5f * pxPerMeterZ;
+                while (py < TexH)
+                {
+                    float plen = (theater90s ? (1.6f + rng.Next() * 2.8f) : (2.4f + rng.Next() * 2.8f)) * pxPerMeterZ;
+                    float tone = rng.Next();
+                    int iy0 = Mathf.Clamp(Mathf.FloorToInt(py), 0, TexH);
+                    int iy1 = Mathf.Clamp(Mathf.CeilToInt(py + plen), iy0, TexH);
+
+                    if (theater90s)
+                    {
+                        if (tone < 0.38f)
+                        {
+                            float a = 0.045f + rng.Next() * 0.055f;
+                            BlendRect(buf, ix0, iy0, ix1, iy1, 232, 192, 130, a);
+                        }
+                        else if (tone > 0.62f)
+                        {
+                            float a = 0.040f + rng.Next() * 0.052f;
+                            BlendRect(buf, ix0, iy0, ix1, iy1, 138, 94, 44, a);
+                        }
+                        // Fine plank end seam
+                        if (iy0 >= 0 && iy0 < TexH)
+                            BlendRect(buf, ix0, iy0, ix1, Mathf.Min(TexH, iy0 + 1), 96, 62, 28, 0.038f);
+                    }
+                    else
+                    {
+                        if (tone < 0.42f)
+                        {
+                            float a = 0.020f + rng.Next() * 0.022f;
+                            BlendRect(buf, ix0, iy0, Mathf.Max(ix0 + 1, ix1 - 1), iy1, 232, 224, 210, a);
+                        }
+                        else if (tone > 0.60f)
+                        {
+                            float a = 0.018f + rng.Next() * 0.020f;
+                            BlendRect(buf, ix0, iy0, Mathf.Max(ix0 + 1, ix1 - 1), iy1, 164, 150, 130, a);
+                        }
+                    }
+                    py += plen;
+                }
+                if (theater90s)
+                    BlendRect(buf, ix0, 0, Mathf.Min(TexW, ix0 + 1), TexH, 92, 58, 24, 0.028f);
+            }
+
+            // 2. Low-frequency natural wood blotches (14 soft radial gradients)
+            for (int i = 0; i < 14; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (2.5f + rng.Next() * 6.5f) * pxPerMeterX;
+                bool warm = rng.Next() < 0.5f;
+                byte r = warm ? (byte)228 : (byte)154;
+                byte g = warm ? (byte)218 : (byte)142;
+                byte b = warm ? (byte)200 : (byte)126;
+                float maxA = warm ? 0.048f : 0.045f;
+                BlendRadial(buf, cx, cy, rad, r, g, b, maxA);
+            }
+
+            // 3. 185 wavy wood grain lines
+            for (int i = 0; i < 185; i++)
+            {
+                float x0 = rng.Next() * TexW;
+                float amp = 6f + rng.Next() * 20f;
+                float y0 = rng.Next() * TexH;
+                float y1 = Mathf.Min(TexH - 1, y0 + (0.3f + rng.Next() * 0.9f) * TexH);
+                bool dark = rng.Next() < 0.55f;
+                byte r = dark ? (byte)156 : (byte)236;
+                byte g = dark ? (byte)142 : (byte)228;
+                byte b = dark ? (byte)122 : (byte)214;
+                float alpha = dark ? (0.022f + rng.Next() * 0.028f) : (0.018f + rng.Next() * 0.026f);
+                float prevX = x0, prevY = y0;
+                float y = y0;
+                while (y < y1)
+                {
+                    y += 35f + rng.Next() * 90f;
+                    float ny = Mathf.Min(y, y1);
+                    float nx = x0 + Mathf.Sin(ny * 0.004f + i) * amp;
+                    DrawLine(buf, prevX, prevY, nx, ny, 1.5f, r, g, b, alpha);
+                    prevX = nx;
+                    prevY = ny;
+                }
+            }
+
+            // 4. 240 sneaker scuff marks (140 concentrated in paint & near 3pt arc)
+            for (int i = 0; i < 240; i++)
+            {
+                bool inHotZone = i < 140;
+                float wx = inHotZone ? (rng.Next() - 0.5f) * 11.5f : (rng.Next() - 0.5f) * 14.2f;
+                float wz = inHotZone ? (-9.0f + rng.Next() * 10.5f) : (-9.2f + rng.Next() * 27.5f);
+                float sx = U(wx), sy = V(wz);
+                float ang = rng.Next() * Mathf.PI * 2f;
+                float len = (0.14f + rng.Next() * 0.34f) * pxPerMeterX;
+                bool darkScuff = rng.Next() < 0.65f;
+                byte r = darkScuff ? (byte)64 : (byte)235;
+                byte g = darkScuff ? (byte)54 : (byte)228;
+                byte b = darkScuff ? (byte)46 : (byte)215;
+                float alpha = darkScuff ? (0.032f + rng.Next() * 0.038f) : (0.024f + rng.Next() * 0.026f);
+                DrawLine(buf, sx, sy, sx + Mathf.Cos(ang) * len, sy + Mathf.Sin(ang) * len, 1.6f, r, g, b, alpha);
+            }
+
+            // 5. Subtle warm stage spotlight falloff centered on near halfcourt for theater90s
+            if (theater90s)
+            {
+                BlendRadial(buf, U(0f), V(-4.2f), 8.2f * pxPerMeterX, 255, 224, 168, 0.11f);
+            }
+
+            // --- Court Markings (exact src/rendering/court.js lines 242-316) ---
+            float nearBase = TrainingGymConfig.NearBaselineZ; // -9.58f
+            float farBase = TrainingGymConfig.FarBaselineZ;   // +19.07f
+            float midZ = TrainingGymConfig.CourtCenterZ;      // +4.745f
+            float hoopZ = TrainingGymConfig.HoopCenter.z;     // -8.00f
+            float farHoopZ = 17.49f;
+            float nearFT = nearBase + 5.79f;                  // -3.79f
+            float farFT = farBase - 5.79f;                    // +13.28f
+
+            // Near painted key: Theater 90s Bulls Burgundy rgba(138,32,44,0.76), Indoor Lakers Purple rgba(52,22,90,0.46)
+            if (theater90s)
+            {
+                BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                    Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 138, 32, 44, 0.78f);
+            }
+            else
+            {
+                BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                    Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 52, 22, 90, 0.48f);
+                DrawRectOutline(buf, U(-2.33f), V(nearBase + 0.12f), U(2.33f), V(nearFT - 0.12f), 3.2f, 253, 185, 39, 0.82f);
+            }
+
+            // Perimeter sidelines & baselines (#f4f4f6, 3.4px)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.5f, 244, 244, 246, 0.96f);
+
+            // Midcourt line & center circle (r = 1.8m)
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.2f, 244, 244, 246, 0.86f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 72, 3.2f, 244, 244, 246, 0.86f, false);
+
+            // Near key outline
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.2f, 242, 242, 242, 0.90f);
+
+            // Near free-throw circle: solid upper half (z >= nearFT, 0..PI), dashed lower half (PI..2PI)
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.2f, 242, 242, 242, 0.90f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 3.2f, 242, 242, 242, 0.88f, true);
+
+            // 4 Lane Hash Marks per side + Restricted Area Arc (r = 1.22m around hoopZ)
+            float[] hashDz = { 2.13f, 2.44f, 3.35f, 4.27f };
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = side * 2.45f;
+                for (int h = 0; h < hashDz.Length; h++)
+                {
+                    float hz = nearBase + hashDz[h];
+                    DrawLine(buf, U(lx), V(hz), U(lx + side * 0.28f), V(hz), 3.2f, 242, 242, 242, 0.90f);
+                }
+                float rx = side * 1.22f;
+                DrawLine(buf, U(rx), V(nearBase + 1.20f), U(rx), V(hoopZ), 3.0f, 242, 242, 242, 0.90f);
+            }
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 40, 3.0f, 242, 242, 242, 0.90f, false);
+
+            // Near 3-point line (#dce2e8, arcR = 7.24m, corner sideX = 6.71m)
+            const float arcR = 7.24f;
+            const float sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.4f, 220, 226, 232, 0.96f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.4f, 220, 226, 232, 0.96f);
+            float aR = Mathf.Atan2(zJoin - hoopZ, sideX);
+            float aL = Mathf.Atan2(zJoin - hoopZ, -sideX);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, aR, aL, 84, 3.4f, 220, 226, 232, 0.96f, false);
+
+            // Far halfcourt markings (subtler rgba(216,221,226,0.65))
+            DrawRectOutline(buf, U(-2.45f), V(farFT), U(2.45f), V(farBase), 3.0f, 216, 221, 226, 0.65f);
+            DrawArcWorld(buf, 0f, farFT, 1.8f, 0f, Mathf.PI * 2f, 48, 3.0f, 216, 221, 226, 0.65f, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = side * 2.45f;
+                for (int h = 0; h < hashDz.Length; h++)
+                {
+                    float hz = farBase - hashDz[h];
+                    DrawLine(buf, U(lx), V(hz), U(lx + side * 0.28f), V(hz), 2.8f, 216, 221, 226, 0.65f);
+                }
+            }
+            DrawArcWorld(buf, 0f, farHoopZ, 1.22f, Mathf.PI, Mathf.PI * 2f, 36, 2.8f, 216, 221, 226, 0.65f, false);
+            float farJoin = farHoopZ - Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(farBase), U(-sideX), V(farJoin), 3.0f, 216, 221, 226, 0.65f);
+            DrawLine(buf, U(sideX), V(farBase), U(sideX), V(farJoin), 3.0f, 216, 221, 226, 0.65f);
+            float faL = Mathf.Atan2(farJoin - farHoopZ, -sideX);
+            float faR = Mathf.Atan2(farJoin - farHoopZ, sideX);
+            DrawArcWorld(buf, 0f, farHoopZ, arcR, faL, faR, 64, 3.0f, 216, 221, 226, 0.65f, false);
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Exact 1:1 port of src/rendering/environments.js lines 819-825:
+        /// 1024x128 charcoal #222936 perimeter board with "aiBA CLASSIC" repeated 3x.
+        /// </summary>
+        public static Texture2D GenerateTheaterPerimeterBoardTexture()
+        {
+            const int w = 512, h = 64;
+            var buf = new Color32[w * h];
+            var bg = new Color32(34, 41, 54, 255); // #222936
+            var trim = new Color32(48, 56, 72, 255);
+            for (int y = 0; y < h; y++)
+            {
+                Color32 c = (y < 2 || y >= h - 2) ? trim : bg;
+                for (int x = 0; x < w; x++) buf[y * w + x] = c;
+            }
+            var fg = new Color32(226, 232, 240, 215);
+            for (int i = 0; i < 3; i++)
+            {
+                int cx = 85 + i * 170;
+                DrawBitmapStringCentered(buf, w, h, cx, h / 2, "AIBA CLASSIC", 2, fg, true);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Exact 1:1 port of src/rendering/environments.js lines 807-812:
+        /// Crisp unlit floating retro lightbox texture (bg/fg exact web hex).
+        /// </summary>
+        public static Texture2D GenerateRetroLightboxTexture(string label, Color32 bg, Color32 fg)
+        {
+            const int w = 256, h = 64;
+            var buf = new Color32[w * h];
+            for (int i = 0; i < buf.Length; i++) buf[i] = bg;
+            int scale = label.Length > 6 ? 4 : 5;
+            DrawBitmapStringCentered(buf, w, h, w / 2, h / 2, label.ToUpperInvariant(), scale, fg, false);
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Soft radial glow texture for floating theater dust motes (environments.js lines 834-841).
+        /// </summary>
+        public static Texture2D GenerateDustMoteTexture()
+        {
+            const int s = 32;
+            var buf = new Color32[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = (x - 15.5f) / 15f;
+                    float dy = (y - 15.5f) / 15f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d >= 1f) { buf[y * s + x] = new Color32(0, 0, 0, 0); continue; }
+                    float a = Mathf.Pow(1f - d, 2.2f);
+                    byte r = (byte)Mathf.Lerp(255f, 180f, d);
+                    byte g = (byte)Mathf.Lerp(244f, 205f, d);
+                    byte b = (byte)Mathf.Lerp(222f, 235f, d);
+                    buf[y * s + x] = new Color32(r, g, b, (byte)Mathf.Clamp(Mathf.RoundToInt(a * 220f), 0, 255));
+                }
+            }
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(false);
+            return tex;
+        }
+
+        private static float U(float wx) => ((wx + TrainingGymConfig.HalfWidth) / TrainingGymConfig.CourtWidth) * TexW;
+        private static float V(float wz) => ((wz - TrainingGymConfig.NearBaselineZ) / TrainingGymConfig.CourtLength) * TexH;
+
+        private static void BlendPixel(Color32[] buf, int x, int y, byte r, byte g, byte b, float a)
+        {
+            if (x < 0 || x >= TexW || y < 0 || y >= TexH || a <= 0.001f) return;
+            int idx = y * TexW + x;
+            Color32 dst = buf[idx];
+            float inv = 1f - a;
+            buf[idx] = new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(dst.r * inv + r * a), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(dst.g * inv + g * a), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(dst.b * inv + b * a), 0, 255),
+                255);
+        }
+
+        private static void BlendRect(Color32[] buf, int x0, int y0, int x1, int y1, byte r, byte g, byte b, float a)
+        {
+            int cx0 = Mathf.Clamp(Mathf.Min(x0, x1), 0, TexW);
+            int cx1 = Mathf.Clamp(Mathf.Max(x0, x1), 0, TexW);
+            int cy0 = Mathf.Clamp(Mathf.Min(y0, y1), 0, TexH);
+            int cy1 = Mathf.Clamp(Mathf.Max(y0, y1), 0, TexH);
+            float inv = 1f - a;
+            float ra = r * a, ga = g * a, ba = b * a;
+            for (int y = cy0; y < cy1; y++)
+            {
+                int row = y * TexW;
+                for (int x = cx0; x < cx1; x++)
+                {
+                    Color32 dst = buf[row + x];
+                    buf[row + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.r * inv + ra), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.g * inv + ga), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.b * inv + ba), 0, 255),
+                        255);
+                }
+            }
+        }
+
+        private static void BlendRadial(Color32[] buf, float cx, float cy, float rad, byte r, byte g, byte b, float maxA)
+        {
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(cx - rad), 0, TexW - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt(cx + rad), 0, TexW - 1);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt(cy - rad), 0, TexH - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt(cy + rad), 0, TexH - 1);
+            float invRad = 1f / Mathf.Max(1f, rad);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = (y - cy) * invRad;
+                int row = y * TexW;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = (x - cx) * invRad;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 >= 1f) continue;
+                    float t = 1f - Mathf.Sqrt(d2);
+                    float a = maxA * t * t;
+                    Color32 dst = buf[row + x];
+                    float inv = 1f - a;
+                    buf[row + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.r * inv + r * a), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.g * inv + g * a), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(dst.b * inv + b * a), 0, 255),
+                        255);
+                }
+            }
+        }
+
+        private static void DrawLine(Color32[] buf, float x0, float y0, float x1, float y1, float width, byte r, byte g, byte b, float alpha)
+        {
+            float dx = x1 - x0, dy = y1 - y0;
+            float len = Mathf.Sqrt(dx * dx + dy * dy);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(len * 1.5f));
+            float halfW = width * 0.5f;
+            int rad = Mathf.CeilToInt(halfW);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float px = x0 + dx * t;
+                float py = y0 + dy * t;
+                int ix = Mathf.RoundToInt(px);
+                int iy = Mathf.RoundToInt(py);
+                for (int oy = -rad; oy <= rad; oy++)
+                {
+                    for (int ox = -rad; ox <= rad; ox++)
+                    {
+                        float d = Mathf.Sqrt(ox * ox + oy * oy);
+                        if (d > halfW + 0.5f) continue;
+                        float cov = Mathf.Clamp01(halfW + 0.5f - d);
+                        BlendPixel(buf, ix + ox, iy + oy, r, g, b, alpha * cov);
+                    }
+                }
+            }
+        }
+
+        private static void DrawRectOutline(Color32[] buf, float x0, float y0, float x1, float y1, float width, byte r, byte g, byte b, float alpha)
+        {
+            DrawLine(buf, x0, y0, x1, y0, width, r, g, b, alpha);
+            DrawLine(buf, x1, y0, x1, y1, width, r, g, b, alpha);
+            DrawLine(buf, x1, y1, x0, y1, width, r, g, b, alpha);
+            DrawLine(buf, x0, y1, x0, y0, width, r, g, b, alpha);
+        }
+
+        private static void DrawArcWorld(Color32[] buf, float cxW, float czW, float radiusM, float startRad, float endRad, int segs, float width, byte r, byte g, byte b, float alpha, bool dashed)
+        {
+            for (int i = 0; i < segs; i++)
+            {
+                if (dashed && (i % 4 >= 2)) continue;
+                float a0 = Mathf.Lerp(startRad, endRad, i / (float)segs);
+                float a1 = Mathf.Lerp(startRad, endRad, (i + 1) / (float)segs);
+                float x0 = U(cxW + Mathf.Cos(a0) * radiusM);
+                float y0 = V(czW + Mathf.Sin(a0) * radiusM);
+                float x1 = U(cxW + Mathf.Cos(a1) * radiusM);
+                float y1 = V(czW + Mathf.Sin(a1) * radiusM);
+                DrawLine(buf, x0, y0, x1, y1, width, r, g, b, alpha);
+            }
+        }
+
+        private static void DrawBitmapStringCentered(Color32[] buf, int w, int h, int cx, int cy, string text, int scale, Color32 fg, bool italic)
+        {
+            int charAdvance = 6 * scale;
+            int totalW = text.Length * charAdvance - scale;
+            int startX = cx - totalW / 2;
+            int startY = cy - (7 * scale) / 2;
+            for (int i = 0; i < text.Length; i++)
+            {
+                byte[] glyph = GetGlyph5x7(text[i]);
+                if (glyph == null) continue;
+                int gx0 = startX + i * charAdvance;
+                for (int row = 0; row < 7; row++)
+                {
+                    byte bits = glyph[row];
+                    int slant = italic ? (6 - row) / 2 : 0;
+                    for (int col = 0; col < 5; col++)
+                    {
+                        if ((bits & (1 << (4 - col))) == 0) continue;
+                        int px0 = gx0 + col * scale + slant;
+                        int py0 = startY + (6 - row) * scale;
+                        for (int sy = 0; sy < scale; sy++)
+                        {
+                            for (int sx = 0; sx < scale; sx++)
+                            {
+                                int px = px0 + sx, py = py0 + sy;
+                                if (px >= 0 && px < w && py >= 0 && py < h)
+                                    buf[py * w + px] = fg;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static byte[] GetGlyph5x7(char c) => c switch
+        {
+            'A' => new byte[] { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
+            'B' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
+            'C' => new byte[] { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },
+            'E' => new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },
+            'F' => new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
+            'H' => new byte[] { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
+            'I' => new byte[] { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
+            'L' => new byte[] { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
+            'M' => new byte[] { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
+            'N' => new byte[] { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
+            'O' => new byte[] { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
+            'R' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 },
+            'S' => new byte[] { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
+            'T' => new byte[] { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
+            'V' => new byte[] { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 },
+            'W' => new byte[] { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 },
+            '0' => new byte[] { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
+            '9' => new byte[] { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E },
+            _ => null
+        };
+    }
+}
