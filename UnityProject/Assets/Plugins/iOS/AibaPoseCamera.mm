@@ -15,6 +15,7 @@ enum CameraState { Off, Starting, Running, Denied, Unavailable };
 
 std::mutex sampleLock;
 float latest[sampleSize] = {};
+CMTime latestCaptureTime = kCMTimeInvalid;
 uint8_t latestPreview[previewSize] = {};
 bool hasPreview = false;
 int sequence = 0;
@@ -26,6 +27,7 @@ void publishState(CameraState value)
     state = value;
     sequence = 0;
     hasPreview = false;
+    latestCaptureTime = kCMTimeInvalid;
 }
 
 // The captured buffer and Vision points use the same portrait coordinates.
@@ -203,10 +205,8 @@ bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
             }
         }
         memcpy(sample, _skeleton, sizeof _skeleton);
-        double age = CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()),
-                                                     CMSampleBufferGetPresentationTimeStamp(buffer)));
-        sample[sampleSize - 1] = std::isfinite(age) && age >= 0 ? static_cast<float>(age) : -1;
         std::lock_guard<std::mutex> guard(sampleLock);
+        latestCaptureTime = CMSampleBufferGetPresentationTimeStamp(buffer);
         memcpy(latest, sample, sizeof latest);
         hasPreview = copyMirroredPreview(CMSampleBufferGetImageBuffer(buffer), latestPreview);
         ++sequence;
@@ -238,6 +238,8 @@ extern "C" int AibaPosePoll(int *frame, float *sample, int length, uint8_t *prev
     *previewAvailable = 0;
     if (state == Running && sequence != 0 && *frame != sequence && length == sampleSize) {
         memcpy(sample, latest, sizeof latest);
+        const double age = CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), latestCaptureTime));
+        sample[sampleSize - 1] = std::isfinite(age) && age >= 0 ? static_cast<float>(age) : -1;
         if (hasPreview && preview && lengthBytes == previewSize) {
             memcpy(preview, latestPreview, previewSize);
             *previewAvailable = 1;

@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
+using System.IO;
 using AiBA.Bootstrap;
+using AiBA.Contracts;
 using AiBA.Presentation;
 using AiBA.Runtime;
 using UnityEngine;
@@ -48,6 +50,7 @@ namespace AiBA.Platform
             controller.guide.TouchRequested += controller.RequestTouch;
             controller.guide.CameraSettingsRequested += controller.OpenCameraSettings;
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
+            controller.commands.CommandEmitted += controller.RecordFallbackRelease;
         }
 
         private unsafe void Update()
@@ -89,6 +92,7 @@ namespace AiBA.Platform
         private void OpenCameraSettings()
         {
             requested = true;
+            RecordMotionEvent("Opened camera settings");
             AibaPoseOpenSettings();
         }
 
@@ -142,7 +146,17 @@ namespace AiBA.Platform
             guide.MotionRequested -= RequestMotion;
             guide.TouchRequested -= RequestTouch;
             guide.CameraSettingsRequested -= OpenCameraSettings;
-            if (commands != null) commands.CapturesTouch = null;
+            if (commands != null)
+            {
+                commands.CapturesTouch = null;
+                commands.CommandEmitted -= RecordFallbackRelease;
+            }
+        }
+
+        private void RecordFallbackRelease(RackRushCommand command)
+        {
+            if (state == VisionSessionState.TouchFallback && command.kind == RackRushInput.Release)
+                RecordMotionEvent("Touch release after fallback");
         }
 #endif
 
@@ -158,6 +172,7 @@ namespace AiBA.Platform
             bool timedOut = now - lastPoseAt > MaximumPoseAge;
             if (timedOut)
             {
+                if (OwnsCharge()) RecordMotionEvent("Tracking timeout canceled active charge");
                 CancelCharge();
             }
 
@@ -204,8 +219,8 @@ namespace AiBA.Platform
                     releaseUntil = now + 0.4;
                     motion = VisionMotionPhase.Release;
                     float captureAge = sample[sample.Length - 1];
-                    Debug.Log(captureAge < 0 ? "[AiBA][NAT-01] Motion release accepted." :
-                        $"[AiBA][NAT-01] Motion release accepted. Camera frame age {captureAge * 1000:F0} ms.");
+                    RecordMotionEvent(captureAge < 0 ? "Motion release accepted" :
+                        $"Motion release accepted. Camera frame age {captureAge * 1000:F0} ms");
                 }
                 else motion = VisionMotionPhase.Charging;
             }
@@ -272,10 +287,31 @@ namespace AiBA.Platform
                 Vector2.Lerp(chest, hips, 0.5f), hips };
         }
 
+        private static void RecordMotionEvent(string message)
+        {
+            Debug.Log($"[AiBA][NAT-01] {message}");
+#if UNITY_IOS && !UNITY_EDITOR
+            if (Application.identifier != "com.aiba.basketball.dev") return;
+            try
+            {
+                string path = Path.Combine(Application.persistentDataPath, "motion-acceptance.log");
+                string line = $"{DateTime.UtcNow:O} {Application.version} {message}\n";
+                if (File.Exists(path) && new FileInfo(path).Length >= 32 * 1024)
+                    File.WriteAllText(path, line);
+                else
+                    File.AppendAllText(path, line);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"[AiBA][NAT-01] Acceptance log unavailable: {error.GetType().Name}");
+            }
+#endif
+        }
+
         private void Publish(VisionSessionState nextState, VisionMotionPhase motion = VisionMotionPhase.Ready,
             float confidence = 0f, float progress = 0f)
         {
-            if (state != nextState) Debug.Log($"[AiBA][NAT-01] {nextState}");
+            if (state != nextState) RecordMotionEvent(nextState.ToString());
             state = nextState;
             guide.ApplyNativeSample(new VisionTelemetrySample
             {
