@@ -10,7 +10,8 @@ namespace AiBA.Gameplay
         ThreePointContest = 2,
         FreePractice = 3,
         PercentBattle = 4,
-        Panoramic = 5
+        Panoramic = 5,
+        LastShot = 6
     }
 
     public readonly struct BattleSpotSpec

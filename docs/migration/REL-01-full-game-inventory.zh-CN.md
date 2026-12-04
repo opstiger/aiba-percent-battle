@@ -17,11 +17,11 @@
 
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 6 | 0 | 7 | 85.7% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle` 与 **`Panoramic`（全景投篮 + iOS CoreMotion 陀螺仪）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；仅余 `Last Shot`（绝杀时刻） |
+| **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
 | **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | **全部 14/14 座目标球场**（室内经典、复古剧院、洛杉矶海崖、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜）均已完成代码级 1:1 复刻并通过同机位对比；仅 `tokyoRooftop` 按指令暂跳过 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **36** | **4** | **50** | **72.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **37** | **4** | **50** | **74.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -34,7 +34,7 @@
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
-| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Codex | **进行中（规则核）** | 已按冻结网页移植 UTC 四关轮换、每日次数/弃赛/连胜幂等与每关分差、进球/罚球/加时结算规则；独立 C# 检查通过。规则核未接入可玩场景，不计入骨架或 1:1 完成数。后续仍需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位、传球/抢断、时钟及完整结束/重试流程，并走同状态真机验收 |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + `Finals98` / `GameSeven` 5v5 编排 | **P1 扩展** | Antigravity / Codex | **完成** | `Core03ModesCheck.VerifyLastShot` PASS（`LAST_SHOT_98` 落后 1 分 7s 5v5 9 人分段路点插值 + 4.6s 包夹分球 + NBA 压哨离手有效判定 `88-86`、`GAME_SEVEN` 落后 2 分三分绝杀 `101-100` 及超时判负） |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `ClassicRackRush(Panoramic)` + `PanoramicArcController` + iOS `Input.gyro` | **P2 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPanoramic` PASS（无万向锁水平偏航解缠绕、1.0/1.5/2.0x 增益、正反切换、±80° & `\|x\|≤7.22m` 三分弧限位、72°/s 平滑走位、回正归零与真机 CoreMotion 陀螺仪接入） |
 
 ---

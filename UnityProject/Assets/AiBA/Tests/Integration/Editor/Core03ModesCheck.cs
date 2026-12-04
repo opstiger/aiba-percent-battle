@@ -27,9 +27,53 @@ namespace AiBA.Tests.Integration
             VerifyFreePractice(shot);
             VerifyPercentBattle(shot);
             VerifyPanoramic(shot);
+            VerifyLastShot();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS Speed 100, 3PT Contest, Free Practice, Percent Battle, Panoramic (3PT arc + gyro unwrapper), and 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES: Speed 100, 3PT Contest, Free Practice, Percent Battle, Panoramic (3PT arc + gyro), Last Shot (5v5 + buzzer-beater), and 5-spot scene sync");
+        }
+
+        private static void VerifyLastShot()
+        {
+            // 1) Finals98: 5v5 choreography -> pass at 4.6s -> buzzer-beater release at 0.15s left -> 88-86 WIN!
+            var finals = new LastShotSession(LastShotSession.Finals98);
+            finals.Start();
+            Require(finals.Phase == LastShotPhase.LivePlay && finals.HomeScore == 85 && finals.AwayScore == 86, "Finals98 initial state");
+
+            var poses = new System.Collections.Generic.Dictionary<string, CourtPoint>();
+            for (int i = 0; i < 46; i++) finals.Advance(0.1);
+            Require(finals.Phase == LastShotPhase.CatchAndShoot, $"Finals98 expected CatchAndShoot at 4.6s, got {finals.Phase}");
+            finals.SampleAllActors(poses);
+            Require(poses.Count == 9 && poses.ContainsKey("ally0") && poses.ContainsKey("foe2"), "Finals98 must track all 9 5v5 AI actors");
+
+            // Wait until 0.9s before buzzer, charge to ideal power (~74) and release BEFORE 0.00s!
+            for (int i = 0; i < 15; i++) finals.Advance(0.1);
+            Require(finals.BeginCharge(), "Finals98 begin charge in window");
+            for (int i = 0; i < 78; i++) finals.Advance(0.01); // 0.78s * 95 = 74.1 power (still 0.12s left on clock!)
+            Require(finals.ReleaseShot() && finals.ShotReleasedBeforeBuzzer, "Finals98 buzzer-beater release before 0.00s");
+            Require(finals.Phase == LastShotPhase.BallInFlight, "Finals98 ball in flight");
+
+            // Clock expires while ball is in mid-air -> shot STILL counts under NBA buzzer-beater rule!
+            for (int i = 0; i < 25; i++) finals.Advance(0.1);
+            Require(finals.Phase == LastShotPhase.GameWinner && finals.HomeScore == 88 && finals.AwayScore == 86,
+                $"Finals98 expected GameWinner 88-86, got {finals.Phase} {finals.HomeScore}-{finals.AwayScore}");
+
+            // 2) Buzzer expired without release -> BuzzerExpired LOSS
+            var expired = new LastShotSession(LastShotSession.Finals98);
+            expired.Start();
+            for (int i = 0; i < 75; i++) expired.Advance(0.1);
+            Require(expired.Phase == LastShotPhase.BuzzerExpired, $"Expected BuzzerExpired when clock runs out, got {expired.Phase}");
+
+            // 3) GameSeven: down 2 (98-100), 3PT game winner -> 101-100 WIN!
+            var g7 = new LastShotSession(LastShotSession.GameSeven);
+            g7.Start();
+            for (int i = 0; i < 43; i++) g7.Advance(0.1);
+            Require(g7.Phase == LastShotPhase.CatchAndShoot && g7.BeginCharge(), "GameSeven catch & charge");
+            for (int i = 0; i < 78; i++) g7.Advance(0.01);
+            Require(g7.ReleaseShot(), "GameSeven release");
+            for (int i = 0; i < 25; i++) g7.Advance(0.1);
+            Require(g7.Phase == LastShotPhase.GameWinner && g7.HomeScore == 101 && g7.AwayScore == 100,
+                $"GameSeven expected GameWinner 101-100, got {g7.Phase} {g7.HomeScore}-{g7.AwayScore}");
         }
 
         private static void VerifyPanoramic(RackRushShotSettings shot)
