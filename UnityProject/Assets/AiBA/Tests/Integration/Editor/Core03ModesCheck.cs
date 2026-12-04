@@ -33,9 +33,38 @@ namespace AiBA.Tests.Integration
             VerifyLegendAndCoverRoster();
             VerifyMotionPackLibrary();
             VerifyInstancedSpectatorCrowd();
+            VerifyLocalizationAndHeroMoments();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + ALL 15/15 AVA ASSETS (incl. GPU-Instanced Crowd)");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + ALL 15/15 AVA ASSETS + SYS-08/SYS-10/SYS-11");
+        }
+
+        private static void VerifyLocalizationAndHeroMoments()
+        {
+            var prev = AiBALocalization.Current;
+            try
+            {
+                AiBALocalization.SetLanguage(AiBALanguage.ZhCN);
+                Require(AiBALocalization.T("mode.lastshot") == "绝杀时刻", "ZH localization for Last Shot");
+                AiBALocalization.SetLanguage(AiBALanguage.EnUS);
+                Require(AiBALocalization.T("mode.lastshot") == "The Last Shot", "EN localization for Last Shot");
+                Require(AiBALocalization.T("hero.on_fire") == "ON FIRE!", "EN localization for Hot Hand OnFire");
+            }
+            finally
+            {
+                AiBALocalization.SetLanguage(prev);
+            }
+
+            var hh = new HotHandAndHeroMoments();
+            for (int i = 0; i < 3; i++) hh.RecordShot(true);
+            Require(hh.ActiveTier == HotHandTier.HeatingUp && hh.LastHeroMoment == HeroMomentKind.HeatingUp, "3 makes -> HeatingUp");
+            hh.RecordShot(true); hh.RecordShot(true);
+            Require(hh.ActiveTier == HotHandTier.OnFire && hh.LastHeroMoment == HeroMomentKind.OnFire, "5 makes -> OnFire");
+            hh.RecordShot(true); hh.RecordShot(true); hh.RecordShot(true);
+            Require(hh.ActiveTier == HotHandTier.Unstoppable && hh.LastHeroMoment == HeroMomentKind.Unstoppable, "8 makes -> Unstoppable");
+            Require(hh.RecordShot(true, isBuzzerBeater: true) == HeroMomentKind.BuzzerBeater, "BuzzerBeater overrides HeroMoment");
+            hh.RecordShot(false);
+            Require(hh.ActiveTier == HotHandTier.None && hh.CurrentStreak == 0 && hh.BestStreak == 9, "Miss resets streak & preserves BestStreak");
         }
 
         private static void VerifyInstancedSpectatorCrowd()
