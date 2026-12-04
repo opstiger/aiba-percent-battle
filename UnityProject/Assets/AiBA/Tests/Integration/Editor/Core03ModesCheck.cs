@@ -34,9 +34,42 @@ namespace AiBA.Tests.Integration
             VerifyMotionPackLibrary();
             VerifyInstancedSpectatorCrowd();
             VerifyLocalizationAndHeroMoments();
+            VerifyAudioHapticsAndLockerRoom();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + ALL 15/15 AVA ASSETS + SYS-08/SYS-10/SYS-11");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + ALL 15/15 AVA ASSETS + SYS-06/07/08/09/10/11 (47/50 offline 1:1 complete!)");
+        }
+
+        private static void VerifyAudioHapticsAndLockerRoom()
+        {
+            // SYS-06: Verify all 12 core audio clips load & LunarCrater suppresses ambient in vacuum
+            int loadedClips = VenueAudioProfile.VerifiedLoadedCoreClipCount();
+            Require(loadedClips == 12, $"SYS-06 expected all 12 core audio MP3 clips loaded, got {loadedClips}");
+            var lunarAudio = VenueAudioProfile.ForVenue(VenuePresetKind.LunarCrater);
+            Require(lunarAudio.SuppressAmbientInVacuum && lunarAudio.AmbientVolume == 0f, "LunarCrater must suppress ambient in vacuum");
+            var rainAudio = VenueAudioProfile.ForVenue(VenuePresetKind.RainyCourt);
+            Require(rainAudio.Ambient == VenueAmbientKind.KyotoRain && rainAudio.UsesChainNetSfx, "RainyCourt audio profile");
+
+            // SYS-07: Verify iOS Haptics bridge is silent/safe in batchmode (no crash)
+            IosHapticsBridge.Trigger(HapticCueKind.SwishSuccess);
+
+            // SYS-09: Verify Locker Room 360° turntable, 8 sneaker colorways & 33 players / 14 active venues
+            var go = new GameObject("TempLockerRoomVerify");
+            try
+            {
+                var locker = go.AddComponent<LockerRoomCustomizer>();
+                Require(locker.TotalAvailablePlayers == 33, $"LockerRoom expected 33 total players, got {locker.TotalAvailablePlayers}");
+                Require(locker.TotalActiveVenues == 14, $"LockerRoom expected 14 active venues, got {locker.TotalActiveVenues}");
+                Require(LockerRoomCustomizer.SneakerColorways.Length == 8, "LockerRoom must provide 8 sneaker colorways");
+                locker.RotateTurntable(450f, go.transform);
+                Require(Math.Abs(locker.TurntableYawDeg - 90f) < 0.01f, $"360° turntable expected 90°, got {locker.TurntableYawDeg}");
+                locker.ResetTurntable(go.transform);
+                Require(Math.Abs(locker.TurntableYawDeg) < 0.01f, "Turntable reset to 0°");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 
         private static void VerifyLocalizationAndHeroMoments()

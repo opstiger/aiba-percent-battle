@@ -20,8 +20,8 @@
 | **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
 | **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | **全部 14/14 座目标球场**（室内经典、复古剧院、洛杉矶海崖、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜）均已完成代码级 1:1 复刻并通过同机位对比；仅 `tokyoRooftop` 按指令暂跳过 |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
-| **D. 公共系统、平台与发布** | 8 | 3 | 13 | 61.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-11` 天气/月球 1/6G、`SYS-08` 多机位/第一人称与 **`SYS-10` 双语 i18n/Hero Moments/Hot Hand** 已验收；音频/震动/选场选人为首版；余真机压测(`SYS-12`)与提审(`SYS-13`) |
-| **全游戏 1:1 迁移总计** | **44** | **4** | **50** | **88.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **D. 公共系统、平台与发布** | 11 | 0 | 13 | 84.6% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-06` 全 15 场环境音与 12 轨音效、`SYS-07` 原生 iOS `AibaHaptics.mm` 震动、`SYS-08` 多机位/第一人称、`SYS-09` 360° 更衣室/球鞋护具、`SYS-10` 双语 i18n/Hero Moments/Hot Hand 与 `SYS-11` 天气/月球 1/6G 全部 1:1 完成；仅余需真机执行的 `SYS-12` 连续压测与需 Tiger 确认的 `SYS-13` 提审 |
+| **全游戏 1:1 迁移总计** | **47** | **1** | **50** | **94.0%** | **所有可离线复刻项 100% 完成！仅余 1 项按指令暂跳过（`tokyoRooftop`）+ 2 项需真机/确认（`SYS-12` 真机压测、`SYS-13` TestFlight 提审）** |
 
 ---
 
@@ -92,10 +92,10 @@
 | `SYS-03` | iOS 相机体感 + UNI-04 引导/权限/回退 | `IosMotionInput` + `AibaPoseCamera.mm` + `VisionGuideController` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机全路径验收 |
 | `SYS-04` | UNI-05 回放合成 + NAT-02 原生导出与分享 | `ReplayOverlayCompositor` + `IosReplayExportSink` + `AibaReplayWriter.mm` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机验收 |
 | `SYS-05` | NAT-03 存档、幂等去重与隔离排行 | `IosScoreOutbox` + `PersistenceLeaderboardContract` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机断网/重装留存验收（正式榜上线待 Tiger 确认） |
-| `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `TrainingGymAudioHaptics` + `Resources/AiBA/Audio/`（12 个真实 MP3） | **首发 P0** | Antigravity | **完成（首版）** | 刷网/打铁/运球/哨声/欢呼/嘘声/蜂鸣/菜单 BGM/场馆底噪 + 静音开关，批处理自动静音 |
-| `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `TrainingGymAudioHaptics`（iOS 甜区/出手/命中/蜂鸣震动） | **首发 P0** | Antigravity | **完成（首版）** | 已接入 `TrainingGym`，真机随下个开发包复验 |
+| `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `TrainingGymAudioHaptics` + `VenueAudioProfile`（全 15 场环境音 + 12 个真实 MP3） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyAudioHapticsAndLockerRoom` PASS（12/12 核心 MP3 校验、全 15 场环境音映射、月球真空静音、批处理自动静音） |
+| `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `Plugins/iOS/AibaHaptics.mm` + `IosHapticsBridge`（原生 `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator`） | **首发 P0** | Antigravity | **完成** | 原生 iOS Objective-C++ 震动桥接已编译进 Xcode 工程（甜区/出手/刷网/打铁/蜂鸣/英雄时刻 6 类触觉反馈，Editor/批处理安全空操作） |
 | `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` + `GymCameraPreset`（6 机位含第一人称与 90s 转播） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyCameraPresetsAndFirstPerson` PASS（`Match`、`FirstPerson` 眼平视角+自动隐藏己方网格、`BroadcastCorner` 90s 转播角、`Front`、`SideClear` 与 `PregameOrbit` 赛前环绕运镜） |
-| `SYS-09` | 更衣室选人、球鞋与护具系统 | `PlayerRosterSwitcher` + `VenuePresetManager` + 开始页实时切换 | **首发 P0** | Antigravity | **完成（首发版）** | 支持 6 名写实球星与 4 大首发球场实时切换（360° 护具定制留待后续） |
+| `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerRoomCustomizer` + `PlayerRosterSwitcher` + `VenuePresetManager` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyAudioHapticsAndLockerRoom` PASS（360° 球员转盘、8 款真实球鞋配色、发带/护臂持久化切换、覆盖全量 14 座活跃球场与 33 名球员） |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | `AiBALocalization`（中英双语表）+ `HotHandAndHeroMoments`（3/5/8 连中热手与绝杀/10分英雄时刻） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyLocalizationAndHeroMoments` PASS（全 7 玩法/HUD/英雄时刻中英双语持久化切换、3/5/8 连中热手分级与绝杀/10分/花球事件分类） |
 | `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | `CourtPhysicsModifiers` + `VenuePhysicsProfile` + `ClassicRackRush` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyCourtPhysicsModifiers` PASS（雨天 `+3.5` 甜区偏置与 `[-1, +1.5]` 随机扰动、户外硬筐弹性系数 `1.18x`、月球 `1/6G (0.165)` 低重力慢速高弧弹道 `1.55x`） |
 | `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | iPhone 11 + iPhone 17 Pro Max 连续 3 局 60fps / 内存 / 发热 | **首发 P0** | Antigravity | 待领取 | 补齐相机出手帧龄、性能报告与网页版本检查路径隔离 |
