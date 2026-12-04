@@ -9,17 +9,39 @@ namespace AiBA.Bootstrap
     public sealed class RackRushSession
     {
         private const double TickRoundingTolerance = 1e-9;
-        private readonly ClassicRackRush match;
+        private readonly RackRushShotSettings settings;
+        private readonly ShotDifficulty difficulty;
+        private readonly uint seed;
+        private ClassicRackRush match;
         private double pendingTicks;
         private bool active;
 
-        public RackRushSession(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed)
+        public RackRushSession(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed, GameModeKind mode = GameModeKind.RackRushClassic)
         {
-            match = new ClassicRackRush(settings, difficulty, seed);
+            this.settings = settings;
+            this.difficulty = difficulty;
+            this.seed = seed;
+            match = new ClassicRackRush(settings, difficulty, seed, mode);
+        }
+
+        public void SetMode(GameModeKind mode)
+        {
+            if (match.Mode == mode) return;
+            active = false;
+            pendingTicks = 0;
+            match = new ClassicRackRush(settings, difficulty, seed, mode);
         }
 
         public event Action<RackRushSnapshot> SnapshotPublished;
         public event Action<RackRushNotice> NoticePublished;
+
+        public GameModeKind Mode => match.Mode;
+        public int ElapsedTicks => match.ElapsedTicks;
+        public int ActiveSpotIndex => match.ActiveSpotIndex;
+        public string ActiveSpotLabel => match.ActiveSpotLabel;
+        public int CurrentStreak => match.CurrentStreak;
+        public int BestStreak => match.BestStreak;
+        public void SetPracticeSpot(int spotIndex) => match.SetPracticeSpot(spotIndex);
 
         public RackRushSnapshot Current => match.Snapshot();
         public bool AcceptsInput => active && !match.IsFinished;

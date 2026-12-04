@@ -83,6 +83,11 @@ namespace AiBA.Gameplay
         private const int RefillTicks = 74;
         private const int AssistantResetTicks = 14;
         private const int BetweenLevelsTicks = 258;
+        private const int Speed100Target = 100;
+        private const int Speed100MaxTicks = 300 * TicksPerSecond;
+        private const int ContestSeconds = 70;
+        private const int ContestTotalBalls = 25;
+        private const int ContestMoneyRack = 3;
 
         private static readonly Level[] Levels =
         {
@@ -97,6 +102,7 @@ namespace AiBA.Gameplay
         private readonly RackRushShotSettings settings;
         private readonly ShotDifficulty difficulty;
         private readonly uint seed;
+        private readonly GameModeKind mode;
         private readonly IndoorShotLauncher launcher = new();
         private readonly List<ActiveShot> flights = new();
         private readonly List<RackRushLevelResult> levels = new();
@@ -123,21 +129,34 @@ namespace AiBA.Gameplay
         private bool between;
 
         public int Tick { get; private set; }
+        public int ElapsedTicks => simTick;
         public int RemainingTicks { get; private set; }
         public int Score { get; private set; }
         public int RackStock { get; private set; }
         public int Attempts { get; private set; }
         public int Makes { get; private set; }
+        public int CurrentStreak { get; private set; }
+        public int BestStreak { get; private set; }
+        public GameModeKind Mode => mode;
+        public int ActiveSpotIndex { get; private set; } = 2;
+        public string ActiveSpotLabel => ThreePointSpots.LabelFor(ActiveSpotIndex);
+        public int ContestMoneyRackIndex => ContestMoneyRack;
         public int LevelScore => levelScore;
-        public int LevelTarget => runId == 0 ? 0 : Levels[levelIndex].Target(difficulty);
-        public bool PowerMeterVisible => runId != 0 && (levelIndex switch
+        public int LevelTarget => runId == 0 ? 0 : mode switch
+        {
+            GameModeKind.RackRushSpeed100 => Speed100Target,
+            GameModeKind.ThreePointContest => 20,
+            GameModeKind.FreePractice => 0,
+            _ => Levels[levelIndex].Target(difficulty)
+        };
+        public bool PowerMeterVisible => runId != 0 && (mode != GameModeKind.RackRushClassic || (levelIndex switch
         {
             0 or 1 => true,
             2 => RemainingTicks > (Levels[levelIndex].Seconds - 10) * TicksPerSecond,
             3 => levelAttempts < 5,
             _ => false
-        });
-        public bool HasHeldBall => held && !finished && !between && RemainingTicks > 0;
+        }));
+        public bool HasHeldBall => held && !finished && !between && (mode == GameModeKind.FreePractice || RemainingTicks > 0);
         public bool ReleasePending => pending.HasValue;
         public bool IsMoneyBallInHand => (HasHeldBall || ReleasePending) && NextShotIsMoneyBall;
         public bool BallInFlight => flights.Count != 0;
@@ -148,13 +167,31 @@ namespace AiBA.Gameplay
         public IReadOnlyList<RackRushNotice> Notices => notices;
         public IReadOnlyList<RackRushLevelResult> LevelResults => levels;
 
-        public ClassicRackRush(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed)
+        public ClassicRackRush(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed, GameModeKind mode = GameModeKind.RackRushClassic)
         {
             this.settings = settings;
             this.difficulty = difficulty;
             this.seed = seed;
+            this.mode = mode;
+            ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
             random = new ShotRandom(seed);
         }
+
+        public void SetPracticeSpot(int spotIndex)
+        {
+            if (mode != GameModeKind.FreePractice) return;
+            ActiveSpotIndex = ((spotIndex % ThreePointSpots.All.Length) + ThreePointSpots.All.Length) % ThreePointSpots.All.Length;
+        }
+
+        private CourtPoint ActiveOrigin =>
+            mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                ? ThreePointSpots.Get(ActiveSpotIndex).Origin
+                : settings.Origin;
+
+        private double ActiveFlightSeconds =>
+            mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
+                : settings.FlightSeconds;
 
         public bool TryApply(RackRushCommand command)
         {
@@ -210,7 +247,7 @@ namespace AiBA.Gameplay
                 return;
             }
 
-            if (RemainingTicks > 0)
+            if (mode != GameModeKind.FreePractice && RemainingTicks > 0)
             {
                 RemainingTicks--;
                 if (RemainingTicks == 0 && charging) QueueRelease();
@@ -231,6 +268,12 @@ namespace AiBA.Gameplay
                     {
                         Makes++;
                         levelMakes++;
+                        CurrentStreak++;
+                        if (CurrentStreak > BestStreak) BestStreak = CurrentStreak;
+                    }
+                    else
+                    {
+                        CurrentStreak = 0;
                     }
                     Publish(RackRushEvent.ShotResolved, shot.Id, shot.ScoreEvent.Position, shot.Ball.Made, points);
                 }
@@ -238,10 +281,40 @@ namespace AiBA.Gameplay
                 else i++;
             }
 
-            if (RemainingTicks == 0)
+            if (mode == GameModeKind.RackRushSpeed100 && Score >= Speed100Target)
+            {
+                FinishSingleStageRun(passed: true);
+                return;
+            }
+
+            if (mode == GameModeKind.ThreePointContest && Attempts >= ContestTotalBalls)
+            {
+                if (pending == null && flights.Count == 0) FinishSingleStageRun(passed: Score >= LevelTarget);
+                return;
+            }
+
+            if (mode != GameModeKind.FreePractice && RemainingTicks == 0)
             {
                 // The buzzer can arrive while the final shot is still in the release animation.
-                if (pending == null && flights.Count == 0) FinishLevel();
+                if (pending == null && flights.Count == 0)
+                {
+                    if (mode == GameModeKind.RackRushClassic) FinishLevel();
+                    else FinishSingleStageRun(passed: mode == GameModeKind.ThreePointContest && Score >= LevelTarget);
+                }
+                return;
+            }
+
+            if (mode == GameModeKind.ThreePointContest)
+            {
+                if (!held && pending == null && simTick >= nextPickup && Attempts < ContestTotalBalls)
+                {
+                    if (RackStock == 0)
+                    {
+                        ActiveSpotIndex = Math.Min(ThreePointSpots.All.Length - 1, Attempts / RackCapacity);
+                        RackStock = RackCapacity;
+                    }
+                    TakeBall();
+                }
                 return;
             }
 
@@ -284,7 +357,7 @@ namespace AiBA.Gameplay
             var phase = finished ? RackRushPhase.Finished : between ? RackRushPhase.BetweenLevels :
                 charging ? RackRushPhase.Charging : latest != null ? RackRushPhase.Flight :
                 CanShoot ? RackRushPhase.Ready : RackRushPhase.WaitingForBall;
-            var position = latest == null ? settings.Origin : PositionAt(latest, SecondsSince(latest.StartTick));
+            var position = latest == null ? ActiveOrigin : PositionAt(latest, SecondsSince(latest.StartTick));
             return new RackRushSnapshot
             {
                 runId = runId, tick = Tick, lastEventSequence = lastEvent, remainingTicks = RemainingTicks,
@@ -298,10 +371,11 @@ namespace AiBA.Gameplay
         private void Reset(long id)
         {
             runId = id;
-            Tick = simTick = Score = Attempts = Makes = shotId = 0;
+            Tick = simTick = Score = Attempts = Makes = CurrentStreak = BestStreak = shotId = 0;
             lastCommand = 1;
             lastEvent = 0;
             paused = finished = Completed = false;
+            ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
             random = new ShotRandom(seed);
             flights.Clear();
             levels.Clear();
@@ -312,7 +386,13 @@ namespace AiBA.Gameplay
         private void BeginLevel(int index)
         {
             levelIndex = index;
-            RemainingTicks = Levels[index].Seconds * TicksPerSecond;
+            RemainingTicks = mode switch
+            {
+                GameModeKind.RackRushSpeed100 => Speed100MaxTicks,
+                GameModeKind.ThreePointContest => ContestSeconds * TicksPerSecond,
+                GameModeKind.FreePractice => 60 * TicksPerSecond,
+                _ => Levels[index].Seconds * TicksPerSecond
+            };
             levelScore = levelAttempts = levelMakes = 0;
             RackStock = RackCapacity;
             refillAt = nextPickup = 0;
@@ -325,15 +405,27 @@ namespace AiBA.Gameplay
         {
             RackStock--;
             held = true;
-            if (RackStock <= RackCapacity - 2 && refillAt == 0) refillAt = simTick + RefillTicks;
-            Publish(RackRushEvent.BallReady, shotId, settings.Origin);
+            if (mode != GameModeKind.ThreePointContest && RackStock <= RackCapacity - 2 && refillAt == 0)
+                refillAt = simTick + RefillTicks;
+            Publish(RackRushEvent.BallReady, shotId, ActiveOrigin);
         }
 
-        private bool NextShotIsMoneyBall => (levelAttempts + 1) % 5 == 0;
+        private bool NextShotIsMoneyBall => mode switch
+        {
+            GameModeKind.ThreePointContest => ActiveSpotIndex == ContestMoneyRack || (Attempts % RackCapacity) == (RackCapacity - 1),
+            GameModeKind.FreePractice => false,
+            _ => (levelAttempts + 1) % 5 == 0
+        };
 
         private void QueueRelease()
         {
-            var worth = (NextShotIsMoneyBall ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0);
+            int worth = mode switch
+            {
+                GameModeKind.RackRushSpeed100 => NextShotIsMoneyBall ? 4 : 3,
+                GameModeKind.ThreePointContest => NextShotIsMoneyBall ? 2 : 1,
+                GameModeKind.FreePractice => 1,
+                _ => (NextShotIsMoneyBall ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0)
+            };
             pending = new PendingRelease(simTick + ReleaseDelayTicks, Power, worth);
             held = charging = false;
         }
@@ -350,9 +442,11 @@ namespace AiBA.Gameplay
             var noise = random.Gaussian();
             var luck = random.Roll();
             var powerError = (next.Power - settings.IdealPower) / Math.Max(.5, settings.SweetZone);
-            var launch = launcher.Launch(settings.Origin, settings.FlightSeconds, powerError, lateral, noise, luck,
+            var origin = ActiveOrigin;
+            var flightSeconds = ActiveFlightSeconds;
+            var launch = launcher.Launch(origin, flightSeconds, powerError, lateral, noise, luck,
                 difficulty, new ShotMeter(next.Power, settings.IdealPower));
-            var ball = IndoorBallFlight.Simulate(settings.Origin, launch.Velocity, launch.Spin);
+            var ball = IndoorBallFlight.Simulate(origin, launch.Velocity, launch.Spin);
             BallFlightEvent scoreEvent = null;
             var scoreKind = ball.Made ? BallEventKind.Made : BallEventKind.Decided;
             double? approach = null;
@@ -368,7 +462,16 @@ namespace AiBA.Gameplay
             var feedDelay = Math.Max(.06, Levels[levelIndex].FeedSeconds -
                 settings.IdealPower / Math.Max(1, settings.ChargeRate) - PickupSeconds);
             nextPickup = simTick + TicksFor(feedDelay + PickupSeconds);
-            Publish(RackRushEvent.BallReleased, shotId, settings.Origin);
+            Publish(RackRushEvent.BallReleased, shotId, origin);
+        }
+
+        private void FinishSingleStageRun(bool passed)
+        {
+            levels.Add(new RackRushLevelResult(1, levelScore, LevelTarget, levelAttempts, levelMakes, passed));
+            Publish(RackRushEvent.LevelEnded, shotId, ActiveOrigin);
+            finished = true;
+            Completed = passed;
+            Publish(RackRushEvent.RunEnded, shotId, ActiveOrigin);
         }
 
         private void FinishLevel()

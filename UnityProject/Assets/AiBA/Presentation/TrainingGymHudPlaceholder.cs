@@ -1,5 +1,6 @@
 using AiBA.Bootstrap;
 using AiBA.Contracts;
+using AiBA.Gameplay;
 using AiBA.Runtime;
 using UnityEngine;
 
@@ -112,25 +113,46 @@ namespace AiBA.Presentation
             int totalScore = session != null && !inMenu ? session.Current.totalScore : 0;
             int levelScore = session != null && !inMenu ? session.LevelScore : 0;
             int levelTarget = session != null && !inMenu && session.LevelTarget > 0 ? session.LevelTarget : 20;
-            float timerSec = session != null && !inMenu ? session.Current.remainingTicks / 60f : 30.0f;
+            GameModeKind activeMode = session != null ? session.Mode : GameModeKind.RackRushClassic;
+            float timerSec = session != null && !inMenu
+                ? (activeMode == GameModeKind.RackRushSpeed100 ? session.ElapsedTicks / 60f : session.Current.remainingTicks / 60f)
+                : 30.0f;
             RackRushPhase phase = session != null && !inMenu ? session.Current.phase : RackRushPhase.Ready;
 
             bool motionSelected = visionGuide != null && visionGuide.Model.State != VisionSessionState.Off &&
                 visionGuide.Model.State != VisionSessionState.TouchFallback && visionGuide.Model.State != VisionSessionState.PermissionDenied;
-            // Top safe-area bar: Rack Rush Classic Level | Timer | Score + Pause button
+            // Top safe-area bar: Mode Header | Timer | Score + Pause button
             float topY = safeGui.y + pad;
             if (!inMenu && !isPaused && !isResult)
             {
-                GUI.Label(new Rect(safeGui.x + pad, topY, 220 * scale, 26 * scale), $"RACK RUSH · L{level}", headerStyle);
-                GUI.Label(new Rect(safeGui.x + pad, topY + 22 * scale, 155 * scale, 26 * scale),
-                    $"Level {levelScore} / {levelTarget}", subStyle);
+                string modeHeader = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => "SPEED 100",
+                    GameModeKind.ThreePointContest => $"3PT CONTEST · {session.ActiveSpotIndex + 1}/5",
+                    GameModeKind.FreePractice => "FREE PRACTICE",
+                    _ => $"RACK RUSH · L{level}"
+                };
+                string modeSub = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => $"Race to {levelTarget} · 3/4 PTS",
+                    GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/25",
+                    GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
+                    _ => $"Level {levelScore} / {levelTarget}"
+                };
+                string timerText = activeMode == GameModeKind.FreePractice ? "FREE" : $"{timerSec:F1}";
+
+                GUI.Label(new Rect(safeGui.x + pad, topY, 220 * scale, 26 * scale), modeHeader, headerStyle);
+                GUI.Label(new Rect(safeGui.x + pad, topY + 22 * scale, 185 * scale, 26 * scale), modeSub, subStyle);
                 GUI.Label(new Rect(safeGui.x + safeGui.width * 0.5f - 70 * scale, topY, 140 * scale, 34 * scale),
-                    $"{timerSec:F1}", timerStyle);
+                    timerText, timerStyle);
 
                 float pauseBtnW = 48 * scale;
                 var rightHeader = new GUIStyle(headerStyle) { alignment = TextAnchor.UpperRight };
+                string rightStat = activeMode == GameModeKind.FreePractice
+                    ? $"{session.Makes}/{session.Attempts}"
+                    : $"{totalScore} PTS";
                 GUI.Label(new Rect(safeGui.xMax - pad - pauseBtnW - 120 * scale, topY, 114 * scale, 26 * scale),
-                    $"{totalScore} PTS", rightHeader);
+                    rightStat, rightHeader);
 
                 if (commandAdapter != null)
                 {
@@ -144,14 +166,20 @@ namespace AiBA.Presentation
                 float leftX = safeGui.x + pad;
                 if (cameraRig != null)
                 {
-                    if (PhoneMenu.Button(new Rect(leftX, btnY, 134 * scale, 48 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 128 * scale, 48 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
                         cameraRig.CycleCameraPreset();
-                    leftX += 142 * scale;
+                    leftX += 136 * scale;
                 }
                 if (audioHaptics != null)
                 {
-                    if (PhoneMenu.Button(new Rect(leftX, btnY, 96 * scale, 48 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 88 * scale, 48 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
                         audioHaptics.ToggleMute();
+                    leftX += 96 * scale;
+                }
+                if (activeMode == GameModeKind.FreePractice && liveDriver != null)
+                {
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 110 * scale, 48 * scale), "Next Spot", btnStyle))
+                        liveDriver.CyclePracticeSpot();
                 }
             }
             else if (inMenu && audioHaptics != null)
@@ -223,7 +251,7 @@ namespace AiBA.Presentation
                 GUI.Label(statusRect, statusLine, subStyle);
             }
 
-            // Start Menu Overlay
+            // Start Menu Overlay (with 2x2 Mode Selector: Classic, Speed 100, 3PT Contest, Practice)
             if (inMenu && liveDriver != null)
             {
                 var persistence = PersistenceLeaderboardBridge.Current;
@@ -232,14 +260,37 @@ namespace AiBA.Presentation
                 string recordLine = profile.totalRuns > 0
                     ? $"\nBest: {profile.bestRackRushScore} PTS · Runs: {profile.totalRuns}{envTag}"
                     : $"\nLocal Profile Ready{envTag}";
-                string menuBody = (motionSelected
-                    ? "Motion camera selected\nBoth hands in yellow to charge."
-                    : "Indoor · Top of the key\nHold the screen, then release.") + recordLine;
-                var start = ("Start Rack Rush", (System.Action)liveDriver.StartInteractiveRun);
+                string modeDesc = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => "Race to 100 PTS · 3/4 PTS per shot",
+                    GameModeKind.ThreePointContest => "70s · 5 Spots × 5 Balls · 1/2 PTS",
+                    GameModeKind.FreePractice => "No timer · Switch all 5 three-point spots",
+                    _ => "6-Level Classic · Indoor Top of the Key"
+                };
+                string controlHint = motionSelected
+                    ? "Motion camera selected · Both hands in yellow."
+                    : "Hold the screen, then release in green.";
+                string menuTitle = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => "SPEED 100",
+                    GameModeKind.ThreePointContest => "3PT CONTEST",
+                    GameModeKind.FreePractice => "FREE PRACTICE",
+                    _ => "RACK RUSH"
+                };
+                string startLabel = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => "Start Speed 100",
+                    GameModeKind.ThreePointContest => "Start 3PT Contest",
+                    GameModeKind.FreePractice => "Start Practice",
+                    _ => "Start Rack Rush"
+                };
+                string menuBody = $"{modeDesc}\n{controlHint}{recordLine}";
                 if (profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null)
-                    DrawModalCard(safeGui, scale, "RACK RUSH", menuBody + $"\nPending scores: {profile.pendingRetryCount}", btnStyle,
-                        start, ("Retry Score Sync", liveDriver.RetryScoreSync));
-                else DrawModalCard(safeGui, scale, "RACK RUSH", menuBody, btnStyle, start);
+                    menuBody += $"\nPending scores: {profile.pendingRetryCount}";
+
+                DrawStartMenuCard(safeGui, scale, menuTitle, menuBody, activeMode, liveDriver.SelectMode, btnStyle,
+                    startLabel, liveDriver.StartInteractiveRun,
+                    profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null ? liveDriver.RetryScoreSync : null);
             }
             // Pause Overlay
             else if (isPaused && liveDriver != null && commandAdapter != null)
@@ -256,7 +307,12 @@ namespace AiBA.Presentation
                 var lastSyncReceipt = liveDriver.LastSyncReceipt;
                 bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
                 float acc = session.Attempts > 0 ? (session.Makes * 100f) / session.Attempts : 0f;
-                string title = passed ? "LEVEL CLEAR" : "RUN COMPLETE";
+                string title = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
+                    GameModeKind.ThreePointContest => passed ? "CONTEST WINNER" : "CONTEST COMPLETE",
+                    _ => passed ? "LEVEL CLEAR" : "RUN COMPLETE"
+                };
                 var profile = persistence.GetProfile();
                 string syncNote = profile.pendingRetryCount == 0 && lastSyncReceipt.state == SubmissionSyncState.OfflineQueued
                     ? $"\nBest: {profile.bestRackRushScore} PTS · Score synced."
@@ -265,7 +321,13 @@ namespace AiBA.Presentation
                 string replayStatus = replayBridge == null ? "" : string.IsNullOrEmpty(replayBridge.LastExportStatus)
                     ? replayBridge.ReplayAvailabilityNote : replayBridge.LastExportStatus;
                 string replayNote = string.IsNullOrEmpty(replayStatus) ? "" : $"\n{replayStatus}";
-                string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
+                string headline = activeMode switch
+                {
+                    GameModeKind.RackRushSpeed100 => $"Score: {totalScore} PTS · Time: {session.ElapsedTicks / 60f:F1}s",
+                    GameModeKind.ThreePointContest => $"Score: {totalScore} / 34 PTS (Target {levelTarget})",
+                    _ => $"Final Score: {totalScore} PTS (Target {levelTarget})"
+                };
+                string summary = $"{headline}\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
                 var buttons = new System.Collections.Generic.List<(string label, System.Action action)>();
                 if (replayBridge != null && replayBridge.ShowReplayAction)
                 {
@@ -280,6 +342,74 @@ namespace AiBA.Presentation
                 buttons.Add(("Retry Run", () => { replayBridge?.CancelExport(); liveDriver.RetryInteractiveRun(); }));
                 buttons.Add(("Back to Menu", () => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
                 DrawModalCard(safeGui, scale, title, summary, btnStyle, buttons.ToArray());
+            }
+        }
+
+        private static void DrawStartMenuCard(
+            Rect safeGui,
+            float scale,
+            string title,
+            string body,
+            GameModeKind activeMode,
+            System.Action<GameModeKind> onSelectMode,
+            GUIStyle btnStyle,
+            string startLabel,
+            System.Action onStart,
+            System.Action onRetrySync)
+        {
+            float w = Mathf.Min(safeGui.width - 32f * scale, 356f * scale);
+            float inset = 18f * scale;
+            var titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(26 * scale), fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft, normal = { textColor = PhoneMenu.Gold }
+            };
+            var bodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(15.5f * scale), wordWrap = true,
+                alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white }
+            };
+            var tabStyle = new GUIStyle(btnStyle) { fontSize = Mathf.RoundToInt(14.5f * scale) };
+            float bodyH = bodyStyle.CalcHeight(new GUIContent(body), w - 2 * inset);
+            int extraBtns = onRetrySync != null ? 2 : 1;
+            float tabsH = 104f * scale;
+            float h = (96f + 58f * extraBtns) * scale + bodyH + tabsH;
+            var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
+            PhoneMenu.Fill(card, PhoneMenu.Panel);
+            PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhoneMenu.Gold);
+
+            float x = card.x + inset, width = w - 2 * inset;
+            GUI.Label(new Rect(x, card.y + 12f * scale, width, 36f * scale), title, titleStyle);
+            GUI.Label(new Rect(x, card.y + 52f * scale, width, bodyH), body, bodyStyle);
+
+            // 2x2 Mode Selector Grid
+            float y = card.y + 64f * scale + bodyH;
+            float gap = 8f * scale;
+            float halfW = (width - gap) * 0.5f;
+            float tabH = 44f * scale;
+            var modes = new (GameModeKind kind, string label)[]
+            {
+                (GameModeKind.RackRushClassic, "Classic"),
+                (GameModeKind.RackRushSpeed100, "Speed 100"),
+                (GameModeKind.ThreePointContest, "3PT Contest"),
+                (GameModeKind.FreePractice, "Practice")
+            };
+            for (int i = 0; i < modes.Length; i++)
+            {
+                float tx = x + (i % 2) * (halfW + gap);
+                float ty = y + (i / 2) * (tabH + gap);
+                if (PhoneMenu.Button(new Rect(tx, ty, halfW, tabH), modes[i].label, tabStyle, modes[i].kind == activeMode))
+                    onSelectMode?.Invoke(modes[i].kind);
+            }
+
+            y += tabsH + 6f * scale;
+            if (PhoneMenu.Button(new Rect(x, y, width, 50f * scale), startLabel, btnStyle, true))
+                onStart?.Invoke();
+            if (onRetrySync != null)
+            {
+                y += 58f * scale;
+                if (PhoneMenu.Button(new Rect(x, y, width, 50f * scale), "Retry Score Sync", btnStyle))
+                    onRetrySync.Invoke();
             }
         }
 

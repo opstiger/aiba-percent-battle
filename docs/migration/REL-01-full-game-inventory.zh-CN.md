@@ -11,11 +11,11 @@
 
 | 类别 | 已验收 | 总量 | 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 1 | 7 | 14.3% | `Rack Rush Classic` 训练馆弧顶已验收；余 6 项玩法待迁移 |
-| **B. 完整球场与场景** | 1 | 15 | 6.7% | `indoor` 训练馆样板已验收（待补看台/观众席/大屏）；余 14 个球场待迁移 |
-| **C. 完整球员与动作资产** | 2 | 15 | 13.3% | `star30`、`nvidia23`（及 `passer_qingzi` 助理）已验收；余 13 组球员/NPC/动作包待迁移 |
+| **A. 完整游戏玩法** | 4 | 7 | 57.1% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 已完成；余百分大战、绝杀时刻、全景投篮 |
+| **B. 完整球场与场景** | 1 | 15 | 6.7% | `indoor` 已完成视觉升级（看台/观众/大屏/灯光雾效）；余 14 个球场待迁移 |
+| **C. 完整球员与动作资产** | 2 | 15 | 13.3% | `star30`、`nvidia23`（含最新动作精调）+ `passer_qingzi` 已就绪；余 13 组球员/NPC/动作包待迁移 |
 | **D. 公共系统、平台与发布** | 7 | 13 | 53.8% | 构建链、室内物理、体感、录像分享、存档/隔离排行、**音频(SYS-06)**、**iOS震动(SYS-07)**已完成；多机位/FP、更衣室、正式UI、天气物理、压测与提审待补 |
-| **全游戏完整迁移总计** | **11** | **50** | **22.0%** | **MVP 样板阶段门槛 G0–G4（20/20）已 100% 真机验收；G5 第一波里程碑 1 已落地** |
+| **全游戏完整迁移总计** | **14** | **50** | **28.0%** | **G5 第一波里程碑 1 & 2 已落地（4 大首发玩法 + 室内馆升级 + 动作精调 + 音频/震动）** |
 
 ---
 
@@ -24,9 +24,9 @@
 | ID | 网页入口 / 模块 | Unity 对应项 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `MODE-01` | `src/modes/rack-rush.js`（Classic 6 关 / Final Rush） | `RackRushSession` + `TrainingGymRackRushDriver` | **首发 P0** | Codex / Antigravity | **完成** | G2/G4 真机 `0.1.10 (11)` 已验收（甜区手感列入缺陷表调优） |
-| `MODE-02` | `src/modes/rack-rush.js`（Speed 100 竞速：3/4 分制） | `RackRushSpeed100Rules`（扩展 `CORE-03`） | **首发 P0** | Antigravity | 待领取 | 复用 Rack Rush 核心与 HUD，补充 3/4 分计分与 100 分冲刺结算 |
-| `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ThreePointContestSession` | **首发 P0** | Antigravity | 待领取 | 需补 5 个三分点位移动、花球架选择与 70 秒倒计时规则 |
-| `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `PracticeSession` | **首发 P0** | Antigravity | 待领取 | 无倒计时无限供球、弧顶/侧翼/底角自由切点与命中统计 |
+| `MODE-02` | `src/modes/rack-rush.js`（Speed 100 竞速：3/4 分制） | `ClassicRackRush(RackRushSpeed100)` + `TrainingGymHudPlaceholder` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（3/4 分制、正向计时、达 100 分通关、重试清零） |
+| `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
+| `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `PercentBattleSession` + AI 对手状态机 | **P1 扩展** | Antigravity | 待领取 | 需移植 `opponent.js`、`spots.js`、`results.js` 及双人攻防轮转 |
 | `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Antigravity | 待领取 | 需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位与压哨判定 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `PanoramicSession` + iOS CoreMotion 陀螺仪 | **P2 扩展** | Antigravity | 待领取 | 需接入设备陀螺仪与绕三分线自由走位 |

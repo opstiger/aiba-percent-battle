@@ -33,8 +33,22 @@ namespace AiBA.Bootstrap
         private readonly Dictionary<int, Vector3> releaseOffsets = new();
 
         public RackRushSession Session => session;
+        public GameModeKind SelectedMode => session != null ? session.Mode : GameModeKind.RackRushClassic;
         public bool IsInMenu { get; private set; } = true;
         public bool IsResultVisible => !IsInMenu && session.Current.phase == RackRushPhase.Finished;
+
+        public void SelectMode(GameModeKind mode)
+        {
+            if (session == null || !IsInMenu) return;
+            session.SetMode(mode);
+            SyncBalls();
+        }
+
+        public void CyclePracticeSpot()
+        {
+            if (session == null || session.Mode != GameModeKind.FreePractice) return;
+            session.SetPracticeSpot(session.ActiveSpotIndex + 1);
+        }
 
         private void Awake()
         {
