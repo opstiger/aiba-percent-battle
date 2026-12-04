@@ -112,6 +112,7 @@ namespace AiBA.Gameplay
         private readonly List<RackRushNotice> notices = new();
         private ShotRandom random;
         private ShotRandom oppRandom;
+        private readonly PanoramicArcController panoramic = new PanoramicArcController();
         private readonly int[] battleSpotStock = new int[8];
         private readonly int[] battleSpotReadyTick = new int[8];
         private int superSeenMe;
@@ -148,9 +149,10 @@ namespace AiBA.Gameplay
         public int BestStreak { get; private set; }
         public GameModeKind Mode => mode;
         public int ActiveSpotIndex { get; private set; } = 2;
+        public PanoramicArcController Panoramic => panoramic;
         public string ActiveSpotLabel => mode == GameModeKind.PercentBattle
             ? PercentBattleSpots.Get(ActiveSpotIndex).Label
-            : ThreePointSpots.LabelFor(ActiveSpotIndex);
+            : (mode == GameModeKind.Panoramic ? panoramic.ZoneLabel() : ThreePointSpots.LabelFor(ActiveSpotIndex));
         public int ActiveBattleSpotPoints => mode == GameModeKind.PercentBattle
             ? PercentBattleSpots.Get(ActiveSpotIndex).Points
             : 3;
@@ -167,6 +169,7 @@ namespace AiBA.Gameplay
             GameModeKind.PercentBattle => BattleTarget,
             GameModeKind.ThreePointContest => 20,
             GameModeKind.FreePractice => 0,
+            GameModeKind.Panoramic => 0,
             _ => Levels[levelIndex].Target(difficulty)
         };
         public bool PowerMeterVisible => runId != 0 && (mode != GameModeKind.RackRushClassic || (levelIndex switch
@@ -176,7 +179,7 @@ namespace AiBA.Gameplay
             3 => levelAttempts < 5,
             _ => false
         }));
-        public bool HasHeldBall => held && !finished && !between && (mode == GameModeKind.FreePractice || mode == GameModeKind.PercentBattle || RemainingTicks > 0);
+        public bool HasHeldBall => held && !finished && !between && (mode == GameModeKind.FreePractice || mode == GameModeKind.PercentBattle || mode == GameModeKind.Panoramic || RemainingTicks > 0);
         public bool ReleasePending => pending.HasValue;
         public bool IsMoneyBallInHand => (HasHeldBall || ReleasePending) && NextShotIsMoneyBall;
         public bool BallInFlight => flights.Count != 0;
@@ -233,15 +236,19 @@ namespace AiBA.Gameplay
             return simTick >= battleSpotReadyTick[idx];
         }
 
+        public CourtPoint CurrentShooterOrigin => ActiveOrigin;
+
         private CourtPoint ActiveOrigin =>
             mode == GameModeKind.PercentBattle
                 ? PercentBattleSpots.Get(ActiveSpotIndex).Origin
-                : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
-                    ? ThreePointSpots.Get(ActiveSpotIndex).Origin
-                    : settings.Origin);
+                : (mode == GameModeKind.Panoramic
+                    ? panoramic.CurrentOrigin()
+                    : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                        ? ThreePointSpots.Get(ActiveSpotIndex).Origin
+                        : settings.Origin));
 
         private double ActiveFlightSeconds =>
-            mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+            mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
                 ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
                 : settings.FlightSeconds;
 
@@ -304,11 +311,14 @@ namespace AiBA.Gameplay
                 return;
             }
 
-            if (mode != GameModeKind.FreePractice && mode != GameModeKind.PercentBattle && RemainingTicks > 0)
+            if (mode != GameModeKind.FreePractice && mode != GameModeKind.PercentBattle && mode != GameModeKind.Panoramic && RemainingTicks > 0)
             {
                 RemainingTicks--;
                 if (RemainingTicks == 0 && charging) QueueRelease();
             }
+
+            if (mode == GameModeKind.Panoramic)
+                panoramic.Step(1.0 / TicksPerSecond);
 
             if (mode == GameModeKind.PercentBattle)
             {

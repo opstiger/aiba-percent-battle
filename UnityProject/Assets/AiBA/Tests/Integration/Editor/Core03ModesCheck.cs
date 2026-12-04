@@ -26,9 +26,52 @@ namespace AiBA.Tests.Integration
             VerifyThreePointContest(shot);
             VerifyFreePractice(shot);
             VerifyPercentBattle(shot);
+            VerifyPanoramic(shot);
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS Speed 100, 3PT Contest, Free Practice, Percent Battle (vs AI first to 100 + 3/5/10pt + milestones), and 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS Speed 100, 3PT Contest, Free Practice, Percent Battle, Panoramic (3PT arc + gyro unwrapper), and 5-spot scene sync");
+        }
+
+        private static void VerifyPanoramic(RackRushShotSettings shot)
+        {
+            var session = new RackRushSession(shot, ShotDifficulty.Easy, 2025, GameModeKind.Panoramic);
+            int seq = 0;
+            Require(session.TryApply(new RackRushCommand { runId = 1, sequence = ++seq, tick = 0, kind = RackRushInput.Start }), "Panoramic start must succeed");
+
+            var pano = session.Panoramic;
+            Require(Math.Abs(pano.Gain - 1.5) < 0.01, "Panoramic default gain must be 1.5x");
+            // Feed heading crossing ±π boundary (170° -> -170° = +20° clockwise -> -30° on arc at 1.5x gain)
+            pano.FeedHeadingRadians(170.0 * Math.PI / 180.0);
+            pano.FeedHeadingRadians(-170.0 * Math.PI / 180.0);
+            Require(Math.Abs(pano.TargetAngleRad * 180.0 / Math.PI - (-30.0)) < 0.5,
+                $"Panoramic unwrap across ±π expected -30°, got {pano.TargetAngleRad * 180.0 / Math.PI:F2}°");
+
+            // Step 1 second -> should smoothly reach -30° (within 72°/s cap) and label Left Wing
+            for (int t = 0; t < 60; t++) session.Advance(1.0 / 60.0);
+            Require(Math.Abs(pano.CurrentAngleDeg - (-30.0)) < 1.5, $"Panoramic glide expected ~-30°, got {pano.CurrentAngleDeg:F2}°");
+            Require(session.ActiveSpotLabel == "Left Wing", $"Panoramic zone expected Left Wing, got {session.ActiveSpotLabel}");
+
+            // Extreme heading -> clamped to ±80° and |x| <= 7.22m
+            pano.SetSimulatedAngleDeg(120.0);
+            for (int t = 0; t < 120; t++) session.Advance(1.0 / 60.0);
+            Require(Math.Abs(pano.CurrentAngleDeg - 80.0) <= 1.25, $"Panoramic clamp expected ~80° (within 1.2° deadzone), got {pano.CurrentAngleDeg:F2}°");
+            var cornerOrigin = session.CurrentShooterOrigin;
+            Require(Math.Abs(cornerOrigin.x) <= PanoramicArcController.MaxLateralX + 0.001,
+                $"Panoramic lateral X must clamp to <=7.22m, got {cornerOrigin.x:F3}");
+            Require(session.ActiveSpotLabel == "Right Corner", $"Panoramic zone expected Right Corner, got {session.ActiveSpotLabel}");
+
+            // RecenterZero returns to Top of Key (0°)
+            pano.RecenterZero();
+            for (int t = 0; t < 120; t++) session.Advance(1.0 / 60.0);
+            Require(Math.Abs(pano.CurrentAngleDeg) < 1.5 && session.ActiveSpotLabel == "Top of Key",
+                $"Panoramic recenter expected Top of Key (0°), got {pano.CurrentAngleDeg:F2}° ({session.ActiveSpotLabel})");
+
+            // Shoot & score cleanly in Panoramic mode (unlimited clock, never finishes on timer)
+            Require(session.TryApply(new RackRushCommand { runId = 1, sequence = ++seq, tick = session.Current.tick, kind = RackRushInput.BeginCharge }), "Panoramic charge start");
+            for (int t = 0; t < 44; t++) session.Advance(1.0 / 60.0);
+            Require(session.TryApply(new RackRushCommand { runId = 1, sequence = ++seq, tick = session.Current.tick, kind = RackRushInput.Release }), "Panoramic release");
+            for (int t = 0; t < 160; t++) session.Advance(1.0 / 60.0);
+            Require(session.Attempts >= 1 && session.Current.phase != RackRushPhase.Finished, "Panoramic must record shot and stay open without timer expiry");
         }
 
         private static void VerifyPercentBattle(RackRushShotSettings shot)

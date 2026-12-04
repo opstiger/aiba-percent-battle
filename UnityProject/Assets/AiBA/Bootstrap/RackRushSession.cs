@@ -39,6 +39,8 @@ namespace AiBA.Bootstrap
         public int ElapsedTicks => match.ElapsedTicks;
         public int ActiveSpotIndex => match.ActiveSpotIndex;
         public string ActiveSpotLabel => match.ActiveSpotLabel;
+        public CourtPoint CurrentShooterOrigin => match.CurrentShooterOrigin;
+        public PanoramicArcController Panoramic => match.Panoramic;
         public int ActiveBattleSpotPoints => match.ActiveBattleSpotPoints;
         public int OpponentScore => match.OpponentScore;
         public int OpponentSpotIndex => match.OpponentSpotIndex;

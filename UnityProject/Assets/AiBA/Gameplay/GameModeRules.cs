@@ -9,7 +9,8 @@ namespace AiBA.Gameplay
         RackRushSpeed100 = 1,
         ThreePointContest = 2,
         FreePractice = 3,
-        PercentBattle = 4
+        PercentBattle = 4,
+        Panoramic = 5
     }
 
     public readonly struct BattleSpotSpec

@@ -35,6 +35,25 @@ namespace AiBA.Presentation
         private void LateUpdate()
         {
             if (liveDriver == null || liveDriver.Session == null) return;
+            if (!liveDriver.IsInMenu && liveDriver.Session.Mode == GameModeKind.Panoramic)
+            {
+                // iOS CoreMotion Gyro feed when running on device with gyroscope
+                if (SystemInfo.supportsGyroscope && !liveDriver.Session.Panoramic.UsingSimulatedAngle)
+                {
+                    if (!Input.gyro.enabled) Input.gyro.enabled = true;
+                    Quaternion att = Input.gyro.attitude;
+                    // Convert right-handed iOS CoreMotion attitude to Unity world direction
+                    Quaternion unityAtt = new Quaternion(att.x, att.y, -att.z, -att.w);
+                    Vector3 fwd = unityAtt * Vector3.forward;
+                    Vector3 up = unityAtt * Vector3.up;
+                    double heading = PanoramicArcController.ExtractHorizontalHeading(fwd.x, fwd.y, fwd.z, up.x, up.z);
+                    liveDriver.Session.Panoramic.FeedHeadingRadians(heading);
+                }
+                ApplyCustomOrigin(liveDriver.Session.CurrentShooterOrigin, false);
+                lastSpotIndex = -999;
+                return;
+            }
+
             int spotIdx = 2;
             bool isBattle = false;
             if (!liveDriver.IsInMenu)
@@ -57,6 +76,11 @@ namespace AiBA.Presentation
             CourtPoint origin = battleMode
                 ? PercentBattleSpots.Get(spotIndex).Origin
                 : ThreePointSpots.Get(spotIndex).Origin;
+            ApplyCustomOrigin(origin, spotIndex == 2);
+        }
+
+        public void ApplyCustomOrigin(CourtPoint origin, bool useDefaultTopPose)
+        {
             Vector3 hoopGround = new Vector3(TrainingGymConfig.HoopCenter.x, 0f, TrainingGymConfig.HoopCenter.z);
             Vector3 shooterPos = new Vector3((float)origin.x, 0f, (float)origin.z);
             Vector3 toHoop = hoopGround - shooterPos;
@@ -91,7 +115,7 @@ namespace AiBA.Presentation
 
             if (qingziRoot != null)
             {
-                if (spotIndex == 2)
+                if (useDefaultTopPose)
                     qingziRoot.SetPositionAndRotation(defaultQingziPos, defaultQingziRot);
                 else
                     qingziRoot.SetPositionAndRotation(shooterPos + right * 1.48f + fwd * 0.25f, Quaternion.LookRotation(-right, Vector3.up));
@@ -99,7 +123,7 @@ namespace AiBA.Presentation
 
             if (cam != null && (cameraRig == null || cameraRig.ActivePreset.ToString() == "Match"))
             {
-                if (spotIndex == 2)
+                if (useDefaultTopPose)
                 {
                     cam.transform.SetPositionAndRotation(defaultCamPos, defaultCamRot);
                 }
