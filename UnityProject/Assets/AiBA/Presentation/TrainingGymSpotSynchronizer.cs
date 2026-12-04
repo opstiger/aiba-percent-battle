@@ -1,4 +1,5 @@
 using AiBA.Bootstrap;
+using AiBA.Contracts;
 using AiBA.Gameplay;
 using AiBA.Runtime;
 using UnityEngine;
@@ -35,24 +36,29 @@ namespace AiBA.Presentation
         {
             if (liveDriver == null || liveDriver.Session == null) return;
             int spotIdx = 2;
+            bool isBattle = false;
             if (!liveDriver.IsInMenu)
             {
                 var mode = liveDriver.Session.Mode;
-                spotIdx = (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice)
+                isBattle = mode == GameModeKind.PercentBattle;
+                spotIdx = (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || isBattle)
                     ? liveDriver.Session.ActiveSpotIndex
                     : 2;
             }
 
-            if (spotIdx == lastSpotIndex) return;
-            lastSpotIndex = spotIdx;
-            ApplySpot(spotIdx);
+            int key = (isBattle ? 100 : 0) + spotIdx;
+            if (key == lastSpotIndex) return;
+            lastSpotIndex = key;
+            ApplySpot(spotIdx, isBattle);
         }
 
-        public void ApplySpot(int spotIndex)
+        public void ApplySpot(int spotIndex, bool battleMode = false)
         {
-            var spot = ThreePointSpots.Get(spotIndex);
+            CourtPoint origin = battleMode
+                ? PercentBattleSpots.Get(spotIndex).Origin
+                : ThreePointSpots.Get(spotIndex).Origin;
             Vector3 hoopGround = new Vector3(TrainingGymConfig.HoopCenter.x, 0f, TrainingGymConfig.HoopCenter.z);
-            Vector3 shooterPos = new Vector3((float)spot.Origin.x, 0f, (float)spot.Origin.z);
+            Vector3 shooterPos = new Vector3((float)origin.x, 0f, (float)origin.z);
             Vector3 toHoop = hoopGround - shooterPos;
             toHoop.y = 0f;
             if (toHoop.sqrMagnitude < 0.01f) toHoop = Vector3.back;

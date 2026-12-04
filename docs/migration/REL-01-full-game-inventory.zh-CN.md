@@ -17,11 +17,11 @@
 
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 4 | 0 | 7 | 57.1% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`（70s 5点25球+花球架）与 `Free Practice`（无计时5点切换）均已完成规则+5点位视觉+花球贴图 1:1 复刻并通过 `Core03ModesCheck`；余百分大战、绝杀时刻、全景投篮 |
+| **A. 完整游戏玩法** | 5 | 0 | 7 | 71.4% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 **`Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 10 分节点中场球）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；余绝杀时刻、全景投篮 |
 | **B. 完整球场与场景** | 3 | 1 | 15 | 20.0% | `indoor`（室内经典）、`theater90s`（复古剧院）与 `medCliff`（洛杉矶海崖）均已按冻结源码完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 待代码级 1:1 复刻；余 11 球场待迁 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **23** | **4** | **50** | **46.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **24** | **4** | **50** | **48.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -33,7 +33,7 @@
 | `MODE-02` | `src/modes/rack-rush.js`（Speed 100 竞速：3/4 分制） | `ClassicRackRush(RackRushSpeed100)` + `TrainingGymHudPlaceholder` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（3/4 分制、正向计时、达 100 分通关、重试清零） |
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
-| `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `PercentBattleSession` + AI 对手状态机 | **P1 扩展** | Antigravity | 待领取 | 需移植 `opponent.js`、`spots.js`、`results.js` 及双人攻防轮转 |
+| `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
 | `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Antigravity | 待领取 | 需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位与压哨判定 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `PanoramicSession` + iOS CoreMotion 陀螺仪 | **P2 扩展** | Antigravity | 待领取 | 需接入设备陀螺仪与绕三分线自由走位 |
 

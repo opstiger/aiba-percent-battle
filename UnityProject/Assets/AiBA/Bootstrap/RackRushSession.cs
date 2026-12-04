@@ -39,9 +39,16 @@ namespace AiBA.Bootstrap
         public int ElapsedTicks => match.ElapsedTicks;
         public int ActiveSpotIndex => match.ActiveSpotIndex;
         public string ActiveSpotLabel => match.ActiveSpotLabel;
+        public int ActiveBattleSpotPoints => match.ActiveBattleSpotPoints;
+        public int OpponentScore => match.OpponentScore;
+        public int OpponentSpotIndex => match.OpponentSpotIndex;
+        public bool SuperChanceOpen => match.SuperChanceOpen;
+        public int SuperStreak => match.SuperStreak;
         public int CurrentStreak => match.CurrentStreak;
         public int BestStreak => match.BestStreak;
         public void SetPracticeSpot(int spotIndex) => match.SetPracticeSpot(spotIndex);
+        public bool TrySetBattleSpot(int spotIndex) => match.TrySetBattleSpot(spotIndex);
+        public bool TryJumpToSuperSpot() => match.TryJumpToSuperSpot();
 
         public RackRushSnapshot Current => match.Snapshot();
         public bool AcceptsInput => active && !match.IsFinished;

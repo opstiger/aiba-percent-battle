@@ -121,7 +121,7 @@ namespace AiBA.Presentation
             int levelTarget = session != null && !inMenu && session.LevelTarget > 0 ? session.LevelTarget : 20;
             GameModeKind activeMode = session != null ? session.Mode : GameModeKind.RackRushClassic;
             float timerSec = session != null && !inMenu
-                ? (activeMode == GameModeKind.RackRushSpeed100 ? session.ElapsedTicks / 60f : session.Current.remainingTicks / 60f)
+                ? ((activeMode == GameModeKind.RackRushSpeed100 || activeMode == GameModeKind.PercentBattle) ? session.ElapsedTicks / 60f : session.Current.remainingTicks / 60f)
                 : 30.0f;
             RackRushPhase phase = session != null && !inMenu ? session.Current.phase : RackRushPhase.Ready;
 
@@ -134,6 +134,7 @@ namespace AiBA.Presentation
                 string modeHeader = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => "SPEED 100",
+                    GameModeKind.PercentBattle => $"BATTLE · YOU {totalScore} : {session.OpponentScore} CPU",
                     GameModeKind.ThreePointContest => $"3PT CONTEST · {session.ActiveSpotIndex + 1}/5",
                     GameModeKind.FreePractice => "FREE PRACTICE",
                     _ => $"RACK RUSH · L{level}"
@@ -141,6 +142,7 @@ namespace AiBA.Presentation
                 string modeSub = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => $"Race to {levelTarget} · 3/4 PTS",
+                    GameModeKind.PercentBattle => $"{session.ActiveSpotLabel} · {session.ActiveBattleSpotPoints} PTS" + (session.SuperChanceOpen ? " · 10PT OPEN!" : ""),
                     GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/25",
                     GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
                     _ => $"Level {levelScore} / {levelTarget}"
@@ -182,10 +184,16 @@ namespace AiBA.Presentation
                         audioHaptics.ToggleMute();
                     leftX += 96 * scale;
                 }
-                if (activeMode == GameModeKind.FreePractice && liveDriver != null)
+                if ((activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.PercentBattle) && liveDriver != null)
                 {
-                    if (PhoneMenu.Button(new Rect(leftX, btnY, 110 * scale, 48 * scale), "Next Spot", btnStyle))
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 106 * scale, 48 * scale), "Next Spot", btnStyle))
                         liveDriver.CyclePracticeSpot();
+                    leftX += 114 * scale;
+                }
+                if (activeMode == GameModeKind.PercentBattle && session != null && session.SuperChanceOpen && liveDriver != null)
+                {
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 118 * scale, 48 * scale), "10PT SUPER", btnStyle, true))
+                        liveDriver.JumpToHalfcourtSuperSpot();
                 }
             }
             else if (inMenu && audioHaptics != null)
@@ -269,6 +277,7 @@ namespace AiBA.Presentation
                 string modeDesc = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => "Race to 100 PTS · 3/4 PTS per shot",
+                    GameModeKind.PercentBattle => "First to 100 PTS vs AI · 3/5/10 PT spots",
                     GameModeKind.ThreePointContest => "70s · 5 Spots × 5 Balls · 1/2 PTS",
                     GameModeKind.FreePractice => "No timer · Switch all 5 three-point spots",
                     _ => "6-Level Classic · Indoor Top of the Key"
@@ -279,6 +288,7 @@ namespace AiBA.Presentation
                 string menuTitle = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => "SPEED 100",
+                    GameModeKind.PercentBattle => "PERCENT BATTLE",
                     GameModeKind.ThreePointContest => "3PT CONTEST",
                     GameModeKind.FreePractice => "FREE PRACTICE",
                     _ => "RACK RUSH"
@@ -286,6 +296,7 @@ namespace AiBA.Presentation
                 string startLabel = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => "Start Speed 100",
+                    GameModeKind.PercentBattle => "Start Percent Battle",
                     GameModeKind.ThreePointContest => "Start 3PT Contest",
                     GameModeKind.FreePractice => "Start Practice",
                     _ => "Start Rack Rush"
@@ -320,6 +331,7 @@ namespace AiBA.Presentation
                 string title = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
+                    GameModeKind.PercentBattle => passed ? "BATTLE VICTORY!" : "CPU REACHED 100",
                     GameModeKind.ThreePointContest => passed ? "CONTEST WINNER" : "CONTEST COMPLETE",
                     _ => passed ? "LEVEL CLEAR" : "RUN COMPLETE"
                 };
@@ -334,6 +346,7 @@ namespace AiBA.Presentation
                 string headline = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => $"Score: {totalScore} PTS · Time: {session.ElapsedTicks / 60f:F1}s",
+                    GameModeKind.PercentBattle => $"Final Score: YOU {totalScore} : {session.OpponentScore} CPU ({session.ElapsedTicks / 60f:F1}s)",
                     GameModeKind.ThreePointContest => $"Score: {totalScore} / 34 PTS (Target {levelTarget})",
                     _ => $"Final Score: {totalScore} PTS (Target {levelTarget})"
                 };
@@ -386,7 +399,7 @@ namespace AiBA.Presentation
             var tabStyle = new GUIStyle(btnStyle) { fontSize = Mathf.RoundToInt(14.5f * scale) };
             float bodyH = bodyStyle.CalcHeight(new GUIContent(body), w - 2 * inset);
             int extraBtns = 1 + (onRetrySync != null ? 1 : 0) + (!string.IsNullOrEmpty(courtLabel) ? 1 : 0) + (!string.IsNullOrEmpty(playerLabel) ? 1 : 0);
-            float tabsH = 100f * scale;
+            float tabsH = 148f * scale;
             float h = (92f + 52f * extraBtns) * scale + bodyH + tabsH;
             var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
             PhoneMenu.Fill(card, PhoneMenu.Panel);
@@ -396,7 +409,7 @@ namespace AiBA.Presentation
             GUI.Label(new Rect(x, card.y + 12f * scale, width, 36f * scale), title, titleStyle);
             GUI.Label(new Rect(x, card.y + 50f * scale, width, bodyH), body, bodyStyle);
 
-            // 2x2 Mode Selector Grid
+            // 5-Mode Selector Grid (2x2 + full-width Percent Battle)
             float y = card.y + 60f * scale + bodyH;
             float gap = 8f * scale;
             float halfW = (width - gap) * 0.5f;
@@ -415,6 +428,9 @@ namespace AiBA.Presentation
                 if (PhoneMenu.Button(new Rect(tx, ty, halfW, tabH), modes[i].label, tabStyle, modes[i].kind == activeMode))
                     onSelectMode?.Invoke(modes[i].kind);
             }
+            float battleY = y + 2 * (tabH + gap);
+            if (PhoneMenu.Button(new Rect(x, battleY, width, tabH), "Percent Battle (vs AI)", tabStyle, activeMode == GameModeKind.PercentBattle))
+                onSelectMode?.Invoke(GameModeKind.PercentBattle);
 
             y += tabsH + 4f * scale;
             if (!string.IsNullOrEmpty(courtLabel))

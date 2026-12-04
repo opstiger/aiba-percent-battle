@@ -25,9 +25,57 @@ namespace AiBA.Tests.Integration
             VerifySpeed100(shot);
             VerifyThreePointContest(shot);
             VerifyFreePractice(shot);
+            VerifyPercentBattle(shot);
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS Speed 100 (3/4pt race to 100), 3PT Contest (70s 5-spot 25-ball 1/2pt + money rack), Free Practice (no timer + 5-spot cycle), and 1:1 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS Speed 100, 3PT Contest, Free Practice, Percent Battle (vs AI first to 100 + 3/5/10pt + milestones), and 5-spot scene sync");
+        }
+
+        private static void VerifyPercentBattle(RackRushShotSettings shot)
+        {
+            Require(PercentBattleSpots.All.Length == 8, "PercentBattle must define 8 spots");
+            Require(PercentBattleSpots.Get(0).Points == 3 && PercentBattleSpots.Get(5).Points == 5 && PercentBattleSpots.Get(7).Points == 10,
+                "PercentBattle spot point values must be 3 / 5 / 10");
+
+            var session = new RackRushSession(shot, ShotDifficulty.Easy, 2024, GameModeKind.PercentBattle);
+            Require(session.TryApply(new RackRushCommand { runId = 1, sequence = 1, tick = 0, kind = RackRushInput.Start }), "Battle start");
+            Require(session.LevelTarget == 100 && session.OpponentScore == 0 && !session.SuperChanceOpen, "Battle initial state");
+
+            long seq = 2;
+            bool sawSuperOpen = false;
+            bool sawOppScore = false;
+            bool jumpedToSuper = false;
+
+            for (int guard = 0; guard < 18000 && session.Current.phase != RackRushPhase.Finished; guard++)
+            {
+                if (session.OpponentScore > 0) sawOppScore = true;
+                if (session.SuperChanceOpen)
+                {
+                    sawSuperOpen = true;
+                    if (!jumpedToSuper && session.CanShoot && session.TryJumpToSuperSpot())
+                        jumpedToSuper = true;
+                }
+                if (session.CanShoot)
+                {
+                    double ideal = PercentBattleSpots.Get(session.ActiveSpotIndex).IdealPower / 100.0;
+                    session.TryApply(new RackRushCommand { runId = 1, sequence = seq++, tick = session.Current.tick, kind = RackRushInput.BeginCharge });
+                    while (session.Charge01 < ideal && session.AcceptsInput && session.Current.phase == RackRushPhase.Charging)
+                        session.Advance(1.0 / 60.0);
+                    session.TryApply(new RackRushCommand { runId = 1, sequence = seq++, tick = session.Current.tick, kind = RackRushInput.Release });
+                }
+                session.Advance(1.0 / 60.0);
+            }
+
+            Require(session.Current.phase == RackRushPhase.Finished, "PercentBattle must finish when either side reaches 100");
+            Require(session.Current.totalScore >= 100 || session.OpponentScore >= 100,
+                $"PercentBattle finish expected >=100, got YOU {session.Current.totalScore} : {session.OpponentScore} CPU");
+            Require(sawSuperOpen && jumpedToSuper, $"PercentBattle expected 10pt milestone unlock & jump (open={sawSuperOpen}, jumped={jumpedToSuper})");
+            Require(sawOppScore, "PercentBattle AI opponent must score deterministically");
+
+            // Retry clears both player & AI state cleanly
+            Require(session.TryApply(new RackRushCommand { runId = 2, sequence = 1, tick = 0, kind = RackRushInput.Retry }), "Battle retry");
+            Require(session.Current.totalScore == 0 && session.OpponentScore == 0 && !session.SuperChanceOpen && session.ActiveSpotIndex == 2,
+                "Battle retry must reset player, AI score, super stock & spot");
         }
 
         private static void VerifyFiveSpotGeometryAndSceneSync()

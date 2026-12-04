@@ -46,8 +46,26 @@ namespace AiBA.Bootstrap
 
         public void CyclePracticeSpot()
         {
-            if (session == null || session.Mode != GameModeKind.FreePractice) return;
-            session.SetPracticeSpot(session.ActiveSpotIndex + 1);
+            if (session == null) return;
+            if (session.Mode == GameModeKind.FreePractice)
+            {
+                session.SetPracticeSpot(session.ActiveSpotIndex + 1);
+                return;
+            }
+            if (session.Mode == GameModeKind.PercentBattle)
+            {
+                for (int step = 1; step <= 7; step++)
+                {
+                    if (session.TrySetBattleSpot((session.ActiveSpotIndex + step) % 7))
+                        break;
+                }
+            }
+        }
+
+        public void JumpToHalfcourtSuperSpot()
+        {
+            if (session == null || session.Mode != GameModeKind.PercentBattle) return;
+            session.TryJumpToSuperSpot();
         }
 
         private void Awake()

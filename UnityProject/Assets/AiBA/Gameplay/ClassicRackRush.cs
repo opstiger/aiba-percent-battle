@@ -88,6 +88,9 @@ namespace AiBA.Gameplay
         private const int ContestSeconds = 70;
         private const int ContestTotalBalls = 25;
         private const int ContestMoneyRack = 3;
+        private const int BattleTarget = 100;
+        private const int BattleReloadTicks = 10 * TicksPerSecond;
+        private const int SuperStreakMax = 2;
 
         private static readonly Level[] Levels =
         {
@@ -108,6 +111,12 @@ namespace AiBA.Gameplay
         private readonly List<RackRushLevelResult> levels = new();
         private readonly List<RackRushNotice> notices = new();
         private ShotRandom random;
+        private ShotRandom oppRandom;
+        private readonly int[] battleSpotStock = new int[8];
+        private readonly int[] battleSpotReadyTick = new int[8];
+        private int superSeenMe;
+        private int superSeenOpp;
+        private int oppNextShotTick;
         private PendingRelease? pending;
         private long runId;
         private long lastCommand;
@@ -139,12 +148,23 @@ namespace AiBA.Gameplay
         public int BestStreak { get; private set; }
         public GameModeKind Mode => mode;
         public int ActiveSpotIndex { get; private set; } = 2;
-        public string ActiveSpotLabel => ThreePointSpots.LabelFor(ActiveSpotIndex);
+        public string ActiveSpotLabel => mode == GameModeKind.PercentBattle
+            ? PercentBattleSpots.Get(ActiveSpotIndex).Label
+            : ThreePointSpots.LabelFor(ActiveSpotIndex);
+        public int ActiveBattleSpotPoints => mode == GameModeKind.PercentBattle
+            ? PercentBattleSpots.Get(ActiveSpotIndex).Points
+            : 3;
+        public int OpponentScore { get; private set; }
+        public int OpponentSpotIndex { get; private set; } = 4;
+        public int SuperStock { get; private set; }
+        public int SuperStreak { get; private set; }
+        public bool SuperChanceOpen => mode == GameModeKind.PercentBattle && SuperStock > 0;
         public int ContestMoneyRackIndex => ContestMoneyRack;
         public int LevelScore => levelScore;
         public int LevelTarget => runId == 0 ? 0 : mode switch
         {
             GameModeKind.RackRushSpeed100 => Speed100Target,
+            GameModeKind.PercentBattle => BattleTarget,
             GameModeKind.ThreePointContest => 20,
             GameModeKind.FreePractice => 0,
             _ => Levels[levelIndex].Target(difficulty)
@@ -156,7 +176,7 @@ namespace AiBA.Gameplay
             3 => levelAttempts < 5,
             _ => false
         }));
-        public bool HasHeldBall => held && !finished && !between && (mode == GameModeKind.FreePractice || RemainingTicks > 0);
+        public bool HasHeldBall => held && !finished && !between && (mode == GameModeKind.FreePractice || mode == GameModeKind.PercentBattle || RemainingTicks > 0);
         public bool ReleasePending => pending.HasValue;
         public bool IsMoneyBallInHand => (HasHeldBall || ReleasePending) && NextShotIsMoneyBall;
         public bool BallInFlight => flights.Count != 0;
@@ -175,23 +195,60 @@ namespace AiBA.Gameplay
             this.mode = mode;
             ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
             random = new ShotRandom(seed);
+            oppRandom = new ShotRandom(seed ^ 0x9E3779B9u);
         }
 
         public void SetPracticeSpot(int spotIndex)
         {
-            if (mode != GameModeKind.FreePractice) return;
-            ActiveSpotIndex = ((spotIndex % ThreePointSpots.All.Length) + ThreePointSpots.All.Length) % ThreePointSpots.All.Length;
+            if (mode == GameModeKind.FreePractice)
+            {
+                ActiveSpotIndex = ((spotIndex % ThreePointSpots.All.Length) + ThreePointSpots.All.Length) % ThreePointSpots.All.Length;
+                return;
+            }
+            if (mode == GameModeKind.PercentBattle)
+                TrySetBattleSpot(spotIndex);
+        }
+
+        public bool TrySetBattleSpot(int spotIndex)
+        {
+            if (mode != GameModeKind.PercentBattle || finished || charging) return false;
+            RefreshBattleSpots();
+            int idx = ((spotIndex % PercentBattleSpots.All.Length) + PercentBattleSpots.All.Length) % PercentBattleSpots.All.Length;
+            if (!IsBattleSpotAvailable(idx)) return false;
+            ActiveSpotIndex = idx;
+            RackStock = idx < 5 ? Math.Max(1, battleSpotStock[idx]) : 1;
+            return true;
+        }
+
+        public bool TryJumpToSuperSpot()
+        {
+            return mode == GameModeKind.PercentBattle && SuperStock > 0 && TrySetBattleSpot(7);
+        }
+
+        public bool IsBattleSpotAvailable(int idx)
+        {
+            if (idx < 0 || idx >= PercentBattleSpots.All.Length) return false;
+            if (idx == 7) return SuperStock > 0;
+            if (idx < 5) return battleSpotStock[idx] > 0;
+            return simTick >= battleSpotReadyTick[idx];
         }
 
         private CourtPoint ActiveOrigin =>
-            mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
-                ? ThreePointSpots.Get(ActiveSpotIndex).Origin
-                : settings.Origin;
+            mode == GameModeKind.PercentBattle
+                ? PercentBattleSpots.Get(ActiveSpotIndex).Origin
+                : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                    ? ThreePointSpots.Get(ActiveSpotIndex).Origin
+                    : settings.Origin);
 
         private double ActiveFlightSeconds =>
-            mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+            mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
                 ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
                 : settings.FlightSeconds;
+
+        private double ActiveIdealPower =>
+            mode == GameModeKind.PercentBattle
+                ? PercentBattleSpots.Get(ActiveSpotIndex).IdealPower
+                : settings.IdealPower;
 
         public bool TryApply(RackRushCommand command)
         {
@@ -247,10 +304,17 @@ namespace AiBA.Gameplay
                 return;
             }
 
-            if (mode != GameModeKind.FreePractice && RemainingTicks > 0)
+            if (mode != GameModeKind.FreePractice && mode != GameModeKind.PercentBattle && RemainingTicks > 0)
             {
                 RemainingTicks--;
                 if (RemainingTicks == 0 && charging) QueueRelease();
+            }
+
+            if (mode == GameModeKind.PercentBattle)
+            {
+                RefreshBattleSpots();
+                AdvanceBattleOpponent();
+                if (finished) return;
             }
 
             if (pending is PendingRelease next && next.Tick <= simTick) Launch(next);
@@ -270,6 +334,12 @@ namespace AiBA.Gameplay
                         levelMakes++;
                         CurrentStreak++;
                         if (CurrentStreak > BestStreak) BestStreak = CurrentStreak;
+                        if (mode == GameModeKind.PercentBattle)
+                        {
+                            if (shot.Value >= 10) SuperStreak++;
+                            else SuperStreak = 0;
+                            CheckBattleSuperMilestones();
+                        }
                     }
                     else
                     {
@@ -281,8 +351,9 @@ namespace AiBA.Gameplay
                 else i++;
             }
 
-            if (mode == GameModeKind.RackRushSpeed100 && Score >= Speed100Target)
+            if ((mode == GameModeKind.RackRushSpeed100 || mode == GameModeKind.PercentBattle) && Score >= Speed100Target)
             {
+                Score = Math.Min(Score, BattleTarget);
                 FinishSingleStageRun(passed: true);
                 return;
             }
@@ -300,6 +371,20 @@ namespace AiBA.Gameplay
                 {
                     if (mode == GameModeKind.RackRushClassic) FinishLevel();
                     else FinishSingleStageRun(passed: mode == GameModeKind.ThreePointContest && Score >= LevelTarget);
+                }
+                return;
+            }
+
+            if (mode == GameModeKind.PercentBattle)
+            {
+                if (!held && pending == null && simTick >= nextPickup)
+                {
+                    AutoMoveBattleSpotIfNeeded();
+                    if (IsBattleSpotAvailable(ActiveSpotIndex))
+                    {
+                        if (ActiveSpotIndex == 7) SuperStock = 0;
+                        TakeBall();
+                    }
                 }
                 return;
             }
@@ -376,7 +461,25 @@ namespace AiBA.Gameplay
             lastEvent = 0;
             paused = finished = Completed = false;
             ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
+            OpponentScore = 0;
+            OpponentSpotIndex = 4;
+            SuperStock = 0;
+            SuperStreak = 0;
+            superSeenMe = 0;
+            superSeenOpp = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                battleSpotStock[i] = i < 5 ? RackCapacity : (i < 7 ? 1 : 0);
+                battleSpotReadyTick[i] = 0;
+            }
+            oppNextShotTick = difficulty switch
+            {
+                ShotDifficulty.Easy => 195,
+                ShotDifficulty.Hard => 132,
+                _ => 162
+            };
             random = new ShotRandom(seed);
+            oppRandom = new ShotRandom(seed ^ 0x9E3779B9u);
             flights.Clear();
             levels.Clear();
             notices.Clear();
@@ -413,6 +516,7 @@ namespace AiBA.Gameplay
         private bool NextShotIsMoneyBall => mode switch
         {
             GameModeKind.ThreePointContest => ActiveSpotIndex == ContestMoneyRack || (Attempts % RackCapacity) == (RackCapacity - 1),
+            GameModeKind.PercentBattle => ActiveSpotIndex >= 5,
             GameModeKind.FreePractice => false,
             _ => (levelAttempts + 1) % 5 == 0
         };
@@ -422,12 +526,135 @@ namespace AiBA.Gameplay
             int worth = mode switch
             {
                 GameModeKind.RackRushSpeed100 => NextShotIsMoneyBall ? 4 : 3,
+                GameModeKind.PercentBattle => PercentBattleSpots.Get(ActiveSpotIndex).Points,
                 GameModeKind.ThreePointContest => NextShotIsMoneyBall ? 2 : 1,
                 GameModeKind.FreePractice => 1,
                 _ => (NextShotIsMoneyBall ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0)
             };
+            if (mode == GameModeKind.PercentBattle)
+                ConsumeBattleSpotOnRelease(ActiveSpotIndex);
             pending = new PendingRelease(simTick + ReleaseDelayTicks, Power, worth);
             held = charging = false;
+        }
+
+        private void ConsumeBattleSpotOnRelease(int idx)
+        {
+            if (idx < 5)
+            {
+                battleSpotStock[idx] = Math.Max(0, battleSpotStock[idx] - 1);
+                if (battleSpotStock[idx] <= 0) battleSpotReadyTick[idx] = simTick + BattleReloadTicks;
+            }
+            else if (idx < 7)
+            {
+                battleSpotReadyTick[idx] = simTick + BattleReloadTicks;
+            }
+            else
+            {
+                SuperStock = 0;
+            }
+        }
+
+        private void RefreshBattleSpots()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                if (battleSpotStock[i] <= 0 && simTick >= battleSpotReadyTick[i])
+                {
+                    battleSpotStock[i] = RackCapacity;
+                    battleSpotReadyTick[i] = 0;
+                }
+            }
+        }
+
+        private void AutoMoveBattleSpotIfNeeded()
+        {
+            if (IsBattleSpotAvailable(ActiveSpotIndex)) return;
+            var cur = PercentBattleSpots.Get(ActiveSpotIndex).Origin;
+            int best = -1;
+            double bestDist = double.MaxValue;
+            for (int i = 0; i < PercentBattleSpots.All.Length; i++)
+            {
+                if (!IsBattleSpotAvailable(i)) continue;
+                var o = PercentBattleSpots.All[i].Origin;
+                double dx = o.x - cur.x, dz = o.z - cur.z;
+                double d = Math.Sqrt(dx * dx + dz * dz) + (i == 7 ? -0.2 : 0.0);
+                if (d < bestDist) { bestDist = d; best = i; }
+            }
+            if (best >= 0)
+            {
+                ActiveSpotIndex = best;
+                RackStock = best < 5 ? battleSpotStock[best] : 1;
+            }
+        }
+
+        private void CheckBattleSuperMilestones()
+        {
+            int me = Math.Min(Score, BattleTarget) / 10;
+            int opp = Math.Min(OpponentScore, BattleTarget) / 10;
+            if (me > superSeenMe) { superSeenMe = me; TryOpenSuperChance(); }
+            if (opp > superSeenOpp) { superSeenOpp = opp; TryOpenSuperChance(); }
+        }
+
+        private void TryOpenSuperChance()
+        {
+            if (finished || SuperStock >= 1) return;
+            if (SuperStreak >= SuperStreakMax)
+            {
+                SuperStreak = 0;
+                return;
+            }
+            SuperStock = 1;
+        }
+
+        private void AdvanceBattleOpponent()
+        {
+            if (simTick < oppNextShotTick || finished) return;
+            int interval = difficulty switch
+            {
+                ShotDifficulty.Easy => 195,
+                ShotDifficulty.Hard => 132,
+                _ => 162
+            };
+            oppNextShotTick = simTick + interval;
+
+            int pts;
+            double spotFactor;
+            if (SuperStock > 0 && oppRandom.Roll() < 0.45)
+            {
+                SuperStock = 0;
+                OpponentSpotIndex = 7;
+                pts = 10;
+                spotFactor = 0.34;
+            }
+            else if (oppRandom.Roll() < 0.22)
+            {
+                OpponentSpotIndex = oppRandom.Roll() < 0.5 ? 5 : 6;
+                pts = 5;
+                spotFactor = 0.64;
+            }
+            else
+            {
+                OpponentSpotIndex = (int)(oppRandom.Roll() * 5) % 5;
+                pts = 3;
+                spotFactor = 1.0;
+            }
+
+            double diffAi = difficulty switch
+            {
+                ShotDifficulty.Easy => -0.085,
+                ShotDifficulty.Hard => 0.055,
+                _ => 0.0
+            };
+            double baseProb = Math.Max(0.20, Math.Min(0.78, 0.36 + (95 - 85) * 0.02 + diffAi));
+            if (oppRandom.Roll() < baseProb * spotFactor)
+            {
+                OpponentScore = Math.Min(BattleTarget, OpponentScore + pts);
+                if (pts >= 10) SuperStreak++;
+                else SuperStreak = 0;
+                CheckBattleSuperMilestones();
+                if (OpponentScore >= BattleTarget)
+                    FinishSingleStageRun(passed: false);
+            }
         }
 
         private void Launch(PendingRelease next)
@@ -441,11 +668,12 @@ namespace AiBA.Gameplay
             var lateral = -.035 + random.Roll() * .07;
             var noise = random.Gaussian();
             var luck = random.Roll();
-            var powerError = (next.Power - settings.IdealPower) / Math.Max(.5, settings.SweetZone);
+            var idealPower = ActiveIdealPower;
+            var powerError = (next.Power - idealPower) / Math.Max(.5, settings.SweetZone);
             var origin = ActiveOrigin;
             var flightSeconds = ActiveFlightSeconds;
             var launch = launcher.Launch(origin, flightSeconds, powerError, lateral, noise, luck,
-                difficulty, new ShotMeter(next.Power, settings.IdealPower));
+                difficulty, new ShotMeter(next.Power, idealPower));
             var ball = IndoorBallFlight.Simulate(origin, launch.Velocity, launch.Spin);
             BallFlightEvent scoreEvent = null;
             var scoreKind = ball.Made ? BallEventKind.Made : BallEventKind.Decided;
