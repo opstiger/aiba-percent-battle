@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 5 | 0 | 7 | 71.4% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 **`Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 10 分节点中场球）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；余绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 10 | 1 | 15 | 66.7% | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter` 与 **`outdoorSunny`（霓虹·罪城街区）** 共 10 座球场均已完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 暂跳过；余 4 球场待迁 |
+| **B. 完整球场与场景** | 11 | 1 | 15 | 73.3% | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter`、`outdoorSunny` 与 **`flowerCourt`（鲜花·天山草甸）** 共 11 座球场均已完成代码级 1:1 复刻；`tokyoRooftop` 暂跳过；余 3 球场待迁 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **31** | **4** | **50** | **62.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **32** | **4** | **50** | **64.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -34,7 +34,7 @@
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
-| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Codex | **进行中（规则核）** | 已按冻结网页移植每日次数/弃赛/连胜幂等与每关分差、进球/罚球/加时结算规则；独立 Editor 检查已补。规则核未接入可玩场景，不计入骨架或 1:1 完成数。后续仍需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位、传球/抢断、时钟及完整结束/重试流程，并走同状态真机验收 |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 队友挡拆/传球 AI | **P1 扩展** | Codex | **进行中（规则核）** | 已按冻结网页移植 UTC 四关轮换、每日次数/弃赛/连胜幂等与每关分差、进球/罚球/加时结算规则；独立 C# 检查通过。规则核未接入可玩场景，不计入骨架或 1:1 完成数。后续仍需移植 `offball.js`、`sequence.js`、`squad.js` 多人跑位、传球/抢断、时钟及完整结束/重试流程，并走同状态真机验收 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `PanoramicSession` + iOS CoreMotion 陀螺仪 | **P2 扩展** | Antigravity | 待领取 | 需接入设备陀螺仪与绕三分线自由走位 |
 
 ---
@@ -47,7 +47,7 @@
 | `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` + 4 Built-in Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#c89c5e` 错缝硬枫木/酒红三秒区/标线、`#233142` (`2.5..26.5m`) 雾效、FBM 薄雾圆柱、3 束体积光柱、6 块免雾灯箱、3 块 `aiBA CLASSIC` 挡板、130 浮尘与平面地板倒影；正/侧视图与 `web_theater90s.png` 同机位对比通过 |
 | `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` + `MedCliffSky`/`MedCliffOcean`/`VertexColorTerrain` Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植天使之门老沥青球场（有机修补/柏油裂纹/掉漆白线）、加州钴蓝晴空卷云 Shader、太平洋丝绸涌浪海雾无缝融合 Shader、逆光斜向投影、起伏草坡/路缘石/剪影观众与圣佩德罗半山韩国友谊钟亭；正/侧视图与 `web_medcliff.png` 同机位对比通过 |
 | `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
-| `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
+| `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `VenuePresetManager(FlowerCourt)` + `SetMeadowProgress` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#5a7838` 天山草甸粉笔球场、起伏绿坡与连绵雪峰山脉网格、`#8a98a2` 高原云雾与 `SetMeadowProgress` “拨开云雾见日照金山”进度接口、高耸天山云杉林、高原野花丛、山石与风旗；正/侧视图与 `web_flowercourt.png` 对比通过 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `world-places.js`, `environments.js` | `VenuePresetManager(ViceStreet)` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#252938` 深炭蓝沥青球场与 `#d43b73` 罪城玫红三秒区、三面精细菱形铁丝网与青粉霓虹顶杆、迈阿密粉彩摩天楼群（粉/薄荷青/暖桃/深海蓝/薰衣草紫）与粉红商铺雨棚、左侧霓虹大巴/广告牌与场边观众；正/侧视图与 `web_outdoorsunny.png` 对比通过 |
 | `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `environments.js` | `VenuePresetManager(ShonanCoast)` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#6d8686/#5b7676` 海雾青灰水泥球场、放学时分金色斜阳与 `#d6cfb6` 夏末海雾、电线杆与三道垂弧架空线、人行道/公路/江之电铁道/沙滩海面、右侧三层日系校舍+菱形铁丝网+棕榈树、左侧校墙+暖光自动贩卖机；正/侧视图与 `web_shonancoast.png` 对比通过 |
 | `VEN-08` | `beachSunset`（夕阳 · 罪城海滩） | `world-places.js`, `environments.js` | `VenuePresetManager(BeachSunset)` + `BeachSunsetSky`/`BeachSunsetOcean` Shader | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#294152` 罪城青灰球场/`#db5478` 珊瑚粉三秒区/`#38929c` 蒂芙尼青罚球圈、粉紫晚霞火烧云 Shader、金波海浪 Shader、Ocean Drive 粉彩 Art Deco 酒店与霓虹条、粉青救生塔、火烈鸟群与远空巡航飞艇；正/侧视图与 `web_beachsunset.png` 对比通过 |

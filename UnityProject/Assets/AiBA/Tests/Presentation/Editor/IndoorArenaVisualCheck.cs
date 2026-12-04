@@ -70,6 +70,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.ViceStreet, "unity_outdoorsunny");
         }
 
+        public static void CaptureFlowerCourt1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.FlowerCourt, "unity_flowercourt");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

@@ -15,7 +15,8 @@ namespace AiBA.Presentation
         RainyCourt = 7,
         ArcticSnow = 8,
         SpanishQuarter = 9,
-        ViceStreet = 10
+        ViceStreet = 10,
+        FlowerCourt = 11
     }
 
     /// <summary>
@@ -48,6 +49,7 @@ namespace AiBA.Presentation
             VenuePresetKind.ArcticSnow => "Arctic Aurora",
             VenuePresetKind.SpanishQuarter => "Spanish Old Quarter",
             VenuePresetKind.ViceStreet => "Vice City Street",
+            VenuePresetKind.FlowerCourt => "Tianshan Meadow",
             _ => "Indoor Arena"
         };
 
@@ -75,6 +77,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.RainyCourt => VenuePresetKind.ArcticSnow,
                 VenuePresetKind.ArcticSnow => VenuePresetKind.SpanishQuarter,
                 VenuePresetKind.SpanishQuarter => VenuePresetKind.ViceStreet,
+                VenuePresetKind.ViceStreet => VenuePresetKind.FlowerCourt,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -148,6 +151,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.ViceStreet:
                     BuildViceStreetVenue();
+                    break;
+                case VenuePresetKind.FlowerCourt:
+                    BuildFlowerCourtVenue();
                     break;
             }
         }
@@ -865,6 +871,316 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        /// <summary>
+        /// Updates Tianshan Meadow progression ("拨开云雾见日照金山" — clearing alpine mist into golden alpenglow).
+        /// </summary>
+        public void SetMeadowProgress(float progress01)
+        {
+            if (ActiveVenue != VenuePresetKind.FlowerCourt) return;
+            float t = Mathf.Clamp01(progress01);
+            RenderSettings.fogColor = Color.Lerp(HexColor(0x8a98a2), HexColor(0xdcc29e), t);
+            RenderSettings.fogEndDistance = Mathf.Lerp(145f, 340f, t);
+        }
+
+        private void BuildFlowerCourtVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/meadow-court.js + meadow-weather.js (Tianshan Alpine Meadow)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x8a98a2);
+            RenderSettings.fogStartDistance = 16f;
+            RenderSettings.fogEndDistance = 175f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xa8bcc8) * 0.56f;
+            RenderSettings.ambientEquatorColor = HexColor(0xd4dce0) * 0.42f;
+            RenderSettings.ambientGroundColor = HexColor(0x4b6830) * 0.52f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x526270);
+                mainCam.farClipPlane = 420f;
+            }
+
+            Vector3 sunPos = new Vector3(18f, 22f, 10f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xf4f0e0);
+                    sun.intensity = 1.05f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.40f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x9ab8cc);
+                    fill.intensity = 0.24f;
+                }
+            }
+
+            // Lush alpine grass court with chalk markings
+            Texture2D courtTex = CourtTextureGenerator.GenerateFlowerCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.08f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x587638), 0f, 0.08f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_FlowerCourt_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Misty Tianshan Alpine Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x16222c));
+                skyMat.SetColor("_MidColor", HexColor(0x4b5d6a));
+                skyMat.SetColor("_HorizonColor", HexColor(0x8e9da6));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "TianshanSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 360f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Seamless Rolling Green Alpine Meadow Hills (VertexColorTerrain)
+            CreateBox(customVenueRoot.transform, "MeadowPlain", new Vector3(0f, -0.18f, -10f), new Vector3(180f, 0.20f, 180f), MakeMat(HexColor(0x567436), 0f, 0.08f));
+            BuildTianshanMeadowTerrain(customVenueRoot.transform);
+
+            // 3) Continuous Jagged Snow-Capped Tianshan Mountain Range rising behind the valley
+            Mesh coneMesh = BuildConeMesh(6);
+            venueMeshes.Add(coneMesh);
+            BuildTianshanMountainRange(customVenueRoot.transform);
+
+            // 4) Tall Dark Tianshan Spruces framing the meadow (leaving a clean alpine view behind hoop)
+            Material trunkMat = MakeMat(HexColor(0x46392c), 0f, 0.08f);
+            Material spruceDark = MakeMat(HexColor(0x1b3f24), 0f, 0.10f);
+            Material spruceMid = MakeMat(HexColor(0x275430), 0f, 0.10f);
+            void PlaceSpruce(string name, float x, float z, float h)
+            {
+                var p = new GameObject(name);
+                p.transform.SetParent(customVenueRoot.transform, false);
+                p.transform.position = new Vector3(x, 0f, z);
+                CreateBox(p.transform, "Trunk", new Vector3(0f, h * 0.30f, 0f), new Vector3(0.28f, h * 0.6f, 0.28f), trunkMat);
+                for (int k = 0; k < 5; k++)
+                {
+                    float r = h * (0.24f - k * 0.036f);
+                    float y = h * (0.18f + k * 0.16f);
+                    var tier = new GameObject($"Tier_{k}");
+                    tier.transform.SetParent(p.transform, false);
+                    tier.transform.localPosition = new Vector3(0f, y, 0f);
+                    tier.transform.localScale = new Vector3(r * 2f, h * 0.34f, r * 2f);
+                    tier.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                    var mr = tier.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = (k % 2 == 0) ? spruceDark : spruceMid;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+
+            var spruceSpots = new (float x, float z, float h)[]
+            {
+                (22f, -24f, 11.5f), (17.5f, -28f, 13.0f), (13.2f, -32f, 9.2f), (8.5f, -36f, 8.5f), (4.8f, -38f, 9.8f),
+                (-6.2f, -36f, 8.6f), (-10.8f, -31f, 10.4f), (-15.5f, -27f, 12.2f), (-20.5f, -23f, 11.0f),
+                (25f, -15f, 10.5f), (21f, -6f, 9.5f), (-24f, -14f, 10.8f), (-20f, -5f, 9.2f)
+            };
+            for (int i = 0; i < spruceSpots.Length; i++)
+            {
+                var sp = spruceSpots[i];
+                PlaceSpruce($"TianshanSpruce_{i}", sp.x, sp.z, sp.h);
+            }
+
+            // 5) Alpine Boulders, Wildflower Patches & Fluttering Wind Flags (matching web_flowercourt.png!)
+            Material boulderMat = MakeMat(HexColor(0x5c6466), 0f, 0.10f);
+            Material[] flowerMats =
+            {
+                MakeMat(HexColor(0xb46fd0), 0f, 0.15f),
+                MakeMat(HexColor(0xf4d03f), 0f, 0.15f),
+                MakeMat(HexColor(0xe87ea1), 0f, 0.15f),
+                MakeMat(HexColor(0xf4f6f0), 0f, 0.15f)
+            };
+            var rng = new System.Random(5102026);
+            for (int i = 0; i < 16; i++)
+            {
+                float side = (i % 2 == 0) ? 1f : -1f;
+                float bx = side * (11.5f + (float)rng.NextDouble() * 8f);
+                float bz = -16f + (float)rng.NextDouble() * 24f;
+                var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                rock.name = $"AlpineBoulder_{i}";
+                rock.transform.SetParent(customVenueRoot.transform, false);
+                rock.transform.position = new Vector3(bx, 0.32f, bz);
+                rock.transform.localScale = new Vector3(1.6f + (float)rng.NextDouble() * 1.4f, 0.72f, 1.3f + (float)rng.NextDouble() * 0.9f);
+                DestroyCollider(rock);
+                rock.GetComponent<Renderer>().sharedMaterial = boulderMat;
+            }
+            for (int i = 0; i < 72; i++)
+            {
+                float side = (i % 2 == 0) ? 1f : -1f;
+                float fx = side * (8.6f + (float)rng.NextDouble() * 11f);
+                float fz = -18f + (float)rng.NextDouble() * 28f;
+                CreateBox(customVenueRoot.transform, $"Wildflower_{i}", new Vector3(fx, 0.14f, fz), new Vector3(0.22f, 0.24f, 0.22f), flowerMats[i % flowerMats.Length]);
+            }
+
+            // Two wooden alpine wind/prayer flag poles flanking the court
+            Material flagCream = MakeMat(HexColor(0xeae6d8), 0f, 0.12f);
+            Material flagCoral = MakeMat(HexColor(0xd27a56), 0f, 0.12f);
+            foreach (float fx in new[] { 10.6f, -10.6f })
+            {
+                CreateBox(customVenueRoot.transform, $"FlagPole_{fx}", new Vector3(fx, 1.85f, -13.5f), new Vector3(0.10f, 3.7f, 0.10f), trunkMat);
+                CreateBox(customVenueRoot.transform, $"FlagTop_{fx}", new Vector3(fx - Mathf.Sign(fx) * 0.55f, 3.35f, -13.5f), new Vector3(1.1f, 0.26f, 0.05f), flagCream);
+                CreateBox(customVenueRoot.transform, $"FlagBot_{fx}", new Vector3(fx - Mathf.Sign(fx) * 0.55f, 3.04f, -13.5f), new Vector3(1.1f, 0.24f, 0.05f), fx > 0 ? flagCoral : spruceMid);
+            }
+        }
+
+        private void BuildTianshanMountainRange(Transform parent)
+        {
+            const int segs = 96;
+            const int rows = 8;
+            var verts = new List<Vector3>((segs + 1) * (rows + 1));
+            var cols = new List<Color>((segs + 1) * (rows + 1));
+            var tris = new List<int>(segs * rows * 6);
+
+            for (int r = 0; r <= rows; r++)
+            {
+                float rt = r / (float)rows;
+                float z = Mathf.Lerp(-82f, -155f, rt);
+                float env = Mathf.Sin(rt * Mathf.PI);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float st = s / (float)segs;
+                    float x = Mathf.Lerp(-165f, 165f, st);
+                    float ridge = Mathf.Abs(Mathf.Sin(st * 19f + 0.4f)) * 18f
+                                + Mathf.Abs(Mathf.Cos(st * 37f - 1.1f)) * 9.5f
+                                + Mathf.Sin(st * 7f) * 6.0f;
+                    float h = Mathf.Max(0f, (8f + ridge) * env) - 2f;
+                    verts.Add(new Vector3(x, h, z));
+                    float snowT = Mathf.InverseLerp(13f, 22f, h);
+                    Color rock = new Color(0.36f, 0.43f, 0.49f, 1f);
+                    Color snow = new Color(0.86f, 0.90f, 0.94f, 1f);
+                    cols.Add(Color.Lerp(rock, snow, snowT));
+                }
+            }
+
+            int stride = segs + 1;
+            for (int r = 0; r < rows; r++)
+                for (int s = 0; s < segs; s++)
+                {
+                    int i0 = r * stride + s;
+                    int i1 = i0 + 1;
+                    int i2 = (r + 1) * stride + s;
+                    int i3 = i2 + 1;
+                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                }
+
+            var mesh = new Mesh { name = "TianshanMountainsMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            venueMeshes.Add(mesh);
+
+            var go = new GameObject("TianshanMountainRange");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            Shader terrainShader = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("Standard");
+            var mat = new Material(terrainShader);
+            venueMaterials.Add(mat);
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private void BuildTianshanMeadowTerrain(Transform parent)
+        {
+            const int segs = 64;
+            const int rings = 12;
+            float rMin = 20f;
+            float rMax = 135f;
+
+            var verts = new List<Vector3>((segs + 1) * (rings + 1));
+            var cols = new List<Color>((segs + 1) * (rings + 1));
+            var tris = new List<int>(segs * rings * 6);
+
+            for (int r = 0; r <= rings; r++)
+            {
+                float rt = r / (float)rings;
+                float rad = Mathf.Lerp(rMin, rMax, rt * rt * 0.6f + rt * 0.4f);
+                float env = Mathf.Pow(rt, 1.15f);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float a = (s / (float)segs) * Mathf.PI * 2f;
+                    float x = Mathf.Cos(a) * rad;
+                    float z = Mathf.Sin(a) * rad - 8f;
+                    // Keep valley lower directly behind backboard (sin(a) ~ -1) so snow peaks show clearly
+                    float valleyMask = 1.0f - 0.55f * Mathf.Pow(Mathf.Max(0f, -Mathf.Sin(a)), 3f);
+                    float h = Mathf.Max(0f, (7.5f + 4.2f * Mathf.Sin(a * 3f + 0.4f) + 2.4f * Mathf.Cos(a * 7f)) * env * valleyMask) - 0.15f;
+                    verts.Add(new Vector3(x, h, z));
+                    float g = Mathf.Clamp01(0.42f + (h / 18f) * 0.16f + 0.05f * Mathf.Sin(a * 9f));
+                    cols.Add(new Color(g * 0.72f, g, g * 0.46f, 1f));
+                }
+            }
+
+            int stride = segs + 1;
+            for (int r = 0; r < rings; r++)
+                for (int s = 0; s < segs; s++)
+                {
+                    int i0 = r * stride + s;
+                    int i1 = i0 + 1;
+                    int i2 = (r + 1) * stride + s;
+                    int i3 = i2 + 1;
+                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                }
+
+            var mesh = new Mesh { name = "TianshanMeadowMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            venueMeshes.Add(mesh);
+
+            var go = new GameObject("TianshanMeadowHills");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            Shader terrainShader = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("Standard");
+            var mat = new Material(terrainShader);
+            venueMaterials.Add(mat);
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
         }
 
         private void BuildViceStreetVenue()

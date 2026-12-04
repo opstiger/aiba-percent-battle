@@ -457,6 +457,71 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/meadow-court.js flowerCourt (Tianshan Alpine Meadow):
+        /// Lush alpine meadow turf (#5a7838) with natural grass mottling, worn dirt paths,
+        /// and soft chalk court markings (#d8dcc8) painted directly onto the grass.
+        /// </summary>
+        public static Texture2D GenerateFlowerCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x3a91e74bu);
+
+            var fieldCol = new Color32(90, 120, 56, 255); // #5a7838
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Organic meadow grass & sunlit clover mottling
+            for (int i = 0; i < 95; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.1f + rng.Next() * 3.4f) * pxPerMeterX;
+                bool light = rng.Next() < 0.55f;
+                BlendRadial(buf, cx, cy, rad, light ? (byte)118 : (byte)64, light ? (byte)148 : (byte)92, light ? (byte)70 : (byte)42, 0.11f + rng.Next() * 0.08f);
+            }
+
+            // Soft worn chalk lines on meadow grass (#d8dcc8)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.4f, 216, 220, 200, 0.72f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 216, 220, 200, 0.68f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 216, 220, 200, 0.68f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 216, 220, 200, 0.72f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 216, 220, 200, 0.72f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 216, 220, 200, 0.56f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 216, 220, 200, 0.70f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.4f, 216, 220, 200, 0.74f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.4f, 216, 220, 200, 0.74f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.4f, 216, 220, 200, 0.74f, false);
+
+            // Grass blade texture grain
+            for (int i = 0; i < 32000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.48f;
+                BlendPixel(buf, px, py, light ? (byte)138 : (byte)48, light ? (byte)166 : (byte)74, light ? (byte)80 : (byte)32, 0.12f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-places.js outdoorSunny (Vice City Street):
         /// Dark charcoal-navy asphalt (#252938), hot Vice magenta-pink key (#d43b73),
         /// warm crisp lines (#f7efdc), speckled urban streetball wear.
