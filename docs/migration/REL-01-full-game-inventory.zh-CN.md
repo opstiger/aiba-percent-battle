@@ -19,9 +19,9 @@
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 4 | 0 | 7 | 57.1% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`（70s 5点25球+花球架）与 `Free Practice`（无计时5点切换）均已完成规则+5点位视觉+花球贴图 1:1 复刻并通过 `Core03ModesCheck`；余百分大战、绝杀时刻、全景投篮 |
 | **B. 完整球场与场景** | 3 | 1 | 15 | 20.0% | `indoor`（室内经典）、`theater90s`（复古剧院）与 `medCliff`（洛杉矶海崖）均已按冻结源码完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 待代码级 1:1 复刻；余 11 球场待迁 |
-| **C. 完整球员与动作资产** | 6 | 0 | 15 | 40.0% | `star30`、`nvidia23`（+晴子）及 Wave-1 四星（`jean`/`star8`/`star1`/`star15`）全部通过 `Wave1RosterVerificationCheck`（`soleErr=0.00m` + 准备/出手实景图目视验收 + 清除 `jean` 隐藏 `Icosphere` 辅助球）；余 9 组待迁 |
+| **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **18** | **4** | **50** | **36.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **23** | **4** | **50** | **46.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -71,11 +71,11 @@
 | `AVA-P04` | `star8`（8 号 · 全明星） | `assets/models/star8.glb` | `Resources/AiBA/Avatars/star8.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.92m 归正 + 实时换人通过 |
 | `AVA-P05` | `star1`（1 号 · 太阳） | `assets/models/star1.glb` | `Resources/AiBA/Avatars/star1.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.88m 归正 + 实时换人通过 |
 | `AVA-P06` | `star15`（15 号 · 猛龙） | `assets/models/star15.glb` | `Resources/AiBA/Avatars/star15.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.90m 归正 + 实时换人通过 |
-| `AVA-P07` | `star3`（3 号 · 雷霆） | `assets/models/star3.glb` | `Star3_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | Mixamo 写实球星 |
-| `AVA-P08` | `star30b`（30 号 · 勇士粉发） | `assets/models/star30b.glb` | `Star30b_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | `star30` 变体 |
-| `AVA-P09` | `husky`（5 号 · 哈士奇） | `assets/models/husky.glb` | `Husky_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | 吉祥物写实模型（FZ-03 已测） |
-| `AVA-P10` | `cat1`（1 号 · 猫吉祥物） | `assets/models/cat1.glb` | `Cat1_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | 吉祥物写实模型 |
-| `AVA-P11` | `mushroom`（77 号 · 金发蘑菇头舞王） | `assets/models/mushroom.glb` | `Mushroom_Avatar.prefab` | **P2 扩展** | Antigravity | 待领取 | 含专属蘑菇舞动画 |
+| `AVA-P07` | `star3`（3 号 · 雷霆） | `assets/models/star3.glb` | `Resources/AiBA/Avatars/star3.prefab`（69 骨） | **P1 扩展** | Antigravity | **完成** | 剥离 `Icosphere` + 1024 贴图 + 1.85m / `soleMinY=0.00m` 实景目视通过 |
+| `AVA-P08` | `star30b`（30 号 · 勇士粉发） | `assets/models/star30b.glb` | `Resources/AiBA/Avatars/star30b.prefab`（61 骨） | **P1 扩展** | Antigravity | **完成** | 剥离 `Icosphere` + 1024 贴图 + 1.86m / `soleMinY=0.00m` 实景目视通过 |
+| `AVA-P09` | `husky`（5 号 · 哈士奇） | `assets/models/husky.glb` | `Resources/AiBA/Avatars/husky.prefab`（39 骨） | **P1 扩展** | Antigravity | **完成** | 剥离 `Icosphere` + 1024 贴图 + 1.85m / `soleMinY=0.00m` 实景目视通过 |
+| `AVA-P10` | `cat1`（1 号 · 猫吉祥物） | `assets/models/cat1.glb` | `Resources/AiBA/Avatars/cat1.prefab`（39 骨） | **P1 扩展** | Antigravity | **完成** | 剥离 `Icosphere` + 1024 贴图 + 1.88m / `soleMinY=0.00m` 实景目视通过 |
+| `AVA-P11` | `mushroom`（77 号 · 金发蘑菇头舞王） | `assets/models/mushroom.glb` | `Resources/AiBA/Avatars/mushroom.prefab`（39 骨） | **P2 扩展** | Antigravity | **完成** | 剥离 `Icosphere` + 1024 贴图 + 1.85m / `soleMinY=0.00m` 实景目视通过 |
 | `AVA-P12` | 经典/WNBA 程序化球员组（17 人，含左手 `h13`） | `src/config.js` `CLASSIC_LEGENDS` + `player-kit.js` | `ProceduralLegendRig` + 17 组配置 | **P1 扩展** | Antigravity | 待领取 | 含 `nova24`、`curry`、`h13`(左手镜像)、`durant`、`doncic` 等 17 人 |
 | `AVA-P13` | 5 名封面传奇包（`k24`/`j23`/`a03`/`v15`/`t01`） | `src/assets-manifest.js` `coverStars` | `CoverStarsPack` | **P1 扩展** | Antigravity | 待领取 | 含封面图、轻量循环视频与专属出手曲线 |
 | `AVA-P14` | NPC 供球助理与观众席 | `passer_qingzi.glb` + `spectator_rig/sit/vat.glb` | `QingziAssistant` + `SpectatorCrowd` | **首发 P0** | Antigravity | 进行中 | `passer_qingzi` 已验收；观众席 VAT/Instanced 渲染待迁移 |

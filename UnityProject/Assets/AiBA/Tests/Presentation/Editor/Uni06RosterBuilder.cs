@@ -36,7 +36,12 @@ namespace AiBA.Tests.Presentation
             new StarSpec("jean", 1.90f, 0.36f, 1.00f),
             new StarSpec("star8", 1.92f, 0.37f, 0.90f),
             new StarSpec("star1", 1.88f, 0.35f, 1.00f),
-            new StarSpec("star15", 1.90f, 0.36f, 1.00f)
+            new StarSpec("star15", 1.90f, 0.36f, 1.00f),
+            new StarSpec("star3", 1.88f, 0.35f, 1.00f),
+            new StarSpec("star30b", 1.88f, 0.35f, 1.00f),
+            new StarSpec("husky", 1.86f, 0.38f, 1.00f),
+            new StarSpec("cat1", 1.86f, 0.37f, 1.00f),
+            new StarSpec("mushroom", 1.86f, 0.37f, 1.00f)
         };
 
         public static void BuildAll()

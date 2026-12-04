@@ -34,7 +34,7 @@ namespace AiBA.Tests.Presentation
             arena.SetTheaterMode(false);
             var switcher = tempGo.AddComponent<PlayerRosterSwitcher>();
 
-            int[] indices = { 2, 3, 4, 5 }; // jean, star8, star1, star15
+            int[] indices = { 2, 3, 4, 5, 6, 7, 8, 9, 10 }; // jean, star8, star1, star15, star3, star30b, husky, cat1, mushroom
             try
             {
                 foreach (int idx in indices)

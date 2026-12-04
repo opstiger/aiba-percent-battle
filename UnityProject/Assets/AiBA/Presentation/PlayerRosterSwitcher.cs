@@ -29,7 +29,12 @@ namespace AiBA.Presentation
             new RosterEntry("jean", "Jean #8 (T-Mac)"),
             new RosterEntry("star8", "Star #8 (All-Star)"),
             new RosterEntry("star1", "Star #1 (Suns)"),
-            new RosterEntry("star15", "Star #15 (Raptors)")
+            new RosterEntry("star15", "Star #15 (Raptors)"),
+            new RosterEntry("star3", "Star #3 (Thunder)"),
+            new RosterEntry("star30b", "Star #30b (Pink Hair)"),
+            new RosterEntry("husky", "Husky #5 (Celtics)"),
+            new RosterEntry("cat1", "Cat #1 (Mascot)"),
+            new RosterEntry("mushroom", "Mushroom #77 (Dancer)")
         };
 
         private int activeIndex;
