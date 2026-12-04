@@ -19,9 +19,9 @@
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
 | **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | **全部 14/14 座目标球场**（室内经典、复古剧院、洛杉矶海崖、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜）均已完成代码级 1:1 复刻并通过同机位对比；仅 `tokyoRooftop` 按指令暂跳过 |
-| **C. 完整球员与动作资产** | 13 | 0 | 15 | 86.7% | **11/11 写实球星与吉祥物** + **17 名经典/WNBA 程序化球员（含左手 `h13` 镜像）** + **5 名封面传奇（`k24`/`j23`/`a03`/`v15`/`t01` 专属出手曲线）** 均已完成 1:1 复刻与 0mm 接地验证；余观众席 VAT 与公共舞蹈动作包 |
+| **C. 完整球员与动作资产** | 14 | 0 | 15 | 93.3% | **11/11 写实球星与吉祥物** + **17 名经典/WNBA 程序化球员（含左手 `h13`）** + **5 名封面传奇** + **7 份公共跑动/倒步/扣篮/舞蹈动作 JSON 包** 已完成 1:1 复刻；仅余观众席 VAT/Instanced |
 | **D. 公共系统、平台与发布** | 7 | 3 | 13 | 53.8% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-11` 天气/月球 1/6G 物理修正与 **`SYS-08` 多机位与第一人称视角** 已验收；音频、震动、选场选人为首版待补全 |
-| **全游戏 1:1 迁移总计** | **41** | **4** | **50** | **82.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **42** | **4** | **50** | **84.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -79,7 +79,7 @@
 | `AVA-P12` | 经典/WNBA 程序化球员组（17 人，含左手 `h13`） | `src/config.js` `CLASSIC_LEGENDS` + `player-kit.js` | `LegendRosterCatalog(ClassicProcedural17)` + `ProceduralLegendRigBuilder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyLegendAndCoverRoster` PASS（全量 17 人精确配色/身高/出手曲线、左手 `h13` X 轴镜像与球架对侧翻转、0.000m 接地） |
 | `AVA-P13` | 5 名封面传奇包（`k24`/`j23`/`a03`/`v15`/`t01`） | `src/config.js` `SHOT_PROFILES` + `coverStars` | `LegendRosterCatalog(CoverStars5)` + `ProceduralLegendRigBuilder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyLegendAndCoverRoster` PASS（5 名封面传奇完整色板与专属 `speed/window/arc` 出手曲线） |
 | `AVA-P14` | NPC 供球助理与观众席 | `passer_qingzi.glb` + `spectator_rig/sit/vat.glb` | `QingziAssistant` + `SpectatorCrowd` | **首发 P0** | Antigravity | 进行中 | `passer_qingzi` 已验收；观众席 VAT/Instanced 渲染待迁移 |
-| `AVA-P15` | 公共跑动/倒步/扣篮/舞蹈动作包 | `assets/dance/*.json` + `tstage-motion-pack.js` | `AiBA/Content/Animations/` | **首发 P0** | Antigravity | 待领取 | `common_run`、`common_backstep`、`pregame_dunk_aj`、`nvidia23_kb_shot` 等 |
+| `AVA-P15` | 公共跑动/倒步/扣篮/舞蹈动作包 | `assets/dance/*.json` + `tstage-motion-pack.js` | `Resources/AiBA/Motions/*.json`（7 份全量）+ `MotionPackLibrary` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyMotionPackLibrary` PASS（全量导入 `common_run`、`common_backstep`、`pregame_dunk_aj`、`jean_tmac_shot`、`nvidia23_kb_shot`、`textmotion0_shot` 与 `dances.json` 7 份权威动作包并解析 22 根 Mixamo 骨骼帧头） |
 
 ---
 

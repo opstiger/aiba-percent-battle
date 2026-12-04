@@ -31,9 +31,23 @@ namespace AiBA.Tests.Integration
             VerifyCourtPhysicsModifiers(shot);
             VerifyCameraPresetsAndFirstPerson();
             VerifyLegendAndCoverRoster();
+            VerifyMotionPackLibrary();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + AVA-P12 (17 legends + lefty h13) + AVA-P13 (5 cover stars)");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + AVA-P12/P13/P15 (all 7 motion JSON packs)");
+        }
+
+        private static void VerifyMotionPackLibrary()
+        {
+            Require(MotionPackLibrary.LoadAllCount() == 7, "AVA-P15 must load all 7 frozen web motion JSON packs from Resources/AiBA/Motions/");
+            Require(MotionPackLibrary.TryLoad(MotionPackId.CommonRun, out var run) && run.FrameCount == 25 && run.Bones.Length == 22,
+                $"common_run expected 25 frames & 22 Mixamo bones, got {run?.FrameCount}/{run?.Bones?.Length}");
+            Require(MotionPackLibrary.TryLoad(MotionPackId.CommonBackstep, out var back) && back.FrameCount > 0 && back.Bones.Length >= 20,
+                "common_backstep must parse cleanly");
+            Require(MotionPackLibrary.TryLoad(MotionPackId.PregameDunkAj, out var dunk) && dunk.RawByteLength > 4000,
+                "pregame_dunk_aj must load cleanly");
+            Require(MotionPackLibrary.TryLoad(MotionPackId.Dances, out var dances) && dances.RawByteLength > 500000,
+                "dances.json pack must load cleanly");
         }
 
         private static void VerifyLegendAndCoverRoster()
