@@ -32,6 +32,16 @@ namespace AiBA.Tests.Presentation
 
         public static void CaptureMedCliff1To1()
         {
+            CaptureOutdoorVenue1To1(VenuePresetKind.MedCliff, "unity_medcliff");
+        }
+
+        public static void CaptureShonanCoast1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.ShonanCoast, "unity_shonancoast");
+        }
+
+        private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
+        {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var cam = Camera.main;
             if (cam == null) throw new InvalidOperationException("Main Camera missing");
@@ -39,25 +49,25 @@ namespace AiBA.Tests.Presentation
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/web-vs-unity"));
             Directory.CreateDirectory(outDir);
 
-            var tempGo = new GameObject("TempMedCliff1To1Runner");
+            var tempGo = new GameObject("TempOutdoor1To1Runner");
             var arena = tempGo.AddComponent<IndoorArenaAtmosphere>();
             arena.BuildIfNeeded();
             var mgr = tempGo.AddComponent<VenuePresetManager>();
-            mgr.ApplyVenue(VenuePresetKind.MedCliff);
+            mgr.ApplyVenue(preset);
 
             try
             {
                 cam.fieldOfView = 52f;
                 cam.transform.position = new Vector3(0f, 2.75f, 3.85f);
                 cam.transform.LookAt(new Vector3(0f, 2.05f, -7.8f), Vector3.up);
-                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_medcliff_top.png"));
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{prefix}_top.png"));
 
                 cam.fieldOfView = 54f;
                 cam.transform.position = new Vector3(8.2f, 3.2f, 2.2f);
                 cam.transform.LookAt(new Vector3(0f, 1.85f, -6.0f), Vector3.up);
-                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_medcliff_side.png"));
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{prefix}_side.png"));
 
-                Debug.Log($"[AiBA][VEN-03] PASS rendered unity_medcliff screenshots -> {outDir}");
+                Debug.Log($"[AiBA][VEN-1TO1] PASS rendered {prefix} screenshots -> {outDir}");
             }
             finally
             {

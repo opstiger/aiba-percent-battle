@@ -393,6 +393,127 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-places.js shonanCoast court:
+        /// Sea-sage concrete field (#6d8686), deeper slate-teal key (#5b7676), soft off-white lines (#eef0e8),
+        /// and fine coastal schoolyard concrete aggregate grain.
+        /// </summary>
+        public static Texture2D GenerateShonanCoastCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x63d1a82fu);
+
+            // Base sea-sage concrete (#6d8686)
+            var fieldCol = new Color32(109, 134, 134, 255);
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float farHoopZ = 17.49f;
+            float nearFT = nearBase + 5.79f;
+            float farFT = farBase - 5.79f;
+
+            // Deeper slate-teal painted key (#5b7676)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 91, 118, 118, 0.92f);
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(farFT)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(farBase)), 91, 118, 118, 0.72f);
+
+            // Soft coastal concrete mottling & high-traffic sneaker wear
+            for (int i = 0; i < 48; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.6f + rng.Next() * 4.0f) * pxPerMeterX;
+                bool light = rng.Next() < 0.5f;
+                BlendRadial(buf, cx, cy, rad, light ? (byte)154 : (byte)76, light ? (byte)166 : (byte)92, light ? (byte)160 : (byte)92, 0.07f + rng.Next() * 0.06f);
+            }
+            BlendRadial(buf, U(0f), V(nearBase + 2.2f), 2.5f * pxPerMeterX, 74, 92, 92, 0.16f);
+            BlendRadial(buf, U(0f), V(nearFT), 2.0f * pxPerMeterX, 74, 92, 92, 0.14f);
+
+            // Crisp off-white schoolyard lines (#eef0e8)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.4f, 238, 240, 232, 0.94f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.2f, 238, 240, 232, 0.88f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.2f, 238, 240, 232, 0.88f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.2f, 238, 240, 232, 0.94f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.2f, 238, 240, 232, 0.94f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 3.0f, 238, 240, 232, 0.82f, true);
+
+            float[] hashDz = { 2.13f, 2.44f, 3.35f, 4.27f };
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = side * 2.45f;
+                for (int h = 0; h < hashDz.Length; h++)
+                    DrawLine(buf, U(lx), V(nearBase + hashDz[h]), U(lx + side * 0.25f), V(nearBase + hashDz[h]), 3.0f, 238, 240, 232, 0.90f);
+            }
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 238, 240, 232, 0.88f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.4f, 238, 240, 232, 0.94f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.4f, 238, 240, 232, 0.94f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.4f, 238, 240, 232, 0.94f, false);
+
+            // Far halfcourt lines
+            DrawRectOutline(buf, U(-2.45f), V(farFT), U(2.45f), V(farBase), 2.8f, 226, 228, 222, 0.65f);
+            DrawArcWorld(buf, 0f, farFT, 1.8f, 0f, Mathf.PI * 2f, 48, 2.8f, 226, 228, 222, 0.65f, false);
+            float farJoin = farHoopZ - Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(farBase), U(-sideX), V(farJoin), 2.8f, 226, 228, 222, 0.65f);
+            DrawLine(buf, U(sideX), V(farBase), U(sideX), V(farJoin), 2.8f, 226, 228, 222, 0.65f);
+            DrawArcWorld(buf, 0f, farHoopZ, arcR, Mathf.Atan2(farJoin - farHoopZ, -sideX), Mathf.Atan2(farJoin - farHoopZ, sideX), 64, 2.8f, 226, 228, 222, 0.65f, false);
+
+            // Fine concrete grain over stripes
+            for (int i = 0; i < 26000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.5f;
+                BlendPixel(buf, px, py, light ? (byte)255 : (byte)28, light ? (byte)240 : (byte)32, light ? (byte)209 : (byte)29, 0.08f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Diamond chain-link wire mesh texture (world-places.js lines 1739-1743).
+        /// </summary>
+        public static Texture2D GenerateChainLinkFenceTexture()
+        {
+            const int s = 64;
+            var buf = new Color32[s * s];
+            var clear = new Color32(0, 0, 0, 0);
+            var wire = new Color32(214, 220, 214, 215);
+            for (int i = 0; i < buf.Length; i++) buf[i] = clear;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    int d1 = ((x - y) % 16 + 16) % 16;
+                    int d2 = ((x + y) % 16 + 16) % 16;
+                    if (d1 <= 1 || d2 <= 1) buf[y * s + x] = wire;
+                }
+            }
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Organic California coastal grass grain texture for VertexColorTerrain berm &amp; hills.
         /// </summary>
         public static Texture2D GenerateCoastalGrassTexture()

@@ -8,7 +8,8 @@ namespace AiBA.Presentation
         Indoor = 0,
         Theater90s = 1,
         MedCliff = 2,
-        TokyoRooftop = 3
+        TokyoRooftop = 3,
+        ShonanCoast = 4
     }
 
     /// <summary>
@@ -34,6 +35,7 @@ namespace AiBA.Presentation
             VenuePresetKind.Theater90s => "Theater 90s",
             VenuePresetKind.MedCliff => "LA Coastal Cliff",
             VenuePresetKind.TokyoRooftop => "Tokyo Night",
+            VenuePresetKind.ShonanCoast => "Shonan Coast",
             _ => "Indoor Arena"
         };
 
@@ -49,7 +51,15 @@ namespace AiBA.Presentation
 
         public void CycleVenue()
         {
-            ApplyVenue((VenuePresetKind)(((int)ActiveVenue + 1) % 4));
+            // Skip TokyoRooftop blockout in cycle; cycle all 4 code-level 1:1 venues
+            VenuePresetKind next = ActiveVenue switch
+            {
+                VenuePresetKind.Indoor => VenuePresetKind.Theater90s,
+                VenuePresetKind.Theater90s => VenuePresetKind.MedCliff,
+                VenuePresetKind.MedCliff => VenuePresetKind.ShonanCoast,
+                _ => VenuePresetKind.Indoor
+            };
+            ApplyVenue(next);
         }
 
         public void ApplyVenue(VenuePresetKind preset)
@@ -99,6 +109,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.TokyoRooftop:
                     BuildTokyoRooftopVenue();
+                    break;
+                case VenuePresetKind.ShonanCoast:
+                    BuildShonanCoastVenue();
                     break;
             }
         }
@@ -577,6 +590,261 @@ namespace AiBA.Presentation
             BuildTokyoTower(customVenueRoot.transform, new Vector3(17.2f, -4f, -23f), 6.4f, 23f, towerMidMat, magentaNeon, warmWindow, redBeacon);
             BuildTokyoTower(customVenueRoot.transform, new Vector3(-20.0f, -4f, -12f), 5.2f, 18f, towerMidMat, cyanNeon, warmWindow, redBeacon);
             BuildTokyoTower(customVenueRoot.transform, new Vector3(20.0f, -4f, -12f), 5.2f, 19f, towerDarkMat, magentaNeon, warmWindow, redBeacon);
+        }
+
+        private void BuildShonanCoastVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js lines 1127-1138 + src/rendering/world-places.js shonan(s, b)
+            const float WalkZ = -14.4f, RoadZ = -18.0f, PoleZ = -21.0f, RailZ = -23.4f, GuardZ = -26.4f, SeaY = -0.45f, ShoreZ = -40.0f;
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0xd6cfb6);
+            RenderSettings.fogStartDistance = 24f;
+            RenderSettings.fogEndDistance = 185f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xbcd6e4) * 0.52f;
+            RenderSettings.ambientEquatorColor = HexColor(0xf2e6cf) * 0.42f;
+            RenderSettings.ambientGroundColor = HexColor(0x6b6a5c) * 0.48f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x8fb6cd);
+                mainCam.farClipPlane = 320f;
+            }
+
+            // Late-summer golden after-school sun from sea side (+X in Unity)
+            Vector3 sunPos = new Vector3(34f, 9f, -16f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xffcf8a);
+                    sun.intensity = 1.05f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.45f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xbcd6e4);
+                    fill.intensity = 0.22f;
+                }
+            }
+
+            // Sea-sage schoolyard concrete court (#6d8686) & concrete apron (#9a9e97)
+            Texture2D courtTex = CourtTextureGenerator.GenerateShonanCoastCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.08f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x9a9e97), 0f, 0.06f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_ShonanCoast_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // Materials
+            Material concreteMat = MakeMat(HexColor(0x9a9e97), 0f, 0.08f);
+            Material walkMat = MakeMat(HexColor(0x8f938c), 0f, 0.08f);
+            Material curbMat = MakeMat(HexColor(0x7c8079), 0f, 0.08f);
+            Material railMetal = MakeMat(HexColor(0x9aa39c), 0.35f, 0.30f);
+            Material roadMat = MakeMat(HexColor(0x4a4f52), 0f, 0.12f);
+            Material roadLineMat = MakeMat(HexColor(0xd8d3bc), 0f, 0.10f);
+            Material ballastMat = MakeMat(HexColor(0x6b6459), 0f, 0.06f);
+            Material tieMat = MakeMat(HexColor(0x554a3d), 0f, 0.06f);
+            Material steelRailMat = MakeMat(HexColor(0x8e9297), 0.55f, 0.45f);
+            Material poleMat = MakeMat(HexColor(0x8d8577), 0f, 0.10f);
+            Material armMat = MakeMat(HexColor(0x6f675c), 0.1f, 0.15f);
+            Material insulatorMat = MakeMat(HexColor(0x51595c), 0.2f, 0.25f);
+            Material cableMat = MakeMat(HexColor(0x2f3438), 0.1f, 0.15f);
+            Material seaMat = MakeMat(HexColor(0x2f6c8c), 0.05f, 0.35f);
+            Material foamMat = MakeMat(HexColor(0xbcd8dc), 0f, 0.15f);
+            Material sandDry1 = MakeMat(HexColor(0xdcd3ba), 0f, 0.06f);
+            Material sandDry2 = MakeMat(HexColor(0xd5cbb1), 0f, 0.06f);
+            Material sandWet = MakeMat(HexColor(0xbcae92), 0f, 0.14f);
+
+            // 1) Sagami Bay Ocean + Tiered Beach + White Foam Lines (world-places.js:1589-1605)
+            CreateBox(customVenueRoot.transform, "SchoolyardGround", new Vector3(0f, -0.14f, 4f), new Vector3(170f, 0.12f, 42f), concreteMat);
+            CreateBox(customVenueRoot.transform, "SagamiBayOcean", new Vector3(0f, SeaY, ShoreZ - 120f), new Vector3(460f, 0.10f, 240f), seaMat);
+            for (int i = 0; i < 5; i++)
+            {
+                float z0 = GuardZ - 1.4f - i * 2.4f;
+                CreateBox(customVenueRoot.transform, $"BeachStrip_{i}", new Vector3(0f, -0.05f - (i / 4f) * 0.05f, z0), new Vector3(180f, 0.12f, 2.5f), i % 2 == 0 ? sandDry2 : sandDry1);
+            }
+            CreateBox(customVenueRoot.transform, "BeachWetSand", new Vector3(0f, -0.22f, ShoreZ + 1.2f), new Vector3(180f, 0.12f, 5.5f), sandWet);
+            for (int i = 0; i < 12; i++)
+                for (int j = 0; j < 3; j++)
+                    CreateBox(customVenueRoot.transform, $"Foam_{i}_{j}", new Vector3(-66f + i * 13f + (j % 2) * 5f, SeaY + 0.07f, ShoreZ - 4f - j * 12f), new Vector3(11f, 0.03f, 0.16f), foamMat);
+
+            // 2) Sidewalk + Low Guardrail + Coastal Road + Enoden Railroad (world-places.js:1615-1670)
+            CreateBox(customVenueRoot.transform, "Sidewalk", new Vector3(0f, 0.06f, WalkZ), new Vector3(170f, 0.26f, 1.9f), walkMat);
+            CreateBox(customVenueRoot.transform, "SidewalkCurb", new Vector3(0f, 0.05f, WalkZ - 1.05f), new Vector3(170f, 0.24f, 0.24f), curbMat);
+            for (float x = -48f; x <= 48f; x += 2.4f)
+                CreateBox(customVenueRoot.transform, $"WalkPost_{x:F0}", new Vector3(x, 0.62f, WalkZ - 1.2f), new Vector3(0.09f, 0.86f, 0.09f), railMetal);
+            CreateBox(customVenueRoot.transform, "WalkRailTop", new Vector3(0f, 1.02f, WalkZ - 1.2f), new Vector3(140f, 0.07f, 0.07f), railMetal);
+            CreateBox(customVenueRoot.transform, "WalkRailMid", new Vector3(0f, 0.62f, WalkZ - 1.2f), new Vector3(140f, 0.07f, 0.07f), railMetal);
+
+            CreateBox(customVenueRoot.transform, "CoastalRoad", new Vector3(0f, -0.04f, RoadZ), new Vector3(180f, 0.08f, 5.2f), roadMat);
+            for (float x = -60f; x <= 60f; x += 5f)
+                CreateBox(customVenueRoot.transform, $"RoadDash_{x:F0}", new Vector3(x, 0.012f, RoadZ), new Vector3(2.1f, 0.012f, 0.10f), roadLineMat);
+            CreateBox(customVenueRoot.transform, "RoadEdgeN", new Vector3(0f, 0.012f, RoadZ - 2.5f), new Vector3(180f, 0.012f, 0.12f), roadLineMat);
+            CreateBox(customVenueRoot.transform, "RoadEdgeS", new Vector3(0f, 0.012f, RoadZ + 2.5f), new Vector3(180f, 0.012f, 0.12f), roadLineMat);
+
+            CreateBox(customVenueRoot.transform, "RailBallast", new Vector3(0f, 0.10f, RailZ), new Vector3(180f, 0.20f, 4.0f), ballastMat);
+            for (float x = -56f; x <= 56f; x += 1.2f)
+                CreateBox(customVenueRoot.transform, $"RailTie_{x:F0}", new Vector3(x, 0.21f, RailZ), new Vector3(0.26f, 0.09f, 2.9f), tieMat);
+            CreateBox(customVenueRoot.transform, "SteelRail1", new Vector3(0f, 0.29f, RailZ - 0.72f), new Vector3(180f, 0.10f, 0.11f), steelRailMat);
+            CreateBox(customVenueRoot.transform, "SteelRail2", new Vector3(0f, 0.29f, RailZ + 0.72f), new Vector3(180f, 0.10f, 0.11f), steelRailMat);
+            CreateBox(customVenueRoot.transform, "SeaGuardTop", new Vector3(0f, 0.56f, GuardZ), new Vector3(160f, 0.06f, 0.06f), railMetal);
+            CreateBox(customVenueRoot.transform, "SeaGuardMid", new Vector3(0f, 0.30f, GuardZ), new Vector3(160f, 0.06f, 0.06f), railMetal);
+
+            // 3) Signature Utility Poles + 3 Sagging Catenary Overhead Cables (world-places.js:1633-1664)
+            var polePositions = new List<(float x, float h)>();
+            for (int i = 0; i < 9; i++)
+            {
+                float px = -60f + i * 15f;
+                float ph = 9.7f + ((i * 37) % 10) * 0.12f;
+                CreateBox(customVenueRoot.transform, $"UtilityPole_{i}", new Vector3(px, ph * 0.5f, PoleZ), new Vector3(0.30f, ph, 0.30f), poleMat);
+                CreateBox(customVenueRoot.transform, $"CrossArm1_{i}", new Vector3(px, ph - 0.5f, PoleZ), new Vector3(0.13f, 0.11f, 2.6f), armMat);
+                CreateBox(customVenueRoot.transform, $"CrossArm2_{i}", new Vector3(px, ph - 1.5f, PoleZ), new Vector3(0.13f, 0.11f, 2.0f), armMat);
+                CreateBox(customVenueRoot.transform, $"InsA_{i}", new Vector3(px, ph - 0.34f, PoleZ - 1.1f), new Vector3(0.13f, 0.28f, 0.13f), insulatorMat);
+                CreateBox(customVenueRoot.transform, $"InsB_{i}", new Vector3(px, ph - 0.34f, PoleZ + 1.1f), new Vector3(0.13f, 0.28f, 0.13f), insulatorMat);
+                CreateBox(customVenueRoot.transform, $"InsC_{i}", new Vector3(px, ph - 1.34f, PoleZ), new Vector3(0.13f, 0.28f, 0.13f), insulatorMat);
+                polePositions.Add((px, ph));
+            }
+            var cableOffsets = new (float dz, float ly)[] { (-1.1f, 0.34f), (1.1f, 0.34f), (0f, 1.34f) };
+            for (int i = 0; i + 1 < polePositions.Count; i++)
+            {
+                var a = polePositions[i];
+                var c = polePositions[i + 1];
+                foreach (var co in cableOffsets)
+                {
+                    BuildCatenaryCable(customVenueRoot.transform, $"Cable_{i}_{co.dz:F1}",
+                        new Vector3(a.x, a.h - co.ly, PoleZ + co.dz),
+                        new Vector3(c.x, c.h - co.ly, PoleZ + co.dz), 0.65f, 0.045f, cableMat);
+                }
+            }
+
+            // 4) Right Side (-X in Unity = screen RIGHT): 3-Story Japanese Schoolhouse + Chain-Link Fence + Palm Tree
+            Material wallCream = MakeMat(HexColor(0xcfcabb), 0f, 0.10f);
+            Material roofCap = MakeMat(HexColor(0xb6b1a2), 0f, 0.12f);
+            Material balconyMat = MakeMat(HexColor(0xdad5c6), 0f, 0.10f);
+            Material winGlass = MakeMat(HexColor(0x5b7480), 0.2f, 0.55f);
+            Material winLintel = MakeMat(HexColor(0xe6e2d4), 0f, 0.12f);
+            float schX = -20f;
+            float[] segs = { -5f, 10f };
+            for (int seg = 0; seg < segs.Length; seg++)
+            {
+                float sz = segs[seg];
+                CreateBox(customVenueRoot.transform, $"SchoolBody_{seg}", new Vector3(schX, 5.75f, sz), new Vector3(13f, 11.5f, 15f), wallCream);
+                CreateBox(customVenueRoot.transform, $"SchoolRoof_{seg}", new Vector3(schX, 11.85f, sz), new Vector3(13.5f, 0.7f, 15.5f), roofCap);
+                for (int f = 0; f < 3; f++)
+                {
+                    float fy = 1.9f + f * 3.4f;
+                    CreateBox(customVenueRoot.transform, $"Balcony_{seg}_{f}", new Vector3(schX + 7.1f, fy - 1.5f, sz), new Vector3(1.3f, 0.18f, 15f), balconyMat);
+                    CreateBox(customVenueRoot.transform, $"BalRail_{seg}_{f}", new Vector3(schX + 6.55f, fy - 0.95f, sz), new Vector3(0.12f, 0.18f, 15f), railMetal);
+                    for (float dz = -6.2f; dz <= 6.2f; dz += 1.55f)
+                    {
+                        CreateBox(customVenueRoot.transform, $"Win_{seg}_{f}_{dz:F0}", new Vector3(schX + 6.48f, fy, sz + dz), new Vector3(0.08f, 1.5f, 1.32f), winGlass);
+                        CreateBox(customVenueRoot.transform, $"Lintel_{seg}_{f}_{dz:F0}", new Vector3(schX + 6.49f, fy + 0.86f, sz + dz), new Vector3(0.09f, 0.16f, 1.4f), winLintel);
+                    }
+                }
+            }
+
+            // 4m Chain-Link Fence along schoolyard side (FX = -10.6f)
+            const float fenceX = -10.6f, fz0 = -13.2f, fz1 = 22f, fh = 4.0f;
+            Material fencePostMat = MakeMat(HexColor(0x6c7169), 0.35f, 0.30f);
+            for (float z = fz0; z <= fz1; z += 2.6f)
+                CreateBox(customVenueRoot.transform, $"FencePost_{z:F0}", new Vector3(fenceX, fh * 0.5f, z), new Vector3(0.10f, fh, 0.10f), fencePostMat);
+            foreach (float ry in new[] { fh, fh * 0.52f, 0.16f })
+                CreateBox(customVenueRoot.transform, $"FenceRail_{ry:F1}", new Vector3(fenceX, ry, (fz0 + fz1) * 0.5f), new Vector3(0.07f, 0.07f, fz1 - fz0), railMetal);
+
+            Texture2D wireTex = CourtTextureGenerator.GenerateChainLinkFenceTexture();
+            venueTextures.Add(wireTex);
+            Shader fadeShader = Shader.Find("Standard");
+            if (fadeShader != null)
+            {
+                var wireMat = new Material(fadeShader) { mainTexture = wireTex, color = Color.white };
+                wireMat.SetFloat("_Mode", 1f); // Cutout
+                wireMat.SetFloat("_Cutoff", 0.35f);
+                wireMat.EnableKeyword("_ALPHATEST_ON");
+                wireMat.SetTextureScale("_MainTex", new Vector2(44f, 5f));
+                venueMaterials.Add(wireMat);
+                var fq = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                fq.name = "ChainLinkWirePanel";
+                fq.transform.SetParent(customVenueRoot.transform, false);
+                fq.transform.position = new Vector3(fenceX + 0.04f, fh * 0.5f, (fz0 + fz1) * 0.5f);
+                fq.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                fq.transform.localScale = new Vector3(fz1 - fz0, fh, 1f);
+                DestroyCollider(fq);
+                fq.GetComponent<Renderer>().sharedMaterial = wireMat;
+            }
+
+            // Coastal Palm Tree flanking the schoolhouse corner (matches web_shonancoast.png right edge)
+            Material trunkMat = MakeMat(HexColor(0x6e543a), 0f, 0.10f);
+            Material frondMat = MakeMat(HexColor(0x3b6334), 0f, 0.12f);
+            CreateBox(customVenueRoot.transform, "ShonanPalmTrunk", new Vector3(-11.2f, 3.1f, -8.5f), new Vector3(0.42f, 6.2f, 0.42f), trunkMat);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * Mathf.PI / 3f;
+                var frond = CreateBox(customVenueRoot.transform, $"PalmFrond_{i}",
+                    new Vector3(-11.2f + Mathf.Cos(a) * 1.4f, 6.1f, -8.5f + Mathf.Sin(a) * 1.4f),
+                    new Vector3(2.4f, 0.12f, 0.52f), frondMat);
+                frond.transform.rotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, -14f);
+            }
+
+            // 5) Left Side (+X in Unity = screen LEFT): School Wall + Open Gate + Warm Glowing Vending Machine
+            const float gx = 13.4f;
+            Material wallBeige = MakeMat(HexColor(0xc7c2b2), 0f, 0.10f);
+            Material wallCoping = MakeMat(HexColor(0x9c9789), 0f, 0.12f);
+            CreateBox(customVenueRoot.transform, "SchoolWallNorth", new Vector3(gx, 1.1f, -7.9f), new Vector3(0.4f, 2.2f, 10.6f), wallBeige);
+            CreateBox(customVenueRoot.transform, "SchoolWallCapN", new Vector3(gx, 2.28f, -7.9f), new Vector3(0.62f, 0.16f, 10.6f), wallCoping);
+            CreateBox(customVenueRoot.transform, "SchoolWallSouth", new Vector3(gx, 1.1f, 9.2f), new Vector3(0.4f, 2.2f, 11.6f), wallBeige);
+            CreateBox(customVenueRoot.transform, "GatePillar1", new Vector3(gx, 1.55f, -2.6f), new Vector3(0.72f, 3.1f, 0.72f), wallCream);
+            CreateBox(customVenueRoot.transform, "GatePillar2", new Vector3(gx, 1.55f, 3.4f), new Vector3(0.72f, 3.1f, 0.72f), wallCream);
+
+            // Glowing Japanese roadside vending machine facing court
+            Material vendBody = MakeMat(HexColor(0x2b3138), 0.2f, 0.25f);
+            Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
+            CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
+            CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildCatenaryCable(Transform parent, string name, Vector3 a, Vector3 b, float sag, float radius, Material mat)
+        {
+            const int segs = 16;
+            for (int i = 0; i < segs; i++)
+            {
+                float t0 = i / (float)segs;
+                float t1 = (i + 1) / (float)segs;
+                Vector3 p0 = Vector3.Lerp(a, b, t0) - Vector3.up * (4f * sag * t0 * (1f - t0));
+                Vector3 p1 = Vector3.Lerp(a, b, t1) - Vector3.up * (4f * sag * t1 * (1f - t1));
+                Vector3 mid = (p0 + p1) * 0.5f;
+                Vector3 dir = p1 - p0;
+                var seg = CreateBox(parent, $"{name}_{i}", mid, new Vector3(radius * 2f, radius * 2f, dir.magnitude + 0.04f), mat);
+                if (dir.sqrMagnitude > 1e-6f) seg.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            }
         }
 
         private void BuildTokyoTower(Transform parent, Vector3 pos, float w, float h, Material bodyMat, Material accentMat, Material winMat, Material beaconMat)

@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 5 | 0 | 7 | 71.4% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 **`Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 10 分节点中场球）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；余绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 3 | 1 | 15 | 20.0% | `indoor`（室内经典）、`theater90s`（复古剧院）与 `medCliff`（洛杉矶海崖）均已按冻结源码完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 待代码级 1:1 复刻；余 11 球场待迁 |
+| **B. 完整球场与场景** | 4 | 1 | 15 | 26.7% | `indoor`（室内经典）、`theater90s`（复古剧院）、`medCliff`（洛杉矶海崖）与 **`shonanCoast`（夏末·湘南海岸）** 均已完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 暂跳过；余 10 球场待迁 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **24** | **4** | **50** | **48.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **25** | **4** | **50** | **50.0%** | **正式突破半程 50%！另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -49,7 +49,7 @@
 | `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `environments.js`, `props.js` | `ViceStreet.unity` | **P1 扩展** | Antigravity | 待领取 | 棕榈、霓虹街区、户外沥青球场 |
-| `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `world-life.js` | `ShonanCoast.unity` | **P1 扩展** | Antigravity | 待领取 | 海岸铁路与夏末海天薄雾 |
+| `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `environments.js` | `VenuePresetManager(ShonanCoast)` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#6d8686/#5b7676` 海雾青灰水泥球场、放学时分金色斜阳与 `#d6cfb6` 夏末海雾、电线杆与三道垂弧架空线、人行道/公路/江之电铁道/沙滩海面、右侧三层日系校舍+菱形铁丝网+棕榈树、左侧校墙+暖光自动贩卖机；正/侧视图与 `web_shonancoast.png` 对比通过 |
 | `VEN-08` | `beachSunset`（夕阳 · 罪城海滩） | `environments.js` | `BeachSunset.unity` | **P1 扩展** | Antigravity | 待领取 | 暖金夕阳海面与沙滩球场 |
 | `VEN-09` | `rainyCourt`（雨天 · 京都雨巷） | `environments.js`, `grade.js` | `KyotoRain.unity` | **P1 扩展** | Antigravity | 待领取 | 雨滴粒子、湿滑地面反光、雨天物理修正 |
 | `VEN-10` | `walkingCastle`（风行 · 哈尔的移动城堡） | `walking-castle.js`, `environment-craft.js` | `WalkingCastle.unity` | **P2 扩展** | Antigravity | 待领取 | 风格化手工拼装金属机械堡与草原云海 |
