@@ -76,7 +76,8 @@ namespace AiBA.Presentation
             {
                 VenuePresetKind.Indoor => VenuePresetKind.Theater90s,
                 VenuePresetKind.Theater90s => VenuePresetKind.MedCliff,
-                VenuePresetKind.MedCliff => VenuePresetKind.ShonanCoast,
+                VenuePresetKind.MedCliff => VenuePresetKind.TokyoRooftop,
+                VenuePresetKind.TokyoRooftop => VenuePresetKind.ShonanCoast,
                 VenuePresetKind.ShonanCoast => VenuePresetKind.BeachSunset,
                 VenuePresetKind.BeachSunset => VenuePresetKind.LunarCrater,
                 VenuePresetKind.LunarCrater => VenuePresetKind.RainyCourt,
@@ -599,57 +600,268 @@ namespace AiBA.Presentation
 
         private void BuildTokyoRooftopVenue()
         {
-            Color nightFog = new Color(0.05f, 0.08f, 0.16f);
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1086-1102 + src/rendering/world-wonders.js tokyo(s, b)
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = nightFog;
-            RenderSettings.fogStartDistance = 7.0f;
-            RenderSettings.fogEndDistance = 58.0f;
-            RenderSettings.ambientLight = new Color(0.24f, 0.28f, 0.38f);
+            RenderSettings.fogColor = HexColor(0x13223d);
+            RenderSettings.fogStartDistance = 18f;
+            RenderSettings.fogEndDistance = 420f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x6d89bd) * 0.50f;
+            RenderSettings.ambientEquatorColor = HexColor(0x8498bd) * 0.38f;
+            RenderSettings.ambientGroundColor = HexColor(0x23293a) * 0.48f;
+
             if (mainCam != null)
             {
                 mainCam.clearFlags = CameraClearFlags.SolidColor;
-                mainCam.backgroundColor = new Color(0.04f, 0.06f, 0.13f);
+                mainCam.backgroundColor = HexColor(0x040916);
+                mainCam.farClipPlane = 640f;
             }
 
-            customVenueRoot = new GameObject("Venue_TokyoRooftop");
+            // Crisp warm rooftop floodlight sun (environments.js:1091, X negated)
+            Vector3 sunPos = new Vector3(14f, 21f, 8f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xffe8c8);
+                    sun.intensity = 1.15f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.46f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x6d89bd);
+                    fill.intensity = 0.22f;
+                }
+            }
+
+            // Dark slate-navy rooftop court (#252c38) + Tokyo crimson key (#b8382c)
+            Texture2D courtTex = CourtTextureGenerator.GenerateTokyoRooftopCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.08f, 0.46f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x1d222b), 0.06f, 0.36f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_TokyoRooftop_1To1");
             customVenueRoot.transform.SetParent(transform, false);
 
-            // Crisp rooftop floodlight
-            var floodGo = new GameObject("TokyoRooftopFlood");
-            floodGo.transform.SetParent(customVenueRoot.transform, false);
-            floodGo.transform.position = new Vector3(0f, 9.2f, -1.5f);
-            floodGo.transform.rotation = Quaternion.Euler(72f, 0f, 0f);
-            var flood = floodGo.AddComponent<Light>();
-            flood.type = LightType.Spot;
-            flood.color = new Color(0.88f, 0.94f, 1.0f);
-            flood.intensity = 4.2f;
-            flood.range = 28f;
-            flood.spotAngle = 86f;
-            flood.shadows = LightShadows.None;
+            // 1) Deep Tokyo Night Sky Dome with subtle urban horizon glow
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x02060e));
+                skyMat.SetColor("_MidColor", HexColor(0x0a172b));
+                skyMat.SetColor("_HorizonColor", HexColor(0x1b3052));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "TokyoNightSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 540f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
 
-            Material parapetMat = MakeMat(new Color(0.18f, 0.20f, 0.25f), 0.2f, 0.25f);
-            Material towerDarkMat = MakeMat(new Color(0.09f, 0.12f, 0.19f), 0.35f, 0.45f);
-            Material towerMidMat = MakeMat(new Color(0.13f, 0.16f, 0.24f), 0.30f, 0.40f);
-            Material cyanNeon = MakeEmissiveMat(new Color(0.20f, 0.86f, 1.0f), new Color(0.18f, 0.82f, 1.0f) * 1.4f);
-            Material magentaNeon = MakeEmissiveMat(new Color(0.96f, 0.26f, 0.62f), new Color(0.92f, 0.22f, 0.56f) * 1.25f);
-            Material warmWindow = MakeEmissiveMat(new Color(1.0f, 0.88f, 0.62f), new Color(1.0f, 0.82f, 0.48f) * 1.1f);
-            Material redBeacon = MakeEmissiveMat(new Color(1.0f, 0.20f, 0.20f), new Color(1.0f, 0.15f, 0.15f) * 1.8f);
+            // 2) Rooftop Concrete Coping, Frameless Tempered Glass Parapet (railH=1.18m) & Red Corner Aviation Beacons
+            const float px = 15.6f, zMin = -12.8f, zMax = 24.8f, zMid = 6.0f, zLen = 37.6f, railH = 1.18f;
+            Material copingMat = MakeMat(HexColor(0x28303d), 0.25f, 0.30f);
+            Material postMat = MakeMat(HexColor(0x3a4454), 0.45f, 0.40f);
+            Material railMat = MakeMat(HexColor(0x4c586b), 0.55f, 0.50f);
+            Material floodPoleMat = MakeMat(HexColor(0x242b38), 0.40f, 0.35f);
+            Material floodGlowMat = MakeEmissiveMat(HexColor(0xfff6e5), HexColor(0xfff2d6) * 1.25f);
+            Material redBeaconMat = MakeEmissiveMat(HexColor(0xff2820), HexColor(0xff241a) * 1.6f);
 
-            // Rooftop perimeter concrete parapet & neon courtside accent rails
-            CreateBox(customVenueRoot.transform, "ParapetRear", new Vector3(0f, 0.55f, -10.4f), new Vector3(20.4f, 1.10f, 0.45f), parapetMat);
-            CreateBox(customVenueRoot.transform, "ParapetLeft", new Vector3(-9.9f, 0.55f, -2.5f), new Vector3(0.45f, 1.10f, 16.2f), parapetMat);
-            CreateBox(customVenueRoot.transform, "ParapetRight", new Vector3(9.9f, 0.55f, -2.5f), new Vector3(0.45f, 1.10f, 16.2f), parapetMat);
-            CreateBox(customVenueRoot.transform, "NeonStripLeft", new Vector3(-9.65f, 0.96f, -2.5f), new Vector3(0.06f, 0.08f, 15.6f), cyanNeon);
-            CreateBox(customVenueRoot.transform, "NeonStripRight", new Vector3(9.65f, 0.96f, -2.5f), new Vector3(0.06f, 0.08f, 15.6f), magentaNeon);
+            CreateBox(customVenueRoot.transform, "RooftopAbyssTower", new Vector3(0f, -34.25f, 6f), new Vector3(31.6f, 68.1f, 38.0f), MakeMat(HexColor(0x161b24), 0.2f, 0.2f));
+            CreateBox(customVenueRoot.transform, "CopingBack", new Vector3(0f, 0.11f, zMin), new Vector3(px * 2f + 0.4f, 0.24f, 0.38f), copingMat);
+            CreateBox(customVenueRoot.transform, "CopingLeft", new Vector3(px, 0.11f, zMid), new Vector3(0.38f, 0.24f, zLen + 0.4f), copingMat);
+            CreateBox(customVenueRoot.transform, "CopingRight", new Vector3(-px, 0.11f, zMid), new Vector3(0.38f, 0.24f, zLen + 0.4f), copingMat);
 
-            // Multi-tier Tokyo skyscraper skyline flanking left & right (leaving clear night-sky negative space behind hoop!)
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(-16.5f, -4f, -24f), 6.2f, 22f, towerDarkMat, cyanNeon, warmWindow, redBeacon);
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(-9.8f, -5f, -31f), 5.4f, 26f, towerMidMat, magentaNeon, warmWindow, redBeacon);
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(10.2f, -5f, -30f), 5.8f, 25f, towerDarkMat, cyanNeon, warmWindow, redBeacon);
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(17.2f, -4f, -23f), 6.4f, 23f, towerMidMat, magentaNeon, warmWindow, redBeacon);
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(-20.0f, -4f, -12f), 5.2f, 18f, towerMidMat, cyanNeon, warmWindow, redBeacon);
-            BuildTokyoTower(customVenueRoot.transform, new Vector3(20.0f, -4f, -12f), 5.2f, 19f, towerDarkMat, magentaNeon, warmWindow, redBeacon);
+            for (float x = -px; x <= px + 0.05f; x += 3.9f)
+                CreateBox(customVenueRoot.transform, $"GlassPostB_{x:F1}", new Vector3(x, 0.68f, zMin), new Vector3(0.07f, 0.96f, 0.07f), postMat);
+            for (float z = zMin + 3.8f; z < zMax - 0.5f; z += 3.8f)
+            {
+                CreateBox(customVenueRoot.transform, $"GlassPostL_{z:F1}", new Vector3(px, 0.68f, z), new Vector3(0.07f, 0.96f, 0.07f), postMat);
+                CreateBox(customVenueRoot.transform, $"GlassPostR_{z:F1}", new Vector3(-px, 0.68f, z), new Vector3(0.07f, 0.96f, 0.07f), postMat);
+            }
+            CreateBox(customVenueRoot.transform, "HandrailBack", new Vector3(0f, railH, zMin), new Vector3(px * 2f + 0.16f, 0.055f, 0.09f), railMat);
+            CreateBox(customVenueRoot.transform, "HandrailLeft", new Vector3(px, railH, zMid), new Vector3(0.09f, 0.055f, zLen + 0.16f), railMat);
+            CreateBox(customVenueRoot.transform, "HandrailRight", new Vector3(-px, railH, zMid), new Vector3(0.09f, 0.055f, zLen + 0.16f), railMat);
+
+            // Translucent blue-tinted frameless tempered glass parapet
+            Material glassMat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Standard"));
+            glassMat.color = new Color(0.49f, 0.72f, 0.94f, 0.16f);
+            venueMaterials.Add(glassMat);
+            CreateBox(customVenueRoot.transform, "GlassPaneBack", new Vector3(0f, 0.68f, zMin), new Vector3(px * 2f - 0.1f, 0.90f, 0.03f), glassMat);
+            CreateBox(customVenueRoot.transform, "GlassPaneLeft", new Vector3(px, 0.68f, zMid), new Vector3(0.03f, 0.90f, zLen - 0.1f), glassMat);
+            CreateBox(customVenueRoot.transform, "GlassPaneRight", new Vector3(-px, 0.68f, zMid), new Vector3(0.03f, 0.90f, zLen - 0.1f), glassMat);
+
+            // 4 Stadium LED Floodlight Poles (x = ±13.6, z = -11.2 / 22.8, h = 7.6m) + Red Corner Aviation Beacons
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    float lx = sx * 13.6f, lz = sz < 0 ? -11.2f : 22.8f;
+                    CreateBox(customVenueRoot.transform, $"FloodPole_{sx}_{sz}", new Vector3(lx, 3.8f, lz), new Vector3(0.22f, 7.6f, 0.22f), floodPoleMat);
+                    CreateBox(customVenueRoot.transform, $"FloodHead_{sx}_{sz}", new Vector3(lx - sx * 0.22f, 7.55f, lz), new Vector3(0.55f, 0.26f, 0.78f), floodPoleMat);
+                    CreateBox(customVenueRoot.transform, $"FloodLED_{sx}_{sz}", new Vector3(lx - sx * 0.28f, 7.42f, lz), new Vector3(0.42f, 0.14f, 0.66f), floodGlowMat);
+                    CreateBox(customVenueRoot.transform, $"AviationBeacon_{sx}_{sz}", new Vector3(sx * (px - 0.1f), 1.38f, sz < 0 ? zMin : zMax), Vector3.one * 0.28f, redBeaconMat);
+                }
+            }
+
+            // 3) Procedural Illuminated Tokyo Skyscraper Skyline (office ice-cyan + residential amber + mixed neon)
+            Material[] facadeMats =
+            {
+                MakeTokyoFacadeMaterial(0, 101), // Office: ice-cyan / white horizontal bands
+                MakeTokyoFacadeMaterial(1, 202), // Residential/Hotel: warm amber / gold scattered lights
+                MakeTokyoFacadeMaterial(2, 303)  // Mixed Shibuya/Roppongi neon accents
+            };
+
+            var skylineSpecs = new (float x, float z, float w, float h, float d, int style)[]
+            {
+                // Left dense Roppongi/Shinjuku skyscraper cluster (matching web_tokyorooftop.png!)
+                (82f, -110f, 18f, 52f, 16f, 0), (62f, -95f, 16f, 44f, 16f, 1), (46f, -118f, 20f, 68f, 18f, 0),
+                (30f, -108f, 17f, 62f, 16f, 0), (16f, -124f, 18f, 48f, 16f, 1), (56f, -145f, 22f, 76f, 20f, 0),
+                (38f, -142f, 18f, 72f, 18f, 2), (22f, -86f, 14f, 32f, 14f, 1), (72f, -72f, 16f, 38f, 16f, 2),
+                // Center-left & center-right mid-distance towers (leaving crisp gap for glowing Tokyo Tower!)
+                (6f, -135f, 14f, 42f, 14f, 0), (-26f, -118f, 16f, 50f, 16f, 1), (-42f, -105f, 18f, 56f, 18f, 0),
+                (-58f, -120f, 20f, 62f, 18f, 2), (-74f, -102f, 18f, 48f, 16f, 0), (-36f, -148f, 22f, 68f, 20f, 1),
+                (-52f, -144f, 18f, 58f, 18f, 0), (-18f, -92f, 13f, 30f, 13f, 2), (-86f, -82f, 18f, 42f, 16f, 1),
+                // Foreground lower skyline tiers below rooftop edge
+                (44f, -68f, 14f, 24f, 14f, 1), (28f, -62f, 12f, 20f, 12f, 0), (-28f, -64f, 14f, 22f, 14f, 2), (-46f, -70f, 15f, 26f, 15f, 1)
+            };
+            for (int i = 0; i < skylineSpecs.Length; i++)
+            {
+                var sk = skylineSpecs[i];
+                var bldg = CreateBox(customVenueRoot.transform, $"TokyoSkyscraper_{i}", new Vector3(sk.x, sk.h * 0.5f - 28f, sk.z), new Vector3(sk.w, sk.h, sk.d), facadeMats[sk.style % facadeMats.Length]);
+                bldg.transform.rotation = Quaternion.Euler(0f, (i % 3 - 1) * 12f, 0f);
+                // Rooftop aviation beacon on tall skyscrapers
+                if (sk.h >= 56f)
+                    CreateBox(customVenueRoot.transform, $"SkyBeacon_{i}", new Vector3(sk.x, sk.h - 27.5f, sk.z), Vector3.one * 0.65f, redBeaconMat);
+            }
+
+            // 4) Iconic Illuminated Red-and-White Tokyo Tower just right of the backboard (-11.5, -24, -152)
+            BuildIconicTokyoTower(customVenueRoot.transform, new Vector3(-11.5f, -26f, -152f));
+        }
+
+        private void BuildIconicTokyoTower(Transform parent, Vector3 basePos)
+        {
+            Material towerOrange = MakeEmissiveMat(HexColor(0xff5a2c), HexColor(0xff4c1e) * 1.15f);
+            Material towerWhite = MakeEmissiveMat(HexColor(0xf8f8ff), HexColor(0xdce8ff) * 1.05f);
+            Material deckGlow = MakeEmissiveMat(HexColor(0xfff4d6), HexColor(0xffdf99) * 1.2f);
+            Material beaconRed = MakeEmissiveMat(HexColor(0xff2820), HexColor(0xff2018) * 1.6f);
+
+            // 7 alternating tapered red-orange & white sections (matching web_tokyorooftop.png!)
+            var tiers = new (float y, float h, float w, bool isOrange)[]
+            {
+                (8f, 16f, 10.5f, true),
+                (22f, 12f, 8.0f, false),
+                (33f, 11f, 6.2f, true),
+                (43f, 10f, 4.6f, false),
+                (52f, 9f, 3.2f, true),
+                (60f, 8f, 2.0f, false),
+                (69f, 12f, 0.85f, true) // Spire antenna
+            };
+            for (int i = 0; i < tiers.Length; i++)
+            {
+                var tr = tiers[i];
+                CreateBox(parent, $"TokyoTowerTier_{i}", basePos + Vector3.up * tr.y, new Vector3(tr.w, tr.h, tr.w), tr.isOrange ? towerOrange : towerWhite);
+            }
+            // Main & Top Observation Decks + Peak Red Beacon
+            CreateBox(parent, "TokyoTowerMainDeck", basePos + Vector3.up * 29.5f, new Vector3(8.6f, 2.6f, 8.6f), deckGlow);
+            CreateBox(parent, "TokyoTowerTopDeck", basePos + Vector3.up * 55.5f, new Vector3(3.6f, 2.0f, 3.6f), deckGlow);
+            CreateBox(parent, "TokyoTowerBeacon", basePos + Vector3.up * 75.8f, Vector3.one * 0.9f, beaconRed);
+        }
+
+        private Material MakeTokyoFacadeMaterial(int style, int seed)
+        {
+            const int w = 256, h = 512;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            var px = new Color32[w * h];
+            var rng = new System.Random(seed);
+
+            // Steel-blue / slate-navy glass curtain base
+            Color32 bgTop = style == 0 ? new Color32(28, 45, 71, 255) : (style == 1 ? new Color32(28, 35, 51, 255) : new Color32(21, 34, 54, 255));
+            Color32 bgBot = style == 0 ? new Color32(32, 43, 61, 255) : (style == 1 ? new Color32(38, 36, 42, 255) : new Color32(29, 42, 61, 255));
+            for (int y = 0; y < h; y++)
+            {
+                float t = y / (float)h;
+                Color32 rowC = Color32.Lerp(bgBot, bgTop, t);
+                for (int x = 0; x < w; x++) px[y * w + x] = rowC;
+            }
+
+            // Illuminated office horizontal light bands / amber residential windows
+            for (int y = 8; y < h - 8; y += 9)
+            {
+                if (style == 0)
+                {
+                    if (rng.NextDouble() < 0.48) continue;
+                    int x0 = rng.NextDouble() > 0.72 ? 6 : rng.Next(6, 90);
+                    int x1 = rng.NextDouble() > 0.72 ? w - 6 : Mathf.Min(w - 6, x0 + rng.Next(60, 140));
+                    double tr = rng.NextDouble();
+                    Color32 winC = tr > 0.42 ? new Color32(226, 245, 255, 255) : (tr > 0.20 ? new Color32(255, 226, 153, 255) : new Color32(147, 229, 255, 255));
+                    for (int x = x0; x < x1; x += 8)
+                    {
+                        if (rng.NextDouble() < 0.14) continue;
+                        for (int dy = 0; dy < 4 && y + dy < h; dy++)
+                            for (int dx = 0; dx < 5 && x + dx < w; dx++)
+                                px[(y + dy) * w + (x + dx)] = winC;
+                    }
+                }
+                else
+                {
+                    for (int x = 8; x < w - 8; x += 10)
+                    {
+                        if (rng.NextDouble() > 0.36) continue;
+                        double tr = rng.NextDouble();
+                        Color32 winC = style == 1
+                            ? (tr > 0.45 ? new Color32(255, 216, 117, 255) : new Color32(255, 175, 94, 255))
+                            : (tr > 0.65 ? new Color32(150, 232, 255, 255) : (tr > 0.30 ? new Color32(255, 228, 168, 255) : new Color32(244, 114, 182, 255)));
+                        for (int dy = 0; dy < 4 && y + dy < h; dy++)
+                            for (int dx = 0; dx < 6 && x + dx < w; dx++)
+                                px[(y + dy) * w + (x + dx)] = winC;
+                    }
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply(true);
+            venueTextures.Add(tex);
+
+            Shader sh = Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
+            var mat = new Material(sh) { mainTexture = tex };
+            venueMaterials.Add(mat);
+            return mat;
         }
 
         private void BuildShonanCoastVenue()

@@ -457,6 +457,74 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-wonders.js tokyoRooftop court:
+        /// Dark slate-navy rooftop asphalt (#252c38), bold Tokyo crimson key (#b8382c),
+        /// crisp ice-white markings (#eef2f8) & subtle nighttime specular wear.
+        /// </summary>
+        public static Texture2D GenerateTokyoRooftopCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x706b7930u);
+
+            var fieldCol = new Color32(37, 44, 56, 255); // #252c38
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Bold Tokyo crimson key (#b8382c)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 184, 56, 44, 0.96f);
+
+            // Subtle rooftop concrete mottling
+            for (int i = 0; i < 65; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.0f + rng.Next() * 2.8f) * pxPerMeterX;
+                bool light = rng.Next() < 0.55f;
+                BlendRadial(buf, cx, cy, rad, light ? (byte)64 : (byte)22, light ? (byte)74 : (byte)28, light ? (byte)92 : (byte)38, 0.08f + rng.Next() * 0.07f);
+            }
+
+            // Crisp ice-white markings (#eef2f8)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 238, 242, 248, 0.95f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 238, 242, 248, 0.90f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 238, 242, 248, 0.90f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 238, 242, 248, 0.95f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 238, 242, 248, 0.95f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 238, 242, 248, 0.74f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 238, 242, 248, 0.92f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 238, 242, 248, 0.95f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 238, 242, 248, 0.95f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 238, 242, 248, 0.95f, false);
+
+            for (int i = 0; i < 20000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.5f;
+                BlendPixel(buf, px, py, light ? (byte)110 : (byte)16, light ? (byte)122 : (byte)20, light ? (byte)142 : (byte)28, 0.09f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/christmas-court.js court:
         /// Frost-dusted winter slate court (#58646e) with soft swept snow patches (#d6dfe6),
         /// deeper slate key (#4c5862) & crisp snow-white lines (#eef3f8).

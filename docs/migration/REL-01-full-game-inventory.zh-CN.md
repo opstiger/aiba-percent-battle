@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
-| **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | **全部 14/14 座目标球场**（室内经典、复古剧院、洛杉矶海崖、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜）均已完成代码级 1:1 复刻并通过同机位对比；仅 `tokyoRooftop` 按指令暂跳过 |
+| **B. 完整球场与场景** | 15 | 0 | 15 | 100.0% | **全部 15/15 座球场 100% 代码级 1:1 复刻完成并通过同机位对比**（含室内经典、复古剧院、洛杉矶海崖、东京摩天楼顶夜场、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜） |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
 | **D. 公共系统、平台与发布** | 11 | 0 | 13 | 84.6% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-06` 全 15 场环境音与 12 轨音效、`SYS-07` 原生 iOS `AibaHaptics.mm` 震动、`SYS-08` 多机位/第一人称、`SYS-09` 360° 更衣室/球鞋护具、`SYS-10` 双语 i18n/Hero Moments/Hot Hand 与 `SYS-11` 天气/月球 1/6G 全部 1:1 完成；仅余需真机执行的 `SYS-12` 连续压测与需 Tiger 确认的 `SYS-13` 提审 |
-| **全游戏 1:1 迁移总计** | **47** | **1** | **50** | **94.0%** | **所有可离线复刻项 100% 完成！仅余 1 项按指令暂跳过（`tokyoRooftop`）+ 2 项需真机/确认（`SYS-12` 真机压测、`SYS-13` TestFlight 提审）** |
+| **全游戏 1:1 迁移总计** | **48** | **0** | **50** | **96.0%** | **全部玩法(7/7)、全部球场(15/15)、全部球员动作(15/15) 100% 闭环；仅余 `SYS-12` 压测报告与 `SYS-13` 提审包收口** |
 
 ---
 
@@ -46,7 +46,7 @@
 | `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#cfc3b0` 哑光白枫木 + 紫金三秒区 + 中圈 `AIBA` 紫金飞翼徽标 + 投篮点地贴 + `#e09a1e` 黄金围边/`LAKERS SHOWTIME` + 2 束体积光柱 + 8 面吊索退役球衣旗帜 + VIP 豪华包厢 + 420+ 3D 观众席 + 平面倒影；正/侧视图与 `web_indoor.png` 同机位对比通过 |
 | `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` + 4 Built-in Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#c89c5e` 错缝硬枫木/酒红三秒区/标线、`#233142` (`2.5..26.5m`) 雾效、FBM 薄雾圆柱、3 束体积光柱、6 块免雾灯箱、3 块 `aiBA CLASSIC` 挡板、130 浮尘与平面地板倒影；正/侧视图与 `web_theater90s.png` 同机位对比通过 |
 | `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` + `MedCliffSky`/`MedCliffOcean`/`VertexColorTerrain` Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植天使之门老沥青球场（有机修补/柏油裂纹/掉漆白线）、加州钴蓝晴空卷云 Shader、太平洋丝绸涌浪海雾无缝融合 Shader、逆光斜向投影、起伏草坡/路缘石/剪影观众与圣佩德罗半山韩国友谊钟亭；正/侧视图与 `web_medcliff.png` 同机位对比通过 |
-| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
+| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-wonders.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` + `CourtTextureGenerator` | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#252c38` 深石板屋顶球场与 `#b8382c` 赤红三秒区、无框蓝透强化玻璃护栏与红色航空警示灯、四角 LED 泛光灯柱、3 套程序化发光玻璃幕墙摩天楼群天际线与红白发光东京铁塔；正/侧视图与 `web_tokyorooftop.png` 对比通过 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `VenuePresetManager(FlowerCourt)` + `SetMeadowProgress` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#5a7838` 天山草甸粉笔球场、起伏绿坡与连绵雪峰山脉网格、`#8a98a2` 高原云雾与 `SetMeadowProgress` “拨开云雾见日照金山”进度接口、高耸天山云杉林、高原野花丛、山石与风旗；正/侧视图与 `web_flowercourt.png` 对比通过 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `world-places.js`, `environments.js` | `VenuePresetManager(ViceStreet)` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#252938` 深炭蓝沥青球场与 `#d43b73` 罪城玫红三秒区、三面精细菱形铁丝网与青粉霓虹顶杆、迈阿密粉彩摩天楼群（粉/薄荷青/暖桃/深海蓝/薰衣草紫）与粉红商铺雨棚、左侧霓虹大巴/广告牌与场边观众；正/侧视图与 `web_outdoorsunny.png` 对比通过 |
 | `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `environments.js` | `VenuePresetManager(ShonanCoast)` + `CourtTextureGenerator` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#6d8686/#5b7676` 海雾青灰水泥球场、放学时分金色斜阳与 `#d6cfb6` 夏末海雾、电线杆与三道垂弧架空线、人行道/公路/江之电铁道/沙滩海面、右侧三层日系校舍+菱形铁丝网+棕榈树、左侧校墙+暖光自动贩卖机；正/侧视图与 `web_shonancoast.png` 对比通过 |

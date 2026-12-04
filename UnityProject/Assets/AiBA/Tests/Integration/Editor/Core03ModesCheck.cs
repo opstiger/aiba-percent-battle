@@ -59,7 +59,7 @@ namespace AiBA.Tests.Integration
             {
                 var locker = go.AddComponent<LockerRoomCustomizer>();
                 Require(locker.TotalAvailablePlayers == 33, $"LockerRoom expected 33 total players, got {locker.TotalAvailablePlayers}");
-                Require(locker.TotalActiveVenues == 14, $"LockerRoom expected 14 active venues, got {locker.TotalActiveVenues}");
+                Require(locker.TotalActiveVenues == 15, $"LockerRoom expected 15 active venues, got {locker.TotalActiveVenues}");
                 Require(LockerRoomCustomizer.SneakerColorways.Length == 8, "LockerRoom must provide 8 sneaker colorways");
                 locker.RotateTurntable(450f, go.transform);
                 Require(Math.Abs(locker.TurntableYawDeg - 90f) < 0.01f, $"360° turntable expected 90°, got {locker.TurntableYawDeg}");

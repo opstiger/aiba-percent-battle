@@ -46,7 +46,7 @@ namespace AiBA.Presentation
         public float TurntableYawDeg { get; private set; }
 
         public int TotalAvailablePlayers => 11 + LegendRosterCatalog.ClassicProcedural17.Length + LegendRosterCatalog.CoverStars5.Length;
-        public int TotalActiveVenues => 14;
+        public int TotalActiveVenues => 15;
 
         public void LoadPreferences()
         {
