@@ -26,20 +26,20 @@ namespace AiBA.Gameplay
     }
 
     /// <summary>
-    /// Five standard 3-point arc shooting spots matching frozen web v2.49.16 RACKS geometry
-    /// around the indoor hoop at (0, 3.05, -7.25).
+    /// Five standard 3-point arc shooting spots locked 1:1 to frozen web v2.49.16
+    /// src/data/game-config.js RACKS around HOOP (0, 3.05, -8.0).
     /// </summary>
     public static class ThreePointSpots
     {
-        private const double HoopZ = -7.25;
+        private const double HoopZ = -8.00;
 
         public static readonly ThreePointSpot[] All =
         {
-            new ThreePointSpot(0, "Left Corner", -6.70, 2.52, -6.10),
-            new ThreePointSpot(1, "Left Wing", -4.90, 2.52, -2.40),
-            new ThreePointSpot(2, "Top of Key", 0.00, 2.52, -0.37),
-            new ThreePointSpot(3, "Right Wing", 4.90, 2.52, -2.40),
-            new ThreePointSpot(4, "Right Corner", 6.70, 2.52, -6.10)
+            new ThreePointSpot(0, "Left Corner", -7.20, 2.52, -6.15),
+            new ThreePointSpot(1, "Left Wing", -5.62, 2.52, -2.38),
+            new ThreePointSpot(2, "Top of Key", 0.00, 2.52, -0.05),
+            new ThreePointSpot(3, "Right Wing", 5.62, 2.52, -2.38),
+            new ThreePointSpot(4, "Right Corner", 7.20, 2.52, -6.15)
         };
 
         public static ThreePointSpot Get(int index)

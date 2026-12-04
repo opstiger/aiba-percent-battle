@@ -2,6 +2,9 @@ using System;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Gameplay;
+using AiBA.Presentation;
+using AiBA.Runtime;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace AiBA.Tests.Integration
@@ -22,8 +25,47 @@ namespace AiBA.Tests.Integration
             VerifySpeed100(shot);
             VerifyThreePointContest(shot);
             VerifyFreePractice(shot);
+            VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS Speed 100 (3/4pt race to 100), 3PT Contest (70s 5-spot 25-ball 1/2pt + money rack), and Free Practice (no timer + 5-spot cycle)");
+            Debug.Log("[AiBA][CORE-03] PASS Speed 100 (3/4pt race to 100), 3PT Contest (70s 5-spot 25-ball 1/2pt + money rack), Free Practice (no timer + 5-spot cycle), and 1:1 5-spot scene sync");
+        }
+
+        private static void VerifyFiveSpotGeometryAndSceneSync()
+        {
+            Require(ThreePointSpots.All.Length == TrainingGymConfig.Racks.Length, "5-spot count mismatch");
+            for (int i = 0; i < ThreePointSpots.All.Length; i++)
+            {
+                var sp = ThreePointSpots.All[i];
+                var rk = TrainingGymConfig.Racks[i];
+                double dx = Math.Abs(sp.Origin.x - rk.Position.x);
+                double dz = Math.Abs(sp.Origin.z - rk.Position.z);
+                Require(dx < 0.001 && dz < 0.001, $"Spot {i} mismatch vs RACKS: ({sp.Origin.x},{sp.Origin.z}) vs ({rk.Position.x},{rk.Position.z})");
+            }
+
+            EditorSceneManager.OpenScene("Assets/AiBA/Content/Scenes/TrainingGym.unity", OpenSceneMode.Single);
+            var temp = new GameObject("TempSpotSyncCheck");
+            try
+            {
+                var sync = temp.AddComponent<TrainingGymSpotSynchronizer>();
+                var cam = Camera.main;
+                Require(cam != null, "Main Camera missing");
+                for (int i = 0; i < 5; i++)
+                {
+                    sync.ApplySpot(i);
+                    var expected = TrainingGymConfig.Racks[i].Position;
+                    var anim = UnityEngine.Object.FindFirstObjectByType<TrainingGymShooterAnimator>();
+                    if (anim != null)
+                    {
+                        float dist = Vector2.Distance(new Vector2(anim.transform.position.x, anim.transform.position.z),
+                            new Vector2(expected.x, expected.z));
+                        Require(dist < 0.01f, $"Spot {i} shooter pos mismatch: dist={dist:F3}");
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(temp);
+            }
         }
 
         private static void VerifySpeed100(RackRushShotSettings shot)
