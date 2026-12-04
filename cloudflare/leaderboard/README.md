@@ -15,7 +15,7 @@ Endpoints:
 - `POST /v1/runs`
 - `GET /v1/leaderboards`
 
-`POST /v1/runs` returns the saved `run_id` plus the current rank for the matching mode / variant / difficulty / control scope when the run is eligible.
+`POST /v1/runs` returns the saved `run_id` plus the current rank for the matching mode / variant / difficulty / control scope when the run is eligible. Clients can send a persistent `client_run_id` of 1–80 ASCII letters, digits, underscores or hyphens. Reuse the same ID for every retry of a run. For the authenticated player, retries return the saved run ID and its current rank without rewriting the original score. Clients that omit the field keep the existing submission behavior. Treat the returned `run_id` as opaque.
 
 `GET /v1/leaderboards` supports:
 
