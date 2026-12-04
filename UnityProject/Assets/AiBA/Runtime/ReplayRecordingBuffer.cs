@@ -17,6 +17,7 @@ namespace AiBA.Runtime
         public RackRushPhase phase;
         public bool isSwishEvent;
         public Vector2[] skeletonPoints;
+        public Color32[] cameraPixels;
     }
 
     /// <summary>
@@ -26,6 +27,9 @@ namespace AiBA.Runtime
     /// </summary>
     public sealed class ReplayRecordingBuffer
     {
+        public const int CameraWidth = 54;
+        public const int CameraHeight = 72;
+
         private readonly List<ReplayFrameRecord> frames = new List<ReplayFrameRecord>();
 
         public long RunId { get; private set; }
@@ -39,7 +43,7 @@ namespace AiBA.Runtime
             frames.Clear();
         }
 
-        public void RecordSnapshot(RackRushSnapshot snapshot, bool isSwishEvent, Vector2[] skeletonPoints)
+        public void RecordSnapshot(RackRushSnapshot snapshot, bool isSwishEvent, Vector2[] skeletonPoints, Color32[] cameraPixels = null, bool? ballInFlight = null)
         {
             Vector2[] copy = null;
             if (skeletonPoints != null && skeletonPoints.Length > 0)
@@ -52,13 +56,14 @@ namespace AiBA.Runtime
             {
                 tick = snapshot.tick,
                 ballPosition = RackRushScenePresenter.ToVector3(snapshot.ballPosition),
-                ballInFlight = snapshot.phase == RackRushPhase.Flight || snapshot.phase == RackRushPhase.WaitingForBall,
+                ballInFlight = ballInFlight ?? (snapshot.phase == RackRushPhase.Flight),
                 level = snapshot.level,
                 totalScore = snapshot.totalScore,
                 remainingTicks = snapshot.remainingTicks,
                 phase = snapshot.phase,
                 isSwishEvent = isSwishEvent,
-                skeletonPoints = copy
+                skeletonPoints = copy,
+                cameraPixels = cameraPixels
             });
         }
 

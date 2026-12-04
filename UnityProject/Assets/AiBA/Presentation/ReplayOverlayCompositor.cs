@@ -8,7 +8,7 @@ namespace AiBA.Presentation
     /// <summary>
     /// UNI-05 replay frame compositor.
     /// Renders Replay Camera + Scorecard footer + Skeleton overlay + privacy-gated Camera PIP
-    /// and submits composed RGB24 frames & PCM audio buffers to INativeExportSink (NAT-02).
+    /// and submits composed RGBA32 frames & PCM audio buffers to INativeExportSink (NAT-02).
     /// </summary>
     public sealed class ReplayOverlayCompositor : MonoBehaviour
     {
@@ -76,13 +76,16 @@ namespace AiBA.Presentation
                     // 1. Privacy-gated Camera PIP box (bottom-left)
                     bool pipDrawn = false;
                     int pipW = Mathf.RoundToInt(w * 0.20f);
-                    int pipH = Mathf.RoundToInt(h * 0.24f);
+                    int pipH = pipW * ReplayRecordingBuffer.CameraHeight / ReplayRecordingBuffer.CameraWidth;
                     int pipX = 18;
-                    int pipY = 58; // above scorecard bar
-
-                    if (spec.includeCameraPip)
+                    int pipY = 58;
+                    if (spec.includeCameraPip && rec.cameraPixels != null)
                     {
-                        DrawFilledRect(frameTex, pipX, pipY, pipW, pipH, new Color32(46, 74, 112, 255));
+                        int sourceW = ReplayRecordingBuffer.CameraWidth, sourceH = ReplayRecordingBuffer.CameraHeight;
+                        var output = frameTex.GetRawTextureData<Color32>();
+                        for (int y = 0; y < pipH; y++)
+                            for (int x = 0; x < pipW; x++)
+                                output[(pipY + y) * w + pipX + x] = rec.cameraPixels[y * sourceH / pipH * sourceW + x * sourceW / pipW];
                         DrawRectBorder(frameTex, pipX, pipY, pipW, pipH, 3, new Color32(255, 212, 76, 255));
                         pipDrawn = true;
                     }

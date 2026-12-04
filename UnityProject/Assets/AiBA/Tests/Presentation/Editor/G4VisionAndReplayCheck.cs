@@ -68,7 +68,8 @@ namespace AiBA.Tests.Presentation
         {
             VerifyUni04VisionStateMachine();
             VerifyUni05ReplayAndExportContract();
-            Debug.Log("[AiBA][G4][UNI-04+UNI-05] PASS vision guide states, collapse privacy, deterministic replay, and native export frame/audio contract");
+            VerifyNat03PersistenceSandboxContract();
+            Debug.Log("[AiBA][G4][UNI-04+UNI-05+NAT-03] PASS vision guide states, collapse privacy, deterministic replay, native export contract, and sandbox persistence invariants");
         }
 
         private static void VerifyUni04VisionStateMachine()
@@ -185,7 +186,11 @@ namespace AiBA.Tests.Presentation
                 var resOn = compositor.ExportReplay(cam, presenter.FlightBallTransform, bufA, specOn, sinkOn, (idx, tex) =>
                 {
                     if (idx == bufA.Frames.Count - 1)
+                    {
+                        Require(tex.GetPixel(22, 62).r > 0.9f && tex.GetPixel(22, 62).b > 0.9f,
+                            "camera pixels are written to the composed replay");
                         File.WriteAllBytes(Path.Combine(outDir, "replay_pip_on.png"), tex.EncodeToPNG());
+                    }
                 });
                 Require(resOn.outcome == ExportOutcome.Succeeded && sinkOn.VideoFrames == bufA.Frames.Count &&
                         sinkOn.PipIncludedFrames == bufA.Frames.Count && sinkOn.SkeletonIncludedFrames == bufA.Frames.Count &&
@@ -199,7 +204,10 @@ namespace AiBA.Tests.Presentation
                 var resOff = compositor.ExportReplay(cam, presenter.FlightBallTransform, bufA, specOff, sinkOff, (idx, tex) =>
                 {
                     if (idx == bufA.Frames.Count - 1)
+                    {
+                        Require(tex.GetPixel(22, 62).r < 0.5f, "camera pixels are absent from the privacy export");
                         File.WriteAllBytes(Path.Combine(outDir, "replay_pip_off_skeleton_only.png"), tex.EncodeToPNG());
+                    }
                 });
                 Require(resOff.outcome == ExportOutcome.Succeeded && sinkOff.VideoFrames == bufA.Frames.Count &&
                         sinkOff.PipIncludedFrames == 0 && sinkOff.SkeletonIncludedFrames == bufA.Frames.Count,
@@ -214,12 +222,14 @@ namespace AiBA.Tests.Presentation
         private static ReplayRecordingBuffer RecordBuffer(RackRushSamplePayload payload, Vector2[] skeleton)
         {
             var buf = new ReplayRecordingBuffer();
+            var camera = new Color32[ReplayRecordingBuffer.CameraWidth * ReplayRecordingBuffer.CameraHeight];
+            Array.Fill(camera, new Color32(255, 22, 255, 255));
             buf.BeginRecording(1, payload.ticksPerSecond);
             for (int i = 0; i < payload.snapshots.Length; i++)
             {
                 var snap = payload.snapshots[i];
                 bool isSwish = snap.totalScore > 0;
-                buf.RecordSnapshot(snap, isSwish, skeleton);
+                buf.RecordSnapshot(snap, isSwish, skeleton, camera);
             }
             return buf;
         }
@@ -238,6 +248,93 @@ namespace AiBA.Tests.Presentation
                 new Vector2(0.50f, 0.45f), // 7: mid torso
                 new Vector2(0.50f, 0.22f)  // 8: hips
             };
+        }
+
+        private static void VerifyNat03PersistenceSandboxContract()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "aiba-g4-" + Guid.NewGuid().ToString("N") + ".json");
+            try { VerifyNat03PersistentRoundTrip(file); }
+            finally { if (File.Exists(file)) File.Delete(file); }
+        }
+
+        private static void VerifyNat03PersistentRoundTrip(string file)
+        {
+            File.WriteAllText(file, "{\"schemaVersion\":1,\"playerId\":\"usr-42\",\"bestRackRushScore\":24,\"totalRuns\":3}");
+            var store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true, savePath: file);
+
+            // 1. Legacy v1 JSON schema upgrade preserves player profile & best score
+            bool migrated = store.MigrateFromJson("{\"schemaVersion\":1,\"playerId\":\"usr-42\",\"displayName\":\"Tiger\",\"bestRackRushScore\":24,\"totalRuns\":3}");
+            Require(migrated, "v1 profile migration must succeed");
+            var profile = store.GetProfile();
+            Require(profile.schemaVersion == LocalSandboxPersistenceStore.CurrentSchemaVersion &&
+                    profile.bestRackRushScore == 24 && profile.totalRuns == 3,
+                "migrated profile keeps best score and run count");
+
+            // 2. Test build MUST be blocked from writing to Production leaderboard
+            var blocked = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1001,
+                modeId = "rack_rush_classic",
+                totalScore = 30,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Production,
+                idempotencyKey = "run-1001"
+            });
+            Require(blocked.state == SubmissionSyncState.BlockedTestBuild,
+                $"test build write to Production must be blocked, got {blocked.state}");
+
+            // 3. Sandbox submission succeeds, duplicate runId is ignored
+            var ok = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1002,
+                modeId = "rack_rush_classic",
+                totalScore = 28,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1002"
+            });
+            Require(ok.state == SubmissionSyncState.Synced && store.GetProfile().bestRackRushScore == 28,
+                "sandbox submission syncs and updates personal best");
+
+            var dup = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1002,
+                modeId = "rack_rush_classic",
+                totalScore = 28,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1002"
+            });
+            Require(dup.state == SubmissionSyncState.DuplicateIgnored,
+                $"duplicate runId must be ignored, got {dup.state}");
+
+            // 4. Offline queueing & retry recovery
+            store.SimulateOffline = true;
+            var queued = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1003,
+                modeId = "rack_rush_classic",
+                totalScore = 32,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1003"
+            });
+            Require(queued.state == SubmissionSyncState.OfflineQueued && queued.pendingCount == 1,
+                "offline submission queues cleanly");
+
+            store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true, savePath: file);
+            Require(store.GetProfile().totalRuns == 5 && store.GetProfile().pendingRetryCount == 1,
+                "a relaunch preserves local runs and the pending outbox");
+            var duplicateOffline = store.SubmitRun(new RunRecordSubmission { runId = 1003, idempotencyKey = "run-1003" });
+            Require(duplicateOffline.state == SubmissionSyncState.DuplicateIgnored && store.GetProfile().totalRuns == 5,
+                "offline duplicate after restart cannot increment the local count");
+            var flushed = store.RetryPending();
+            Require(flushed.state == SubmissionSyncState.Synced && flushed.pendingCount == 0 && store.GetProfile().bestRackRushScore == 32,
+                "retry pending flushes queued run on reconnect");
         }
 
         private static void Require(bool predicate, string name)

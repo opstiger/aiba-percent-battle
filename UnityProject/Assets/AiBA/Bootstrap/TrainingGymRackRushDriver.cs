@@ -17,6 +17,17 @@ namespace AiBA.Bootstrap
         private RackRushCommandAdapter commands;
         private RackRushScenePresenter presenter;
         private RackRushSession session;
+        private string runRecordKey;
+        private bool resultSaved;
+        private int startTick;
+        private int? priorSleepTimeout;
+        public SubmissionReceipt LastSyncReceipt { get; private set; }
+        public void RetryScoreSync()
+        {
+            if (IsResultVisible && !resultSaved) SaveResult(session.Current);
+            else LastSyncReceipt = PersistenceLeaderboardBridge.Current.RetryPending();
+            GetComponent<SandboxScoreSync>()?.RetryNow();
+        }
         private readonly List<RackRushFlightPose> flightPoses = new();
         private readonly List<Transform> extraFlightBalls = new();
         private readonly Dictionary<int, Vector3> releaseOffsets = new();
@@ -37,6 +48,9 @@ namespace AiBA.Bootstrap
             session = new RackRushSession(shot, ShotDifficulty.Normal, seed);
             session.SnapshotPublished += HandleSnapshot;
             session.NoticePublished += HandleNotice;
+            var endpoint = PersistenceLeaderboardBridge.LocalWorkerUrl;
+            if (endpoint != null && PersistenceLeaderboardBridge.Current is LocalSandboxPersistenceStore local)
+                gameObject.AddComponent<SandboxScoreSync>().Initialize(local, endpoint);
         }
 
         private void OnEnable()
@@ -53,6 +67,7 @@ namespace AiBA.Bootstrap
         private void OnDisable()
         {
             if (commands != null) commands.CommandEmitted -= HandleCommand;
+            RestoreSleepTimeout();
             session.Leave();
             IsInMenu = true;
             if (commands != null) commands.SyncClockTick(0, false, false);
@@ -77,6 +92,7 @@ namespace AiBA.Bootstrap
 
         public void QuitToMenu()
         {
+            RestoreSleepTimeout();
             session.Leave();
             IsInMenu = true;
             commands.SyncClockTick(session.Current.tick, false, false);
@@ -109,10 +125,52 @@ namespace AiBA.Bootstrap
             if (snapshot.runId > presenter.ActiveRunId)
             {
                 releaseOffsets.Clear();
+                runRecordKey = System.Guid.NewGuid().ToString("N");
+                startTick = snapshot.tick;
+                resultSaved = false;
+#if UNITY_IOS && !UNITY_EDITOR
+                priorSleepTimeout ??= Screen.sleepTimeout;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+#endif
+                LastSyncReceipt = default;
                 presenter.BeginRun(snapshot.runId, ClassicRackRush.TicksPerSecond);
             }
             presenter.TryApplySnapshot(snapshot);
             commands.SyncClockTick(snapshot.tick, session.AcceptsInput, snapshot.paused);
+            if (snapshot.phase == RackRushPhase.Finished)
+            {
+                RestoreSleepTimeout();
+                if (!resultSaved) SaveResult(snapshot);
+            }
+        }
+
+        private void RestoreSleepTimeout()
+        {
+            if (!priorSleepTimeout.HasValue) return;
+            Screen.sleepTimeout = priorSleepTimeout.Value;
+            priorSleepTimeout = null;
+        }
+
+        private void SaveResult(RackRushSnapshot snapshot)
+        {
+            var persistence = PersistenceLeaderboardBridge.Current;
+            LastSyncReceipt = persistence.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = snapshot.runId,
+                modeId = "rack_rush_classic",
+                levelReached = snapshot.level,
+                totalScore = snapshot.totalScore,
+                makes = session.Makes,
+                attempts = session.Attempts,
+                elapsedMs = (int)((snapshot.tick - startTick) * 1000L / ClassicRackRush.TicksPerSecond),
+                control = commands.CurrentRunUsedMotion ? "vision" : "touch",
+                isTestBuild = persistence.IsTestBuild,
+                targetEnvironment = persistence.ActiveEnvironment,
+                idempotencyKey = runRecordKey
+            });
+            resultSaved = LastSyncReceipt.state != SubmissionSyncState.Failed;
+            GetComponent<SandboxScoreSync>()?.RetryNow();
         }
 
         private void HandleNotice(RackRushNotice notice)

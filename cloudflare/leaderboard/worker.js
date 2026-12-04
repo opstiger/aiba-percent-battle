@@ -136,13 +136,27 @@ async function rankForRun(env,run){
 async function submitRun(req,env){
   const player=await auth(req,env);
   if(!player)return bad("unauthorized",401);
-  const run=validateRun(await readBody(req));
+  const input=await readBody(req);
+  const clientRunId=input.client_run_id;
+  if(clientRunId!==undefined&&(typeof clientRunId!=="string"||!/^[A-Za-z0-9_-]{1,80}$/.test(clientRunId))){
+    return bad("invalid_client_run_id");
+  }
+  const run=validateRun(input);
   if(run.error)return bad(run.error);
-  const id=crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO runs (id,player_id,display_name,player_tag,mode,variant,score,elapsed_ms,attempts,makes,accuracy,best_streak,won,completed,eligible,difficulty,control,star_id,star_name,opponent_id,opponent_name,scene,weather,seed,game_version,rule_version,validation_status,meta_json,client_created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+
+  // The authenticated player and the persisted client ID name this run for every retry.
+  const keyed=clientRunId!==undefined;
+  const id=keyed?await sha256(JSON.stringify(["aiba-run-v1",player.id,clientRunId])):crypto.randomUUID();
+  const insert="INSERT INTO runs (id,player_id,display_name,player_tag,mode,variant,score,elapsed_ms,attempts,makes,accuracy,best_streak,won,completed,eligible,difficulty,control,star_id,star_name,opponent_id,opponent_name,scene,weather,seed,game_version,rule_version,validation_status,meta_json,client_created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+  await env.DB.prepare(keyed?insert+" ON CONFLICT(id) DO NOTHING":insert)
     .bind(id,player.id,player.display_name,player.player_tag,run.mode,run.variant,run.score,run.elapsed,run.attempts,run.makes,run.accuracy,run.bestStreak,run.won,run.completed,run.eligible,run.difficulty,run.control,run.starId,run.starName,run.opponentId,run.opponentName,run.scene,run.weather,run.seed,run.gameVersion,RULE_VERSION,run.validationStatus,JSON.stringify({}),run.clientCreatedAt).run();
-  const rank=await rankForRun(env,run);
-  return json({ok:true,run_id:id,validation_status:run.validationStatus,eligible:!!run.eligible,...(rank||{})});
+
+  // Rank the saved payload even if a later retry carries different score or scope values.
+  const saved=keyed?await env.DB.prepare("SELECT mode,variant,score,elapsed_ms AS elapsed,accuracy,eligible,difficulty,control,validation_status AS validationStatus FROM runs WHERE id=? AND player_id=?")
+    .bind(id,player.id).first():run;
+  if(!saved)return bad("run_not_saved",500);
+  const rank=await rankForRun(env,saved);
+  return json({ok:true,run_id:id,validation_status:saved.validationStatus,eligible:!!saved.eligible,...(rank||{})});
 }
 async function leaderboard(req,env){
   const url=new URL(req.url);

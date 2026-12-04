@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
+using System.IO;
 using AiBA.Bootstrap;
+using AiBA.Contracts;
 using AiBA.Presentation;
 using AiBA.Runtime;
 using UnityEngine;
@@ -31,6 +33,7 @@ namespace AiBA.Platform
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void AibaPoseStart();
         [DllImport("__Internal")] private static extern void AibaPoseStop();
+        [DllImport("__Internal")] private static extern void AibaPoseOpenSettings();
         [DllImport("__Internal")]
         private static extern unsafe int AibaPosePoll(ref int frame, float* sample, int length,
             byte* preview, int byteCount, out int previewAvailable);
@@ -45,7 +48,9 @@ namespace AiBA.Platform
             controller.guide = FindFirstObjectByType<VisionGuideController>() ?? driver.gameObject.AddComponent<VisionGuideController>();
             controller.guide.MotionRequested += controller.RequestMotion;
             controller.guide.TouchRequested += controller.RequestTouch;
+            controller.guide.CameraSettingsRequested += controller.OpenCameraSettings;
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
+            controller.commands.CommandEmitted += controller.RecordFallbackRelease;
         }
 
         private unsafe void Update()
@@ -79,42 +84,16 @@ namespace AiBA.Platform
                 return;
             }
 
-            if (!commands.IsSessionActive || commands.IsSessionPaused || commands.CurrentRunId != runId)
-            {
-                CancelCharge();
-                if (runId != commands.CurrentRunId) releaseUntil = 0;
-                runId = commands.CurrentRunId;
-            }
+            bool freshFrame = status == 2 && lastFrame != 0 && lastFrame != previousFrame;
+            if (ProcessHandFrame(now, freshFrame, status == 2 || now - selectedAt > 4) && previewAvailable != 0)
+                guide.CaptureReplayPreview(previewBytes, PreviewWidth, PreviewHeight, now);
+        }
 
-            bool timedOut = now - lastPoseAt > MaximumPoseAge;
-            if (timedOut)
-            {
-                CancelCharge();
-            }
-
-            if (status == 2 && lastFrame != 0 && lastFrame != previousFrame)
-            {
-                float captureAge = sample[sample.Length - 1];
-                var first = PreviewWrist(JointCount);
-                var second = PreviewWrist(JointCount + 1);
-                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
-                {
-                    guide.SetHands(first, second);
-                    if (first.HasValue || second.HasValue)
-                    {
-                        lastPoseAt = now;
-                        ReadGesture(now, first, second);
-                        return;
-                    }
-                }
-                pocketAt = 0;
-            }
-
-            if (timedOut && (status == 2 || now - selectedAt > 4))
-            {
-                guide.SetHands(null, null);
-                Publish(VisionSessionState.TrackingLost);
-            }
+        private void OpenCameraSettings()
+        {
+            requested = true;
+            RecordMotionEvent("Opened camera settings");
+            AibaPoseOpenSettings();
         }
 
         private void RequestMotion()
@@ -166,9 +145,62 @@ namespace AiBA.Platform
             if (guide == null) return;
             guide.MotionRequested -= RequestMotion;
             guide.TouchRequested -= RequestTouch;
-            if (commands != null) commands.CapturesTouch = null;
+            guide.CameraSettingsRequested -= OpenCameraSettings;
+            if (commands != null)
+            {
+                commands.CapturesTouch = null;
+                commands.CommandEmitted -= RecordFallbackRelease;
+            }
+        }
+
+        private void RecordFallbackRelease(RackRushCommand command)
+        {
+            if (state == VisionSessionState.TouchFallback && command.kind == RackRushInput.Release)
+                RecordMotionEvent("Touch release after fallback");
         }
 #endif
+
+        private bool ProcessHandFrame(double now, bool freshFrame, bool canReportTrackingLost)
+        {
+            if (!commands.IsSessionActive || commands.IsSessionPaused || commands.CurrentRunId != runId)
+            {
+                CancelCharge();
+                if (runId != commands.CurrentRunId) releaseUntil = 0;
+                runId = commands.CurrentRunId;
+            }
+
+            bool timedOut = now - lastPoseAt > MaximumPoseAge;
+            if (timedOut)
+            {
+                if (OwnsCharge()) RecordMotionEvent("Tracking timeout canceled active charge");
+                CancelCharge();
+            }
+
+            if (freshFrame)
+            {
+                float captureAge = sample[sample.Length - 1];
+                var first = PreviewWrist(JointCount);
+                var second = PreviewWrist(JointCount + 1);
+                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
+                {
+                    guide.SetHands(first, second);
+                    if (first.HasValue || second.HasValue)
+                    {
+                        lastPoseAt = now;
+                        ReadGesture(now, first, second);
+                        return true;
+                    }
+                }
+                pocketAt = 0;
+            }
+
+            if (timedOut && canReportTrackingLost)
+            {
+                guide.SetHands(null, null);
+                Publish(VisionSessionState.TrackingLost);
+            }
+            return false;
+        }
 
         private void ReadGesture(double now, Vector2? first, Vector2? second)
         {
@@ -182,12 +214,13 @@ namespace AiBA.Platform
                 else if (HandShotZones.InRelease(first) || HandShotZones.InRelease(second))
                 {
                     commands.RequestRelease();
+                    commands.CurrentRunUsedMotion = true;
                     chargeSequence = 0;
                     releaseUntil = now + 0.4;
                     motion = VisionMotionPhase.Release;
                     float captureAge = sample[sample.Length - 1];
-                    Debug.Log(captureAge < 0 ? "[AiBA][NAT-01] Motion release accepted." :
-                        $"[AiBA][NAT-01] Motion release accepted. Camera frame age {captureAge * 1000:F0} ms.");
+                    RecordMotionEvent(captureAge < 0 ? "Motion release accepted" :
+                        $"Motion release accepted. Camera frame age {captureAge * 1000:F0} ms");
                 }
                 else motion = VisionMotionPhase.Charging;
             }
@@ -247,17 +280,38 @@ namespace AiBA.Platform
         {
             for (int i = 1; i < JointCount; i++)
                 if (Confidence(i) < MinimumConfidence) return Array.Empty<Vector2>();
-            Vector2 Point(int index) => new Vector2(X(index), 1f - Y(index));
+            Vector2 Point(int index) => new Vector2(1f - X(index), 1f - Y(index));
             var chest = (Point(1) + Point(2)) * 0.5f;
             var hips = (Point(7) + Point(8)) * 0.5f;
             return new[] { chest, Point(2), Point(4), Point(6), Point(1), Point(3), Point(5),
                 Vector2.Lerp(chest, hips, 0.5f), hips };
         }
 
+        private static void RecordMotionEvent(string message)
+        {
+            Debug.Log($"[AiBA][NAT-01] {message}");
+#if UNITY_IOS && !UNITY_EDITOR
+            if (Application.identifier != "com.aiba.basketball.dev") return;
+            try
+            {
+                string path = Path.Combine(Application.persistentDataPath, "motion-acceptance.log");
+                string line = $"{DateTime.UtcNow:O} {Application.version} {message}\n";
+                if (File.Exists(path) && new FileInfo(path).Length >= 32 * 1024)
+                    File.WriteAllText(path, line);
+                else
+                    File.AppendAllText(path, line);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"[AiBA][NAT-01] Acceptance log unavailable: {error.GetType().Name}");
+            }
+#endif
+        }
+
         private void Publish(VisionSessionState nextState, VisionMotionPhase motion = VisionMotionPhase.Ready,
             float confidence = 0f, float progress = 0f)
         {
-            if (state != nextState) Debug.Log($"[AiBA][NAT-01] {nextState}");
+            if (state != nextState) RecordMotionEvent(nextState.ToString());
             state = nextState;
             guide.ApplyNativeSample(new VisionTelemetrySample
             {

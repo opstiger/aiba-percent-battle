@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Presentation;
@@ -98,6 +99,7 @@ namespace AiBA.Tests.Integration
                 if (!started)
                 {
                     AudioListener.volume = 0;
+                    PersistenceLeaderboardBridge.RegisterService(() => new LocalSandboxPersistenceStore());
                     driver.StartInteractiveRun();
                     Require(!driver.IsInMenu && driver.Session.Current.runId == 1, "starting from the live entry must open run 1");
                     var replayer = driver.GetComponent<RackRushSampleReplayer>();
@@ -213,6 +215,9 @@ namespace AiBA.Tests.Integration
             Step(1800);
             Require(driver.IsResultVisible && session.LevelResults.Count == 1 && !session.LevelResults[0].Passed,
                 "timeout must show the real round result");
+            var localProfile = PersistenceLeaderboardBridge.Current.GetProfile();
+            Require(localProfile.totalRuns == 1 && localProfile.bestRackRushScore == session.Current.totalScore,
+                "the live core must save a finished round without a result menu repaint");
             if (SessionState.GetBool(CheckVideo, false)) VerifyVideoResult(presenter);
             driver.RetryInteractiveRun();
             Require(!driver.IsResultVisible && session.Current.runId == 2 && session.Current.remainingTicks == 1800 &&
@@ -232,6 +237,102 @@ namespace AiBA.Tests.Integration
             driver.QuitToMenu();
             Require(driver.IsInMenu && !session.AcceptsInput && !held.activeSelf &&
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
+            if (SessionState.GetBool(CheckVideo, false))
+            {
+                VerifyReplayAvailability(driver, commands);
+                VerifyMotionRecovery(driver, commands);
+            }
+        }
+
+        private static void VerifyReplayAvailability(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
+        {
+            var replay = UnityEngine.Object.FindFirstObjectByType<TrainingGymLiveReplayBridge>();
+            var guide = UnityEngine.Object.FindFirstObjectByType<VisionGuideController>();
+            TrainingGymLiveReplayBridge.RegisterExportSink(() => new ResultVideoProbe());
+            try
+            {
+                driver.StartInteractiveRun();
+                driver.Advance(31);
+                Require(driver.IsResultVisible && driver.Session.Attempts == 0 &&
+                    !replay.ShowReplayAction && !replay.CanToggleCameraPip &&
+                    replay.ReplayAvailabilityNote.Contains("No shot recorded"),
+                    "a timed-out run with no releases must explain the missing replay without an export action");
+
+                driver.RetryInteractiveRun();
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.TrackingActive });
+                var preview = new byte[144 * 192 * 4];
+                guide.CaptureReplayPreview(preview, 144, 192, Time.realtimeSinceStartupAsDouble);
+                commands.RequestBeginCharge();
+                driver.Advance(1d / 60);
+                commands.RequestRelease();
+                driver.Advance(36);
+                Require(driver.IsResultVisible && driver.Session.Attempts == 1 && driver.Session.Makes == 0 &&
+                    replay.ShowReplayAction && replay.CanToggleCameraPip && !replay.IncludeCameraPip,
+                    "a single miss must create a replay with optional captured camera, off by default");
+                replay.ToggleCameraPip();
+                Require(replay.IncludeCameraPip, "the result page must allow explicitly adding recorded footage");
+                Debug.Log("[AiBA][NAT-02] PASS no-release guidance, single-miss highlight, optional camera");
+            }
+            finally
+            {
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.Off });
+                TrainingGymLiveReplayBridge.RegisterExportSink(null);
+                driver.QuitToMenu();
+            }
+        }
+
+        private static void VerifyMotionRecovery(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
+        {
+            var type = Type.GetType("AiBA.Platform.IosMotionInput, AiBA.Platform", throwOnError: true);
+            var input = driver.gameObject.AddComponent(type);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var guide = UnityEngine.Object.FindFirstObjectByType<VisionGuideController>();
+            type.GetField("commands", flags).SetValue(input, commands);
+            type.GetField("guide", flags).SetValue(input, guide);
+            var sample = (float[])type.GetField("sample", flags).GetValue(input);
+            var process = type.GetMethod("ProcessHandFrame", flags);
+            void Frame(double now, float? first = null, float? second = null, float age = 0.06f)
+            {
+                int left = sample.Length - 7, right = sample.Length - 4;
+                sample[left] = 0.35f;
+                sample[left + 1] = first.GetValueOrDefault();
+                sample[left + 2] = first.HasValue ? 1 : 0;
+                sample[right] = 0.65f;
+                sample[right + 1] = second.GetValueOrDefault();
+                sample[right + 2] = second.HasValue ? 1 : 0;
+                sample[sample.Length - 1] = age;
+                process.Invoke(input, new object[] { now, true, true });
+            }
+
+            try
+            {
+                driver.StartInteractiveRun();
+                Frame(1, .85f, .85f);
+                Frame(1.13, .85f, .85f);
+                Require(commands.IsHoldingCharge, "two fresh hands below the line must charge the live ball");
+                Frame(1.16);
+                Frame(1.4, .2f, age: .31f);
+                Require(!commands.IsHoldingCharge && driver.Session.Attempts == 0 &&
+                    guide.Model.State == VisionSessionState.TrackingLost,
+                    "tracking loss and a late high hand must cancel without releasing");
+                Frame(1.46, .2f);
+                Require(guide.Model.State == VisionSessionState.TrackingActive && !commands.IsHoldingCharge &&
+                    driver.Session.Attempts == 0, "a high hand returning on its own must not fire a shot");
+                Frame(1.55, .85f, .85f);
+                Frame(1.7, .85f, .85f);
+                Require(commands.IsHoldingCharge, "both hands can start a new charge after recovery");
+                Frame(1.74, .2f);
+                driver.Advance(.2);
+                Require(!commands.IsHoldingCharge && driver.Session.Attempts == 1 && commands.CurrentRunUsedMotion,
+                    "a new valid two-hand gesture must commit exactly one live shot after recovery");
+                Debug.Log("[AiBA][NAT-01] PASS live charge cancellation, stale frame rejection and recovered motion release");
+            }
+            finally
+            {
+                driver.QuitToMenu();
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.Off });
+                UnityEngine.Object.DestroyImmediate(input);
+            }
         }
 
         private static void VerifyVideoResult(RackRushScenePresenter presenter)
@@ -244,6 +345,8 @@ namespace AiBA.Tests.Integration
             {
                 Require(replay.ShowReplayAction && replay.ReplayActionLabel == "Export Video",
                     "the live result page must expose the video action before the encoder is created");
+                Require(!replay.CanToggleCameraPip && replay.ReplayAvailabilityNote.Contains("No camera in this clip"),
+                    "a touch shot can export and explains the absence of camera footage");
                 void PressReplayAction() => replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
                 void AdvanceExport() => replay.SendMessage("Update");
 

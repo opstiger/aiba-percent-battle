@@ -19,6 +19,7 @@ namespace AiBA.Runtime
         public bool IsSessionPaused { get; private set; }
         public bool IsSessionActive { get; private set; }
         public int CurrentTick { get; private set; }
+        public bool CurrentRunUsedMotion { get; set; }
 
         private int activeFingerId = -1;
         private Vector2 touchDownPos;
@@ -127,6 +128,7 @@ namespace AiBA.Runtime
             CurrentRunId = Math.Max(CurrentRunId + 1, nextRunId);
             LastCommandSequence = 0;
             CurrentTick = 0;
+            CurrentRunUsedMotion = false;
             IsHoldingCharge = false;
             IsSessionPaused = false;
             IsSessionActive = true;
@@ -140,6 +142,7 @@ namespace AiBA.Runtime
             CurrentRunId = Math.Max(CurrentRunId + 1, nextRunId);
             LastCommandSequence = 0;
             CurrentTick = 0;
+            CurrentRunUsedMotion = false;
             IsHoldingCharge = false;
             IsSessionPaused = false;
             IsSessionActive = true;
