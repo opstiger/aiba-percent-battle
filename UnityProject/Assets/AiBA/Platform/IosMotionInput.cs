@@ -13,22 +13,20 @@ namespace AiBA.Platform
         private const int PreviewWidth = 144;
         private const int PreviewHeight = 192;
         private const double MaximumPoseAge = 0.25;
-        private const double CalibrationDuration = 0.35;
         private const double ReadyHoldDuration = 0.12;
         private const double MaximumChargeDuration = 2.6;
         private const float MinimumConfidence = 0.32f;
 
-        private readonly float[] sample = new float[JointCount * 3 + 1];
+        private readonly float[] sample = new float[(JointCount + 2) * 3 + 1];
         private readonly byte[] previewBytes = new byte[PreviewWidth * PreviewHeight * 4];
         private Texture2D previewTexture;
         private RackRushCommandAdapter commands;
         private VisionGuideController guide;
         private VisionSessionState state;
         private int lastFrame;
-        private double selectedAt, lastPoseAt, calibrationAt, pocketAt, chargedAt, releaseUntil;
+        private double selectedAt, lastPoseAt, pocketAt, chargedAt, releaseUntil;
         private long chargeSequence, runId;
-        private int chargingWrist = -1;
-        private bool requested, suspended, calibrated;
+        private bool requested, suspended;
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void AibaPoseStart();
@@ -92,24 +90,29 @@ namespace AiBA.Platform
             if (timedOut)
             {
                 CancelCharge();
-                calibrated = false;
-                calibrationAt = 0;
             }
 
             if (status == 2 && lastFrame != 0 && lastFrame != previousFrame)
             {
                 float captureAge = sample[sample.Length - 1];
-                if (captureAge <= MaximumPoseAge && TryReadPose(out int wrist, out float shoulderY, out float hipY))
+                var first = PreviewWrist(JointCount);
+                var second = PreviewWrist(JointCount + 1);
+                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
                 {
-                    lastPoseAt = now;
-                    ReadGesture(now, wrist, shoulderY, hipY);
-                    return;
+                    guide.SetHands(first, second);
+                    if (first.HasValue || second.HasValue)
+                    {
+                        lastPoseAt = now;
+                        ReadGesture(now, first, second);
+                        return;
+                    }
                 }
+                pocketAt = 0;
             }
 
             if (timedOut && (status == 2 || now - selectedAt > 4))
             {
-                guide.ClearPoseGuide();
+                guide.SetHands(null, null);
                 Publish(VisionSessionState.TrackingLost);
             }
         }
@@ -167,55 +170,19 @@ namespace AiBA.Platform
         }
 #endif
 
-        private bool TryReadPose(out int wrist, out float shoulderY, out float hipY)
+        private void ReadGesture(double now, Vector2? first, Vector2? second)
         {
-            wrist = Confidence(5) >= Confidence(6) ? 5 : 6;
-            shoulderY = (Y(1) + Y(2)) * 0.5f;
-            hipY = (Y(7) + Y(8)) * 0.5f;
-            if (Confidence(7) < MinimumConfidence || Confidence(8) < MinimumConfidence)
-                hipY = shoulderY + Mathf.Clamp((shoulderY - Y(0)) * 1.75f, 0.14f, 0.45f);
-            return Confidence(0) >= MinimumConfidence &&
-                Confidence(1) >= MinimumConfidence && Confidence(2) >= MinimumConfidence &&
-                (Confidence(5) >= MinimumConfidence || Confidence(6) >= MinimumConfidence) &&
-                Mathf.Abs(X(1) - X(2)) >= 0.08f && shoulderY - Y(0) >= 0.04f && hipY - shoulderY >= 0.10f;
-        }
-
-        private void ReadGesture(double now, int wrist, float shoulderY, float hipY)
-        {
-            float pocketTop = Mathf.Lerp(shoulderY, hipY, 0.72f);
-            float center = (X(1) + X(2)) * 0.5f;
-            float pocketWidth = Mathf.Max(0.17f, Mathf.Abs(X(1) - X(2)));
-            float releaseLine = Mathf.Lerp(Y(0), shoulderY, 0.6f);
-            float left = Mathf.Clamp01(1f - center - pocketWidth);
-            float right = Mathf.Clamp01(1f - center + pocketWidth);
-            guide.SetPoseGuide(Rect.MinMaxRect(left, Mathf.Clamp01(pocketTop), right, 1f), releaseLine,
-                PreviewWrist(5), PreviewWrist(6));
-
-            if (!calibrated)
-            {
-                if (calibrationAt == 0) calibrationAt = now;
-                var progress = (float)((now - calibrationAt) / CalibrationDuration);
-                calibrated = progress >= 1f;
-                if (!calibrated)
-                {
-                    Publish(VisionSessionState.Calibrating, progress: progress);
-                    return;
-                }
-            }
-
             var motion = now < releaseUntil ? VisionMotionPhase.Release : VisionMotionPhase.Ready;
             if (chargeSequence != 0)
             {
-                if (!OwnsCharge() || Confidence(chargingWrist) < MinimumConfidence ||
-                    now - chargedAt > MaximumChargeDuration)
+                if (!OwnsCharge() || now - chargedAt > MaximumChargeDuration)
                 {
                     CancelCharge();
                 }
-                else if (Y(chargingWrist) <= releaseLine)
+                else if (HandShotZones.InRelease(first) || HandShotZones.InRelease(second))
                 {
                     commands.RequestRelease();
                     chargeSequence = 0;
-                    chargingWrist = -1;
                     releaseUntil = now + 0.4;
                     motion = VisionMotionPhase.Release;
                     float captureAge = sample[sample.Length - 1];
@@ -226,7 +193,7 @@ namespace AiBA.Platform
             }
             else if (commands.IsSessionActive && !commands.IsSessionPaused && now >= releaseUntil)
             {
-                bool inPocket = Y(wrist) >= pocketTop && Mathf.Abs(X(wrist) - center) <= pocketWidth;
+                bool inPocket = HandShotZones.InCharge(first) && HandShotZones.InCharge(second);
                 if (!inPocket) pocketAt = 0;
                 else if (pocketAt == 0) pocketAt = now;
                 else if (now - pocketAt >= ReadyHoldDuration && !commands.IsHoldingCharge)
@@ -236,7 +203,6 @@ namespace AiBA.Platform
                     {
                         chargeSequence = command.sequence;
                         chargedAt = now;
-                        chargingWrist = wrist;
                         motion = VisionMotionPhase.Charging;
                     }
                     pocketAt = 0;
@@ -244,7 +210,7 @@ namespace AiBA.Platform
             }
 
             Publish(VisionSessionState.TrackingActive, motion,
-                Mathf.Min(Confidence(0), Confidence(1), Confidence(2), Confidence(wrist)));
+                Mathf.Max(Confidence(JointCount), Confidence(JointCount + 1)));
         }
 
         private float X(int index) => sample[index * 3];
@@ -260,17 +226,14 @@ namespace AiBA.Platform
         {
             if (OwnsCharge()) commands.RequestCancelCharge();
             chargeSequence = 0;
-            chargingWrist = -1;
             pocketAt = 0;
         }
 
         private void StopTracking(VisionSessionState nextState)
         {
             CancelCharge();
-            calibrated = false;
-            calibrationAt = 0;
             releaseUntil = 0;
-            guide.ClearPoseGuide();
+            guide.SetHands(null, null);
             guide.SetPreview(null);
             if (previewTexture != null)
             {

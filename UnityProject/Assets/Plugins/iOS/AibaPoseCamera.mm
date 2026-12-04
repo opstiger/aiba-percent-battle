@@ -6,7 +6,7 @@
 
 namespace {
 constexpr int jointCount = 9;
-constexpr int sampleSize = jointCount * 3 + 1;
+constexpr int sampleSize = (jointCount + 2) * 3 + 1;
 constexpr size_t previewWidth = 144;
 constexpr size_t previewHeight = 192;
 constexpr size_t previewSize = previewWidth * previewHeight * 4;
@@ -65,6 +65,9 @@ bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
     AVCaptureSession *_session;
     VNDetectHumanBodyPoseRequest *_request;
     NSArray<VNHumanBodyPoseObservationJointName> *_joints;
+    VNDetectHumanHandPoseRequest *_hands;
+    float _skeleton[jointCount * 3];
+    CFTimeInterval _lastSkeletonAt;
     unsigned _generation;
 }
 
@@ -73,6 +76,8 @@ bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
     if ((self = [super init])) {
         _queue = dispatch_queue_create("aiBA.pose.camera", DISPATCH_QUEUE_SERIAL);
         _request = [VNDetectHumanBodyPoseRequest new];
+        _hands = [VNDetectHumanHandPoseRequest new];
+        _hands.maximumHandCount = 2;
         _joints = @[VNHumanBodyPoseObservationJointNameNose,
                     VNHumanBodyPoseObservationJointNameLeftShoulder, VNHumanBodyPoseObservationJointNameRightShoulder,
                     VNHumanBodyPoseObservationJointNameLeftElbow, VNHumanBodyPoseObservationJointNameRightElbow,
@@ -153,6 +158,7 @@ bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
         connection.videoMirrored = NO;
     }
     [output setSampleBufferDelegate:self queue:_queue];
+    _lastSkeletonAt = 0;
     _session = session;
     [session startRunning];
     publishState(session.isRunning ? Running : Unavailable);
@@ -167,16 +173,35 @@ bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
         VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCMSampleBuffer:buffer
                                                                                 orientation:kCGImagePropertyOrientationUp
                                                                                     options:@{}];
-        if ([handler performRequests:@[_request] error:nil] && _request.results.count == 1) {
-            VNHumanBodyPoseObservation *pose = _request.results.firstObject;
-            for (int i = 0; i < jointCount; i++) {
-                VNRecognizedPoint *point = [pose recognizedPointForJointName:_joints[i] error:nil];
-                if (!point) continue;
-                sample[i * 3] = point.location.x;
-                sample[i * 3 + 1] = 1.0 - point.location.y;
-                sample[i * 3 + 2] = point.confidence;
+        // The shot is controlled by hand observations even when the torso is out of frame.
+        if ([handler performRequests:@[_hands] error:nil]) {
+            int slot = jointCount;
+            for (VNHumanHandPoseObservation *hand in _hands.results) {
+                VNRecognizedPoint *wrist = [hand recognizedPointForJointName:VNHumanHandPoseObservationJointNameWrist error:nil];
+                if (!wrist || slot >= jointCount + 2) continue;
+                sample[slot * 3] = wrist.location.x;
+                sample[slot * 3 + 1] = 1.0 - wrist.location.y;
+                sample[slot * 3 + 2] = wrist.confidence;
+                ++slot;
             }
         }
+        // Replay still receives an optional upper-body skeleton, sampled independently.
+        double now = CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()));
+        if (now - _lastSkeletonAt >= 0.12) {
+            _lastSkeletonAt = now;
+            memset(_skeleton, 0, sizeof _skeleton);
+            if ([handler performRequests:@[_request] error:nil] && _request.results.count == 1) {
+                VNHumanBodyPoseObservation *pose = _request.results.firstObject;
+                for (int i = 0; i < jointCount; ++i) {
+                    VNRecognizedPoint *point = [pose recognizedPointForJointName:_joints[i] error:nil];
+                    if (!point) continue;
+                    _skeleton[i * 3] = point.location.x;
+                    _skeleton[i * 3 + 1] = 1.0 - point.location.y;
+                    _skeleton[i * 3 + 2] = point.confidence;
+                }
+            }
+        }
+        memcpy(sample, _skeleton, sizeof _skeleton);
         double age = CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()),
                                                      CMSampleBufferGetPresentationTimeStamp(buffer)));
         sample[sampleSize - 1] = std::isfinite(age) && age >= 0 ? static_cast<float>(age) : -1;

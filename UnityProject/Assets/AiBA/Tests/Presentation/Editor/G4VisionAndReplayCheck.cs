@@ -73,6 +73,15 @@ namespace AiBA.Tests.Presentation
 
         private static void VerifyUni04VisionStateMachine()
         {
+            // Web Rack Rush reference uses a fixed 88% wide lower zone and a 32% release line.
+            Require(HandShotZones.InCharge(new Vector2(.06f, .65f)) &&
+                HandShotZones.InCharge(new Vector2(.94f, 1f)) &&
+                !HandShotZones.InCharge(new Vector2(.5f, .649f)) &&
+                !HandShotZones.InCharge(new Vector2(.95f, .8f)) && !HandShotZones.InCharge(null),
+                "charge bounds match the yellow zone with no torso sample");
+            Require(HandShotZones.InRelease(new Vector2(.96f, .32f)) &&
+                !HandShotZones.InRelease(new Vector2(.2f, .321f)) && !HandShotZones.InRelease(null),
+                "the green boundary spans the full preview");
             var model = new VisionStateModel();
             var sampleSkeleton = MakeSampleSkeleton();
 
