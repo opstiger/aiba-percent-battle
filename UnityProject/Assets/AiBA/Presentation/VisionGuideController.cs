@@ -39,6 +39,7 @@ namespace AiBA.Presentation
         }
         private Vector2? firstHand, secondHand;
         private TrainingGymRackRushDriver driver;
+        private double touchFallbackToastUntil = double.NegativeInfinity;
         private void Awake() => driver = FindFirstObjectByType<TrainingGymRackRushDriver>();
 
         public void SetPreview(Texture2D texture)
@@ -66,14 +67,20 @@ namespace AiBA.Presentation
 
         public void ApplyNativeSample(VisionTelemetrySample sample)
         {
+            var prev = Model.State;
             Model.ApplySample(sample);
             if (!Model.ShouldExportCameraPip) ClearReplayPreview();
+            if (sample.state == VisionSessionState.TouchFallback && prev != VisionSessionState.TouchFallback)
+                touchFallbackToastUntil = Time.realtimeSinceStartupAsDouble + 2.6;
+            else if (sample.state != VisionSessionState.TouchFallback)
+                touchFallbackToastUntil = double.NegativeInfinity;
         }
 
         public void SwitchToTouchFallback()
         {
             TouchRequested?.Invoke();
-            Model.TriggerTouchFallback("Switched to Touch Controls (Ready)");
+            Model.TriggerTouchFallback("Switched to Touch · Hold screen to shoot");
+            touchFallbackToastUntil = Time.realtimeSinceStartupAsDouble + 2.6;
         }
 
         public void SetCollapsed(bool collapsed)
@@ -83,17 +90,24 @@ namespace AiBA.Presentation
         }
 
         private Rect ToggleBounds(Rect safe, float scale) =>
-            new Rect(safe.xMax - 158f * scale, safe.y + (driver != null && driver.IsInMenu ? 14f : 70f) * scale, 144f * scale, 48f * scale);
+            new Rect(safe.xMax - 168f * scale, safe.y + (driver != null && driver.IsInMenu ? 14f : 70f) * scale, 156f * scale, 48f * scale);
+
+        private Rect MenuPermissionBannerBounds(Rect safe, float scale) =>
+            new Rect(safe.x + 12f * scale, safe.y + 70f * scale, safe.width - 24f * scale, 114f * scale);
 
         private Rect CardBounds(Rect safe, float scale)
         {
-            bool showRetry = Model.State == VisionSessionState.PermissionDenied && MotionRequested != null;
             if (preview == null)
-                return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 236f * scale), (showRetry ? 246f : 190f) * scale);
-            float width = Mathf.Min(safe.width * 0.48f, 248f * scale);
+            {
+                bool denied = Model.State == VisionSessionState.PermissionDenied;
+                bool showSettings = denied && (CameraSettingsRequested != null || MotionRequested != null);
+                float h = denied ? (showSettings ? 236f : 180f) : 196f;
+                return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 252f * scale), h * scale);
+            }
+            float width = Mathf.Min(safe.width * 0.48f, 252f * scale);
             float imageHeight = (width - 16f * scale) * preview.height / preview.width;
             bool showPreviewFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
-            return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, width, imageHeight + (showPreviewFallback ? 174f : 118f) * scale);
+            return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, width, imageHeight + (showPreviewFallback ? 180f : 120f) * scale);
         }
 
         private Rect StripBounds(Rect safe, float scale) =>
@@ -112,6 +126,8 @@ namespace AiBA.Presentation
             float scale = PhoneMenu.Scale(safe);
             var point = new Vector2(screenPoint.x, Screen.height - screenPoint.y);
             if (ShowToggle && ToggleBounds(safe, scale).Contains(point)) return true;
+            if (driver != null && driver.IsInMenu && Model.State == VisionSessionState.PermissionDenied)
+                return MenuPermissionBannerBounds(safe, scale).Contains(point);
             if (InModal || Model.State == VisionSessionState.Off || Model.State == VisionSessionState.TouchFallback) return false;
             return (Model.IsPanelCollapsed ? StripBounds(safe, scale) : CardBounds(safe, scale)).Contains(point);
         }
@@ -125,11 +141,17 @@ namespace AiBA.Presentation
                 Model.State == VisionSessionState.PermissionDenied;
             var btnStyle = PhoneMenu.ButtonStyle(scale);
             if (ShowToggle && MotionRequested != null &&
-                PhoneMenu.Button(ToggleBounds(safe, scale), Model.State == VisionSessionState.PermissionDenied ? "Camera Settings" : touchMode ? "Motion Camera" : "Use Touch", btnStyle))
+                PhoneMenu.Button(ToggleBounds(safe, scale), Model.State == VisionSessionState.PermissionDenied ? "Open Settings" : touchMode ? "Motion Camera" : "Use Touch", btnStyle))
             {
                 if (Model.State == VisionSessionState.PermissionDenied) CameraSettingsRequested?.Invoke();
                 else if (touchMode) MotionRequested.Invoke();
                 else SwitchToTouchFallback();
+            }
+
+            if (driver != null && driver.IsInMenu && Model.State == VisionSessionState.PermissionDenied)
+            {
+                DrawMenuPermissionBanner(safe, scale, btnStyle);
+                return;
             }
 
             if (InModal) return;
@@ -139,10 +161,18 @@ namespace AiBA.Presentation
                 return;
             }
 
-            if (Model.State == VisionSessionState.Off || Model.State == VisionSessionState.TouchFallback) return;
+            if (Model.State == VisionSessionState.TouchFallback)
+            {
+                if (Time.realtimeSinceStartupAsDouble < touchFallbackToastUntil)
+                    DrawTouchFallbackToast(safe, scale);
+                return;
+            }
+
+            if (Model.State == VisionSessionState.Off) return;
 
             Rect card = CardBounds(safe, scale);
             PhoneMenu.Fill(card, PhoneMenu.Panel);
+            PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhaseColor(Model.MotionPhase, Model.State));
 
             var titleStyle = new GUIStyle(GUI.skin.label)
             {
@@ -152,16 +182,16 @@ namespace AiBA.Presentation
             };
             var bodyStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(15 * scale),
+                fontSize = Mathf.RoundToInt(14.5f * scale),
                 wordWrap = true,
                 normal = { textColor = Color.white }
             };
             string phaseLabel = Model.State switch
             {
-                VisionSessionState.Initializing => "Starting camera",
-                VisionSessionState.PermissionDenied => "Camera blocked",
-                VisionSessionState.TrackingLost => "Show hands",
-                VisionSessionState.Calibrating => "Finding your hands…",
+                VisionSessionState.Initializing => "Starting camera…",
+                VisionSessionState.PermissionDenied => "Camera access off",
+                VisionSessionState.TrackingLost => "Tracking lost",
+                VisionSessionState.Calibrating => "Finding hands…",
                 _ => Model.MotionPhase switch
                 {
                     VisionMotionPhase.Charging => "Charging",
@@ -169,13 +199,15 @@ namespace AiBA.Presentation
                     _ => firstHand.HasValue && secondHand.HasValue ? "2/2 hands" : (firstHand.HasValue || secondHand.HasValue ? "1/2 hands" : "Show hands")
                 }
             };
-            GUI.Label(new Rect(card.x + 8f * scale, card.y + 10 * scale, card.width - 58 * scale, 32 * scale),
+            bool canCollapse = Model.State == VisionSessionState.TrackingActive && !Model.IsForceExpanded;
+            float titleW = canCollapse ? card.width - 58f * scale : card.width - 20f * scale;
+            GUI.Label(new Rect(card.x + 10f * scale, card.y + 10 * scale, titleW, 30 * scale),
                 phaseLabel, titleStyle);
 
             // Collapse button (allowed only when TrackingActive and not force-expanded)
-            if (Model.State == VisionSessionState.TrackingActive && !Model.IsForceExpanded)
+            if (canCollapse)
             {
-                if (PhoneMenu.Button(new Rect(card.xMax - 49 * scale, card.y + 2 * scale, 46 * scale, 46 * scale), "−", btnStyle))
+                if (PhoneMenu.Button(new Rect(card.xMax - 49 * scale, card.y + 4 * scale, 44 * scale, 42 * scale), "−", btnStyle))
                 {
                     SetCollapsed(true);
                 }
@@ -187,27 +219,35 @@ namespace AiBA.Presentation
                 return;
             }
 
-            GUI.Label(new Rect(card.x + 10 * scale, card.y + 47 * scale, card.width - 20 * scale, 60 * scale), Model.GuidanceBanner, bodyStyle);
+            GUI.Label(new Rect(card.x + 10 * scale, card.y + 44 * scale, card.width - 20 * scale, 64 * scale), Model.GuidanceBanner, bodyStyle);
 
-            // Progress / Tracking confidence meter
-            float meterVal = Model.State == VisionSessionState.Calibrating
-                ? Model.CalibrationProgress01
-                : Model.TrackingConfidence01;
-            Rect bar = new Rect(card.x + 10 * scale, card.y + 115 * scale, card.width - 20 * scale, 12 * scale);
-            Color prev = GUI.color;
-            GUI.Box(bar, GUIContent.none);
-            GUI.color = PhaseColor(Model.MotionPhase, Model.State);
-            GUI.DrawTexture(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * meterVal, bar.height - 4), Texture2D.whiteTexture);
-            GUI.color = prev;
-
-            float btnY = card.y + 135 * scale;
-            if (Model.State == VisionSessionState.PermissionDenied && MotionRequested != null)
+            float btnY;
+            if (Model.State == VisionSessionState.PermissionDenied)
             {
-                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Open Settings", btnStyle, true))
+                btnY = card.y + 116 * scale;
+                if (CameraSettingsRequested != null || MotionRequested != null)
                 {
-                    CameraSettingsRequested?.Invoke();
+                    if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Open Settings", btnStyle, true))
+                    {
+                        if (CameraSettingsRequested != null) CameraSettingsRequested.Invoke();
+                        else MotionRequested?.Invoke();
+                    }
+                    btnY += 56 * scale;
                 }
-                btnY += 56 * scale;
+            }
+            else
+            {
+                // Progress / Tracking confidence meter for Initializing / Calibrating / TrackingLost
+                float meterVal = Model.State == VisionSessionState.Calibrating
+                    ? Model.CalibrationProgress01
+                    : Model.TrackingConfidence01;
+                Rect bar = new Rect(card.x + 10 * scale, card.y + 114 * scale, card.width - 20 * scale, 10 * scale);
+                Color prev = GUI.color;
+                GUI.Box(bar, GUIContent.none);
+                GUI.color = PhaseColor(Model.MotionPhase, Model.State);
+                GUI.DrawTexture(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * meterVal, bar.height - 4), Texture2D.whiteTexture);
+                GUI.color = prev;
+                btnY = card.y + 134 * scale;
             }
 
             // Touch fallback button on PermissionDenied / TrackingLost / Calibrating
@@ -222,13 +262,67 @@ namespace AiBA.Presentation
             }
         }
 
+        private void DrawMenuPermissionBanner(Rect safe, float scale, GUIStyle btnStyle)
+        {
+            Rect banner = MenuPermissionBannerBounds(safe, scale);
+            PhoneMenu.Fill(banner, PhoneMenu.Panel);
+            PhoneMenu.Fill(new Rect(banner.x, banner.y, banner.width, 3f * scale), PhaseColor(Model.MotionPhase, VisionSessionState.PermissionDenied));
+            var titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(16 * scale),
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = PhaseColor(Model.MotionPhase, VisionSessionState.PermissionDenied) }
+            };
+            var bodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(14 * scale),
+                wordWrap = true,
+                normal = { textColor = Color.white }
+            };
+            GUI.Label(new Rect(banner.x + 12f * scale, banner.y + 10f * scale, banner.width - 24f * scale, 24f * scale),
+                "Camera access off", titleStyle);
+            GUI.Label(new Rect(banner.x + 12f * scale, banner.y + 34f * scale, banner.width - 24f * scale, 26f * scale),
+                "Enable Camera in Settings to use motion, or play with Touch.", bodyStyle);
+            float halfW = (banner.width - 32f * scale) * 0.5f;
+            float by = banner.y + 62f * scale;
+            if (PhoneMenu.Button(new Rect(banner.x + 12f * scale, by, halfW, 42f * scale), "Open Settings", btnStyle, true))
+            {
+                if (CameraSettingsRequested != null) CameraSettingsRequested.Invoke();
+                else MotionRequested?.Invoke();
+            }
+            if (PhoneMenu.Button(new Rect(banner.x + 20f * scale + halfW, by, halfW, 42f * scale), "Use Touch", btnStyle))
+            {
+                SwitchToTouchFallback();
+            }
+        }
+
+        private void DrawTouchFallbackToast(Rect safe, float scale)
+        {
+            Rect toast = new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 276f * scale), 44f * scale);
+            PhoneMenu.Fill(toast, PhoneMenu.Panel);
+            PhoneMenu.Fill(new Rect(toast.x, toast.y, 4f * scale, toast.height), PhaseColor(VisionMotionPhase.Ready, VisionSessionState.TouchFallback));
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(14.5f * scale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = Color.white }
+            };
+            GUI.Label(new Rect(toast.x + 12f * scale, toast.y, toast.width - 18f * scale, toast.height),
+                "Touch active · Hold screen to shoot", style);
+        }
+
         private void DrawCameraPreview(Rect card, float scale, GUIStyle label, GUIStyle btnStyle)
         {
             bool showFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
-            float footerH = showFallback ? 174f : 118f;
+            float footerH = showFallback ? 180f : 120f;
             var image = new Rect(card.x + 8f * scale, card.y + 50f * scale,
                 card.width - 16f * scale, card.height - footerH * scale);
             GUI.DrawTexture(image, preview, ScaleMode.StretchToFill);
+            if (Model.State == VisionSessionState.TrackingLost)
+            {
+                Shade(image, new Color(0.95f, 0.24f, 0.20f, 0.24f));
+            }
             var chargeZone = HandShotZones.Charge;
             var pocket = new Rect(image.x + image.width * chargeZone.x, image.y + image.height * chargeZone.y,
                 image.width * chargeZone.width, image.height * chargeZone.height);
@@ -246,14 +340,14 @@ namespace AiBA.Presentation
             DrawWrist(image, firstHand, scale);
             DrawWrist(image, secondHand, scale);
             string hint = Model.State == VisionSessionState.TrackingLost
-                ? "Step back into view or switch to touch."
+                ? "Uncover camera, show hands, or use Touch."
                 : (Model.MotionPhase == VisionMotionPhase.Charging
                     ? "Lift either hand into green."
                     : "Hold both hands in yellow.");
-            GUI.Label(new Rect(image.x, image.yMax + 5f * scale, image.width, 58f * scale), hint, label);
+            GUI.Label(new Rect(image.x, image.yMax + 6f * scale, image.width, 60f * scale), hint, label);
             if (showFallback)
             {
-                if (PhoneMenu.Button(new Rect(image.x, image.yMax + 66f * scale, image.width, 48f * scale), "Use Touch", btnStyle))
+                if (PhoneMenu.Button(new Rect(image.x, image.yMax + 70f * scale, image.width, 48f * scale), "Use Touch", btnStyle))
                 {
                     SwitchToTouchFallback();
                 }

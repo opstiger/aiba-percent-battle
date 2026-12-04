@@ -99,17 +99,17 @@ namespace AiBA.Runtime
 
             GuidanceBanner = State switch
             {
-                VisionSessionState.PermissionDenied => "Camera Permission Denied · Switch to Touch or Enable in Settings",
-                VisionSessionState.Initializing => "Initializing Camera & Pose Engine...",
-                VisionSessionState.Calibrating => $"Stand in Frame · Calibrating {CalibrationProgress01 * 100f:F0}%",
-                VisionSessionState.TrackingActive => $"Motion Tracking Active · {MotionPhase}",
-                VisionSessionState.TrackingLost => "Tracking Lost · Step Back Into Frame or Use Touch",
-                VisionSessionState.TouchFallback => "Touch Fallback Active · Tap & Hold Screen to Shoot",
+                VisionSessionState.PermissionDenied => "Enable Camera in Settings, then return here, or switch to Touch.",
+                VisionSessionState.Initializing => "Starting front camera… Hold still for a moment.",
+                VisionSessionState.Calibrating => $"Stand in view · Calibrating {CalibrationProgress01 * 100f:F0}%",
+                VisionSessionState.TrackingActive => $"Motion tracking active · {MotionPhase}",
+                VisionSessionState.TrackingLost => "Camera blocked or hands out of view. Uncover lens or use Touch.",
+                VisionSessionState.TouchFallback => "Switched to Touch · Hold screen to shoot",
                 _ => "Touch Mode Active"
             };
         }
 
-        public void TriggerTouchFallback(string reason = "Touch Fallback Active")
+        public void TriggerTouchFallback(string reason = "Switched to Touch · Hold screen to shoot")
         {
             State = VisionSessionState.TouchFallback;
             TrackingConfidence01 = 0f;
