@@ -256,6 +256,168 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-places.js lines 375-456:
+        /// Weathered Angels Gate Park LA asphalt court (#57585b base, #535558 field, #505255 key,
+        /// organic asphalt mottling, repair patches, high-traffic wear, tar cracks, and heavily worn #dfe1dd lines).
+        /// </summary>
+        public static Texture2D GenerateMedCliffAsphaltTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x7a3f91c5u);
+
+            // Base weathered asphalt (#535558)
+            var fieldCol = new Color32(83, 85, 88, 255);
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float farHoopZ = 17.49f;
+            float nearFT = nearBase + 5.79f;
+            float farFT = farBase - 5.79f;
+
+            // Slightly darker painted key (#505255)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 72, 74, 78, 0.35f);
+
+            // 1) 70 large organic warm/cool asphalt mottling gradients (no grid)
+            for (int i = 0; i < 70; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.4f + rng.Next() * 4.2f) * pxPerMeterX;
+                float pick = rng.Next();
+                byte r = pick < 0.45f ? (byte)150 : (pick < 0.72f ? (byte)36 : (byte)68);
+                byte g = pick < 0.45f ? (byte)148 : (pick < 0.72f ? (byte)37 : (byte)69);
+                byte b = pick < 0.45f ? (byte)144 : (pick < 0.72f ? (byte)40 : (byte)72);
+                BlendRadial(buf, cx, cy, rad, r, g, b, 0.07f + rng.Next() * 0.08f);
+            }
+
+            // 2) Organic asphalt repair patches
+            var patches = new (float x, float z, float rx, float rz)[]
+            {
+                (-4.9f, -5.4f, 1.75f, 1.15f), (4.1f, -2.1f, 2.0f, 1.2f), (-2.1f, 2.6f, 1.6f, 1.05f),
+                (5.8f, -7.8f, 1.9f, 1.25f), (-6.8f, -1.5f, 1.5f, 1.0f), (1.6f, -9.4f, 1.8f, 0.95f)
+            };
+            foreach (var p in patches)
+                BlendRadial(buf, U(p.x), V(p.z), p.rx * pxPerMeterX, 38, 40, 44, 0.16f + rng.Next() * 0.06f);
+
+            // 3) High-traffic sneaker wear zones (paint, FT line, top of key, wings)
+            var wearZones = new (float x, float z, float r)[]
+            {
+                (0f, nearBase + 1.7f, 2.4f), (0f, nearBase + 5.8f, 2.1f), (0f, nearBase + 7.9f, 1.9f),
+                (-5.4f, nearBase + 5.2f, 1.6f), (5.4f, nearBase + 5.2f, 1.6f)
+            };
+            foreach (var wz in wearZones)
+                BlendRadial(buf, U(wz.x), V(wz.z), wz.r * pxPerMeterX, 22, 23, 26, 0.24f);
+
+            // 4) 16 meandering black tar cracks
+            for (int i = 0; i < 16; i++)
+            {
+                float cx = (rng.Next() - 0.5f) * 14.4f;
+                float cz = nearBase + rng.Next() * TrainingGymConfig.CourtLength;
+                bool tar = i < 7;
+                byte cr = tar ? (byte)14 : (byte)28;
+                byte cg = tar ? (byte)15 : (byte)29;
+                byte cb = tar ? (byte)17 : (byte)32;
+                float ca = tar ? (0.48f + rng.Next() * 0.20f) : (0.24f + rng.Next() * 0.14f);
+                float lw = tar ? 2.2f : 1.2f;
+                for (int s = 0; s < 10; s++)
+                {
+                    float nx = cx + (rng.Next() - 0.5f) * 0.78f;
+                    float nz = cz + (rng.Next() - 0.42f) * 0.72f;
+                    DrawLine(buf, U(cx), V(cz), U(nx), V(nz), lw, cr, cg, cb, ca);
+                    cx = nx; cz = nz;
+                }
+            }
+
+            // 5) Regulation weathered white markings (#dfe1dd)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.4f, 223, 225, 221, 0.88f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 223, 225, 221, 0.80f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 223, 225, 221, 0.80f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.2f, 223, 225, 221, 0.88f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.2f, 223, 225, 221, 0.88f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 3.0f, 223, 225, 221, 0.78f, true);
+
+            float[] hashDz = { 1.75f, 2.65f, 3.55f, 4.45f };
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = side * 2.45f;
+                for (int h = 0; h < hashDz.Length; h++)
+                    DrawLine(buf, U(lx), V(nearBase + hashDz[h]), U(lx + side * 0.25f), V(nearBase + hashDz[h]), 3.0f, 223, 225, 221, 0.85f);
+            }
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 223, 225, 221, 0.82f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 223, 225, 221, 0.88f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 223, 225, 221, 0.88f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 223, 225, 221, 0.88f, false);
+
+            // Far halfcourt lines
+            DrawRectOutline(buf, U(-2.45f), V(farFT), U(2.45f), V(farBase), 2.8f, 210, 212, 208, 0.62f);
+            DrawArcWorld(buf, 0f, farFT, 1.8f, 0f, Mathf.PI * 2f, 48, 2.8f, 210, 212, 208, 0.62f, false);
+            float farJoin = farHoopZ - Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(farBase), U(-sideX), V(farJoin), 2.8f, 210, 212, 208, 0.62f);
+            DrawLine(buf, U(sideX), V(farBase), U(sideX), V(farJoin), 2.8f, 210, 212, 208, 0.62f);
+            DrawArcWorld(buf, 0f, farHoopZ, arcR, Mathf.Atan2(farJoin - farHoopZ, -sideX), Mathf.Atan2(farJoin - farHoopZ, sideX), 64, 2.8f, 210, 212, 208, 0.62f, false);
+
+            // 6) Heavy post-line asphalt aggregate grain & chipped paint flecks OVER the white lines (world-places.js:443-456)
+            for (int i = 0; i < 45000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.46f;
+                BlendPixel(buf, px, py, light ? (byte)176 : (byte)18, light ? (byte)176 : (byte)19, light ? (byte)172 : (byte)22, light ? 0.11f : 0.15f);
+            }
+            for (int i = 0; i < 850; i++)
+            {
+                int px = Mathf.FloorToInt(rng.Next() * TexW);
+                int py = Mathf.FloorToInt(rng.Next() * (TexH * 0.55f));
+                int rw = 2 + Mathf.FloorToInt(rng.Next() * 8f);
+                int rh = 1 + Mathf.FloorToInt(rng.Next() * 5f);
+                BlendRect(buf, px, py, px + rw, py + rh, 83, 85, 88, 0.42f + rng.Next() * 0.34f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Organic California coastal grass grain texture for VertexColorTerrain berm &amp; hills.
+        /// </summary>
+        public static Texture2D GenerateCoastalGrassTexture()
+        {
+            const int s = 256;
+            var buf = new Color32[s * s];
+            var rng = new WoodRng(0x419a22b7u);
+            for (int i = 0; i < buf.Length; i++)
+            {
+                float v = 0.80f + rng.Next() * 0.20f;
+                byte c = (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f), 0, 255);
+                buf[i] = new Color32(c, c, (byte)(c * 0.94f), 255);
+            }
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/court.js lines 201-239:
         /// Championship Amber-Gold (#e09a1e) baseline apron strip with royal purple border &amp; "LAKERS · SHOWTIME".
         /// </summary>

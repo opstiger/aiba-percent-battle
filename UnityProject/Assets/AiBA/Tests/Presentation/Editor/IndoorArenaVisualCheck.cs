@@ -30,6 +30,41 @@ namespace AiBA.Tests.Presentation
             CaptureIndoorOrTheater1To1(false, "unity_indoor");
         }
 
+        public static void CaptureMedCliff1To1()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var cam = Camera.main;
+            if (cam == null) throw new InvalidOperationException("Main Camera missing");
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/web-vs-unity"));
+            Directory.CreateDirectory(outDir);
+
+            var tempGo = new GameObject("TempMedCliff1To1Runner");
+            var arena = tempGo.AddComponent<IndoorArenaAtmosphere>();
+            arena.BuildIfNeeded();
+            var mgr = tempGo.AddComponent<VenuePresetManager>();
+            mgr.ApplyVenue(VenuePresetKind.MedCliff);
+
+            try
+            {
+                cam.fieldOfView = 52f;
+                cam.transform.position = new Vector3(0f, 2.75f, 3.85f);
+                cam.transform.LookAt(new Vector3(0f, 2.05f, -7.8f), Vector3.up);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_medcliff_top.png"));
+
+                cam.fieldOfView = 54f;
+                cam.transform.position = new Vector3(8.2f, 3.2f, 2.2f);
+                cam.transform.LookAt(new Vector3(0f, 1.85f, -6.0f), Vector3.up);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_medcliff_side.png"));
+
+                Debug.Log($"[AiBA][VEN-03] PASS rendered unity_medcliff screenshots -> {outDir}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempGo);
+            }
+        }
+
         private static void CaptureIndoorOrTheater1To1(bool theater, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

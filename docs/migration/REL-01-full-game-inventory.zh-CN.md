@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 1 | 3 | 7 | 14.3% | `Rack Rush Classic` 已 1:1 验收；`Speed 100`/`3PT Contest`/`Practice` C# 规则与菜单已通（待补 5 点位视觉走位与真机验收）；余百分大战、绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 2 | 2 | 15 | 13.3% | `indoor`（湖人紫金球馆）与 `theater90s`（复古剧院）均已按冻结源码完成代码级 1:1 复刻并通过同机位对比；`medCliff`/`tokyoRooftop` 待逐一代码级 1:1 复刻；余 11 球场待迁 |
+| **B. 完整球场与场景** | 3 | 1 | 15 | 20.0% | `indoor`（室内经典）、`theater90s`（复古剧院）与 `medCliff`（洛杉矶海崖）均已按冻结源码完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 待代码级 1:1 复刻；余 11 球场待迁 |
 | **C. 完整球员与动作资产** | 2 | 4 | 15 | 13.3% | `star30`、`nvidia23`（+晴子）已真机验收；`jean`/`star8`/`star1`/`star15` 已导 Prefab 待逐个动作/材质 1:1 复核；余 9 组待迁 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **10** | **12** | **50** | **20.0%** | **另 12 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **11** | **11** | **50** | **22.0%** | **另 11 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -45,7 +45,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#cfc3b0` 哑光白枫木 + 紫金三秒区 + 中圈 `AIBA` 紫金飞翼徽标 + 投篮点地贴 + `#e09a1e` 黄金围边/`LAKERS SHOWTIME` + 2 束体积光柱 + 8 面吊索退役球衣旗帜 + VIP 豪华包厢 + 420+ 3D 观众席 + 平面倒影；正/侧视图与 `web_indoor.png` 同机位对比通过 |
 | `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `court.js`, `arena.js`, `environments.js`, `floor-reflect.js` | `IndoorArenaAtmosphere` + `CourtTextureGenerator` + `PlanarFloorReflection` + 4 Built-in Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#c89c5e` 错缝硬枫木/酒红三秒区/标线、`#233142` (`2.5..26.5m`) 雾效、FBM 薄雾圆柱、3 束体积光柱、6 块免雾灯箱、3 块 `aiBA CLASSIC` 挡板、130 浮尘与平面地板倒影；正/侧视图与 `web_theater90s.png` 同机位对比通过 |
-| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 海洋薄雾与视角负空间已通；待补弯弧户外篮架+铁链网、磨损沥青贴图、多频海浪 Shader、360° 体积云天空与自然起伏草坡 |
+| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` + `MedCliffSky`/`MedCliffOcean`/`VertexColorTerrain` Shader | **首发 P0** | Antigravity | **完成（代码级 1:1）** | 逐行移植天使之门老沥青球场（有机修补/柏油裂纹/掉漆白线）、加州钴蓝晴空卷云 Shader、太平洋丝绸涌浪海雾无缝融合 Shader、逆光斜向投影、起伏草坡/路缘石/剪影观众与圣佩德罗半山韩国友谊钟亭；正/侧视图与 `web_medcliff.png` 同机位对比通过 |
 | `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `environments.js`, `props.js` | `ViceStreet.unity` | **P1 扩展** | Antigravity | 待领取 | 棕榈、霓虹街区、户外沥青球场 |
