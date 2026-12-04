@@ -22,8 +22,38 @@ namespace AiBA.Presentation
 
         public ReplayRecordingBuffer Buffer { get; } = new ReplayRecordingBuffer();
         public string LastExportStatus { get; private set; } = string.Empty;
+        public bool IncludeCameraPip { get; set; } = true;
+        public bool IsPipLockedOffByCollapse =>
+            guide != null &&
+            guide.Model.State == VisionSessionState.TrackingActive &&
+            !guide.Model.ShouldExportCameraPip;
+        public bool EffectiveIncludeCameraPip =>
+            IncludeCameraPip && !IsPipLockedOffByCollapse;
+        public string PipToggleLabel =>
+            IsPipLockedOffByCollapse
+                ? "Camera PIP: OFF (Collapsed)"
+                : (IncludeCameraPip ? "Camera PIP: ON (Face + Skel)" : "Camera PIP: OFF (Skeleton Only)");
         private IReplayFileExportSink NativeExportSink => nativeExportSink ??= createExportSink?.Invoke();
         public bool ShowReplayAction => Application.platform == RuntimePlatform.IPhonePlayer || createExportSink != null;
+
+        public void ToggleCameraPip()
+        {
+            if (export != null || sharing) return;
+            if (IsPipLockedOffByCollapse)
+            {
+                guide.SetCollapsed(false);
+                IncludeCameraPip = true;
+            }
+            else
+            {
+                IncludeCameraPip = !IncludeCameraPip;
+            }
+            // Invalidate previously exported file so the next export reflects the new PIP privacy choice.
+            readyPath = null;
+            LastExportStatus = EffectiveIncludeCameraPip
+                ? "Replay PIP enabled (Face + Skeleton)."
+                : "Replay PIP hidden (Skeleton Only).";
+        }
 
         public static void RegisterExportSink(Func<IReplayFileExportSink> factory) => createExportSink = factory;
         public string ReplayActionLabel => export != null ? "Cancel Export" :
@@ -111,6 +141,7 @@ namespace AiBA.Presentation
                 width = 432,
                 height = 768,
                 fps = ExportFps,
+                includeCameraPip = EffectiveIncludeCameraPip,
                 includeSkeletonOverlay = true,
                 runId = Buffer.RunId,
                 level = session.Current.level,

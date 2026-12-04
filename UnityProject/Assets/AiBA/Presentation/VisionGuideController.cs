@@ -54,11 +54,13 @@ namespace AiBA.Presentation
 
         private Rect CardBounds(Rect safe, float scale)
         {
+            bool showRetry = Model.State == VisionSessionState.PermissionDenied && MotionRequested != null;
             if (preview == null)
-                return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 236f * scale), 190f * scale);
+                return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 236f * scale), (showRetry ? 246f : 190f) * scale);
             float width = Mathf.Min(safe.width * 0.48f, 248f * scale);
             float imageHeight = (width - 16f * scale) * preview.height / preview.width;
-            return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, width, imageHeight + 118f * scale);
+            bool showPreviewFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
+            return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, width, imageHeight + (showPreviewFallback ? 174f : 118f) * scale);
         }
 
         private Rect StripBounds(Rect safe, float scale) =>
@@ -147,7 +149,7 @@ namespace AiBA.Presentation
 
             if (preview != null)
             {
-                DrawCameraPreview(card, scale, bodyStyle);
+                DrawCameraPreview(card, scale, bodyStyle, btnStyle);
                 return;
             }
 
@@ -164,22 +166,34 @@ namespace AiBA.Presentation
             GUI.DrawTexture(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * meterVal, bar.height - 4), Texture2D.whiteTexture);
             GUI.color = prev;
 
+            float btnY = card.y + 135 * scale;
+            if (Model.State == VisionSessionState.PermissionDenied && MotionRequested != null)
+            {
+                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Retry Camera", btnStyle, true))
+                {
+                    MotionRequested.Invoke();
+                }
+                btnY += 56 * scale;
+            }
+
             // Touch fallback button on PermissionDenied / TrackingLost / Calibrating
             if (Model.State == VisionSessionState.PermissionDenied ||
                 Model.State == VisionSessionState.TrackingLost ||
                 Model.State == VisionSessionState.Calibrating)
             {
-                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, card.y + 135 * scale, card.width - 20 * scale, 48 * scale), "Use Touch Fallback", btnStyle))
+                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Use Touch Fallback", btnStyle))
                 {
                     SwitchToTouchFallback();
                 }
             }
         }
 
-        private void DrawCameraPreview(Rect card, float scale, GUIStyle label)
+        private void DrawCameraPreview(Rect card, float scale, GUIStyle label, GUIStyle btnStyle)
         {
+            bool showFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
+            float footerH = showFallback ? 174f : 118f;
             var image = new Rect(card.x + 8f * scale, card.y + 50f * scale,
-                card.width - 16f * scale, card.height - 118f * scale);
+                card.width - 16f * scale, card.height - footerH * scale);
             GUI.DrawTexture(image, preview, ScaleMode.StretchToFill);
             var chargeZone = HandShotZones.Charge;
             var pocket = new Rect(image.x + image.width * chargeZone.x, image.y + image.height * chargeZone.y,
@@ -197,9 +211,19 @@ namespace AiBA.Presentation
                 Mathf.Min(pocket.y + 4f * scale, image.yMax - 19f * scale), pocket.width, scale, yellow);
             DrawWrist(image, firstHand, scale);
             DrawWrist(image, secondHand, scale);
-            GUI.Label(new Rect(image.x, image.yMax + 5f * scale, image.width, 60f * scale),
-                Model.MotionPhase == VisionMotionPhase.Charging ? "Lift either hand into green." :
-                "Hold both hands in yellow.", label);
+            string hint = Model.State == VisionSessionState.TrackingLost
+                ? "Step back into view or switch to touch."
+                : (Model.MotionPhase == VisionMotionPhase.Charging
+                    ? "Lift either hand into green."
+                    : "Hold both hands in yellow.");
+            GUI.Label(new Rect(image.x, image.yMax + 5f * scale, image.width, 58f * scale), hint, label);
+            if (showFallback)
+            {
+                if (PhoneMenu.Button(new Rect(image.x, image.yMax + 66f * scale, image.width, 48f * scale), "Use Touch Fallback", btnStyle))
+                {
+                    SwitchToTouchFallback();
+                }
+            }
         }
 
         private static void DrawZoneLabel(string text, float x, float y, float width, float scale, Color color)

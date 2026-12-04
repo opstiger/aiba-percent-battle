@@ -68,7 +68,8 @@ namespace AiBA.Tests.Presentation
         {
             VerifyUni04VisionStateMachine();
             VerifyUni05ReplayAndExportContract();
-            Debug.Log("[AiBA][G4][UNI-04+UNI-05] PASS vision guide states, collapse privacy, deterministic replay, and native export frame/audio contract");
+            VerifyNat03PersistenceSandboxContract();
+            Debug.Log("[AiBA][G4][UNI-04+UNI-05+NAT-03] PASS vision guide states, collapse privacy, deterministic replay, native export contract, and sandbox persistence invariants");
         }
 
         private static void VerifyUni04VisionStateMachine()
@@ -238,6 +239,80 @@ namespace AiBA.Tests.Presentation
                 new Vector2(0.50f, 0.45f), // 7: mid torso
                 new Vector2(0.50f, 0.22f)  // 8: hips
             };
+        }
+
+        private static void VerifyNat03PersistenceSandboxContract()
+        {
+            var store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true);
+
+            // 1. Legacy v1 JSON schema upgrade preserves player profile & best score
+            bool migrated = store.MigrateFromJson("{\"schemaVersion\":1,\"playerId\":\"usr-42\",\"displayName\":\"Tiger\",\"bestRackRushScore\":24,\"totalRuns\":3}");
+            Require(migrated, "v1 profile migration must succeed");
+            var profile = store.GetProfile();
+            Require(profile.schemaVersion == LocalSandboxPersistenceStore.CurrentSchemaVersion &&
+                    profile.bestRackRushScore == 24 && profile.totalRuns == 3,
+                "migrated profile keeps best score and run count");
+
+            // 2. Test build MUST be blocked from writing to Production leaderboard
+            var blocked = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1001,
+                modeId = "rack_rush_classic",
+                totalScore = 30,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Production,
+                idempotencyKey = "run-1001"
+            });
+            Require(blocked.state == SubmissionSyncState.BlockedTestBuild,
+                $"test build write to Production must be blocked, got {blocked.state}");
+
+            // 3. Sandbox submission succeeds, duplicate runId is ignored
+            var ok = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1002,
+                modeId = "rack_rush_classic",
+                totalScore = 28,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1002"
+            });
+            Require(ok.state == SubmissionSyncState.Synced && store.GetProfile().bestRackRushScore == 28,
+                "sandbox submission syncs and updates personal best");
+
+            var dup = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1002,
+                modeId = "rack_rush_classic",
+                totalScore = 28,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1002"
+            });
+            Require(dup.state == SubmissionSyncState.DuplicateIgnored,
+                $"duplicate runId must be ignored, got {dup.state}");
+
+            // 4. Offline queueing & retry recovery
+            store.SimulateOffline = true;
+            var queued = store.SubmitRun(new RunRecordSubmission
+            {
+                schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
+                runId = 1003,
+                modeId = "rack_rush_classic",
+                totalScore = 32,
+                isTestBuild = true,
+                targetEnvironment = LeaderboardEnvironment.Sandbox,
+                idempotencyKey = "run-1003"
+            });
+            Require(queued.state == SubmissionSyncState.OfflineQueued && queued.pendingCount == 1,
+                "offline submission queues cleanly");
+
+            store.SimulateOffline = false;
+            var flushed = store.RetryPending();
+            Require(flushed.state == SubmissionSyncState.Synced && flushed.pendingCount == 0 && store.GetProfile().bestRackRushScore == 32,
+                "retry pending flushes queued run on reconnect");
         }
 
         private static void Require(bool predicate, string name)
