@@ -10,10 +10,10 @@
 | --- | ---: | ---: | ---: | --- |
 | MVP 样板阶段门槛 G0–G4 | 20 项 | — | 20 项 | 已完成（100%）。训练馆、Rack Rush、双体型动作/碰撞、体感、录像分享与本机存档真机验收通过 |
 | 完整游戏玩法 | 5 项 | 0 项 | 7 项 | `Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 `Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 中场 10 分机会）均已 1:1 复刻通过；余绝杀时刻、全景投篮 |
-| 完整球场与场景 | 12 项 | 1 项 | 15 项 | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter`、`outdoorSunny`、`flowerCourt` 与 `walkingCastle`（哈尔的移动城堡）共 12 场已完成代码级 1:1 复刻；`tokyoRooftop` 暂跳过；余 2 场待迁 |
+| 完整球场与场景 | 13 项 | 1 项 | 15 项 | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter`、`outdoorSunny`、`flowerCourt`、`walkingCastle` 与 `rainforest`（热带雨林）共 13 场已完成代码级 1:1 复刻；`tokyoRooftop` 暂跳过；仅余 1 场（圣诞平安夜） |
 | 完整球员与动作资产 | 11 项 | 0 项 | 15 项 | **全部 11/11 名写实球星与吉祥物**（含 `star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子全员通过 0mm 接地与实景图目视 1:1 验收；余经典 17 人、封面包与公共动作包 |
 | 公共系统、平台能力与优化 | 5 项 | 3 项 | 13 项 | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频、震动、选场选人已建首版待 1:1 补全；余多机位/FP、正式 UI、天气物理、压测与提审 |
-| **完整项目 1:1 总进度** | **33 项** | **4 项** | **50 项** | **66.0% 正式 1:1 完成（另 4 项骨架/首版推进中，绝不以占位混算完成率）** |
+| **完整项目 1:1 总进度** | **34 项** | **4 项** | **50 项** | **68.0% 正式 1:1 完成（另 4 项骨架/首版推进中，绝不以占位混算完成率）** |
 
 
 | 工作 | 状态 | 事实与边界 |

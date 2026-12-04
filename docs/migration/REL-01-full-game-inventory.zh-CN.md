@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 5 | 0 | 7 | 71.4% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 **`Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 10 分节点中场球）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；余绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 12 | 1 | 15 | 80.0% | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter`、`outdoorSunny`、`flowerCourt` 与 **`walkingCastle`（风行·哈尔的移动城堡）** 共 12 座球场均已完成代码级 1:1 复刻；`tokyoRooftop` 暂跳过；余 2 球场（热带雨林、圣诞平安夜）待迁 |
+| **B. 完整球场与场景** | 13 | 1 | 15 | 86.7% | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset`、`lunarCrater`、`rainyCourt`、`arcticSnow`、`spanishQuarter`、`outdoorSunny`、`flowerCourt`、`walkingCastle` 与 **`rainforest`（热带雨林）** 共 13 座球场已完成代码级 1:1 复刻；`tokyoRooftop` 暂跳过；仅余最后 1 座球场（圣诞平安夜） |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **33** | **4** | **50** | **66.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **34** | **4** | **50** | **68.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -53,7 +53,7 @@
 | `VEN-08` | `beachSunset`（夕阳 · 罪城海滩） | `world-places.js`, `environments.js` | `VenuePresetManager(BeachSunset)` + `BeachSunsetSky`/`BeachSunsetOcean` Shader | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#294152` 罪城青灰球场/`#db5478` 珊瑚粉三秒区/`#38929c` 蒂芙尼青罚球圈、粉紫晚霞火烧云 Shader、金波海浪 Shader、Ocean Drive 粉彩 Art Deco 酒店与霓虹条、粉青救生塔、火烈鸟群与远空巡航飞艇；正/侧视图与 `web_beachsunset.png` 对比通过 |
 | `VEN-09` | `rainyCourt`（雨天 · 京都雨巷） | `world-places.js`, `environments.js` | `VenuePresetManager(RainyCourt)` + `RainySky` Shader + `KyotoRainParticles` | **P1 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#35565b/#263f48` 湿青灰球场与湿滑清漆高光、`#758690` (`5..64m`) 京都雨雾、阴雨云层天空 Shader、侧沟/路缘/干湿分离檐下人行道、三面连续京都町屋（灰泥/深木格子/虫笼窗/黛瓦屋脊）、篮后暖帘小店与地面反光、暖光街灯、撑伞观战路人及半透明细雨粒子；正/侧视图与 `web_rainycourt.png` 对比通过 |
 | `VEN-10` | `walkingCastle`（风行 · 哈尔的移动城堡） | `walking-castle.js`, `environments.js` | `VenuePresetManager(WalkingCastle)` + `WalkingCastleSky` Shader + `CourtTextureGenerator` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植风化木板甲板球场与粉笔标线、吉卜力高空积云天空 Shader、低处云海雪山全景、木柱垂弧麻绳彩旗护栏、露台仙人掌陶盆、暖光风灯与铆钉铁皮烟囱；正/侧视图与 `web_walkingcastle.png` 对比通过 |
-| `VEN-11` | `rainforest`（热带雨林 · 森林峡谷） | `rainforest.js` | `Rainforest.unity` | **P2 扩展** | Antigravity | 待领取 | 多层树冠、树皮贴图、雨林水汽与环境声 |
+| `VEN-11` | `rainforest`（热带雨林 · 森林峡谷） | `rainforest.js`, `environments.js` | `VenuePresetManager(Rainforest)` + `ArenaVolumetricBeam` + `CourtTextureGenerator` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#374a38/#324434` 苔藓落叶球场、`#998c64` (`4..76m`) 暖金雨林雾、环绕雨林巨木与多层有机阔叶冠幅、中层热带灌木蕨类、苔石蘑菇及林隙双束金色丁达尔体积光柱；正/侧视图与 `web_rainforest.png` 对比通过 |
 | `VEN-12` | `christmasEve`（圣诞 · 雪松平安夜） | `christmas-court.js`, `christmas-westie.js` | `ChristmasEve.unity` | **P2 扩展** | Antigravity | 待领取 | 飘雪、圣诞树灯串与西高地犬互动 |
 | `VEN-13` | `arcticSnow`（极光 · 雪原冰湖） | `world-wonders.js`, `environments.js` | `VenuePresetManager(ArcticSnow)` + `ArcticSky`/`AuroraCurtain` Shader + `ArcticSnowParticles` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植极光双层动态垂帘 GLSL Shader（翡翠绿 `#64d9a0` / 冰青 `#5689a0` 波形光丝）、北极星夜天空、`#536c7c` (`8..155m`) 寒雾、`#35464f/#2a3945` 除雪球场、双色雪堤、冰封冰湖与裂纹、雪顶针叶松林、暖窗雪屋与飘雪粒子；正/侧视图与 `web_arcticsnow.png` 对比通过 |
 | `VEN-14` | `spanishQuarter`（红土 · 西班牙老街） | `world-wonders.js`, `environments.js` | `VenuePresetManager(SpanishQuarter)` + `CourtTextureGenerator` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#ad6248/#944c39` 红土球场与 `#e9d9af` 暖白标线、`#cdbb9e` (`8..125m`) 暖沙雾、U 形安达卢西亚老街建筑（多色灰泥/百叶窗/铁艺花台/红瓦坡顶）、篮后咖啡馆与露台桌椅、拾级而上的阳光台阶巷、二层错落老城天际线与彩虹花砖拱门；正/侧视图与 `web_spanishquarter.png` 对比通过 |

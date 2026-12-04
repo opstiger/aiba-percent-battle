@@ -80,6 +80,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.WalkingCastle, "unity_walkingcastle");
         }
 
+        public static void CaptureRainforest1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.Rainforest, "unity_rainforest");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

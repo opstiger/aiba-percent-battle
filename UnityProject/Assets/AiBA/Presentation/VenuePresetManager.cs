@@ -17,7 +17,8 @@ namespace AiBA.Presentation
         SpanishQuarter = 9,
         ViceStreet = 10,
         FlowerCourt = 11,
-        WalkingCastle = 12
+        WalkingCastle = 12,
+        Rainforest = 13
     }
 
     /// <summary>
@@ -52,6 +53,7 @@ namespace AiBA.Presentation
             VenuePresetKind.ViceStreet => "Vice City Street",
             VenuePresetKind.FlowerCourt => "Tianshan Meadow",
             VenuePresetKind.WalkingCastle => "Walking Castle",
+            VenuePresetKind.Rainforest => "Tropical Rainforest",
             _ => "Indoor Arena"
         };
 
@@ -81,6 +83,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.SpanishQuarter => VenuePresetKind.ViceStreet,
                 VenuePresetKind.ViceStreet => VenuePresetKind.FlowerCourt,
                 VenuePresetKind.FlowerCourt => VenuePresetKind.WalkingCastle,
+                VenuePresetKind.WalkingCastle => VenuePresetKind.Rainforest,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -160,6 +163,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.WalkingCastle:
                     BuildWalkingCastleVenue();
+                    break;
+                case VenuePresetKind.Rainforest:
+                    BuildRainforestVenue();
                     break;
             }
         }
@@ -877,6 +883,232 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildRainforestVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1010-1025 + src/rendering/rainforest.js
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x998c64);
+            RenderSettings.fogStartDistance = 4f;
+            RenderSettings.fogEndDistance = 76f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xc6dca0) * 0.44f;
+            RenderSettings.ambientEquatorColor = HexColor(0xc4cc9e) * 0.28f;
+            RenderSettings.ambientGroundColor = HexColor(0x283416) * 0.48f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x737353);
+                mainCam.farClipPlane = 240f;
+            }
+
+            // Golden sun slicing through dense tropical jungle canopy
+            Vector3 sunPos = new Vector3(14f, 24f, -18f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xffc668);
+                    sun.intensity = 1.62f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.50f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x8aa856);
+                    fill.intensity = 0.20f;
+                }
+            }
+
+            // Mossy olive-green forest floor court
+            Texture2D courtTex = CourtTextureGenerator.GenerateRainforestCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.03f, 0.22f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x3a4837), 0f, 0.16f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_Rainforest_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Warm Humid Jungle Canopy Mist Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x162210));
+                skyMat.SetColor("_MidColor", HexColor(0x525d36));
+                skyMat.SetColor("_HorizonColor", HexColor(0xb8a670));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "RainforestSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 200f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Continuous Mossy Forest Floor + Colossal Buttressed Jungle Trunks + Lush Multi-Tier Canopy
+            CreateBox(customVenueRoot.transform, "JungleFloor", new Vector3(0f, -0.18f, -6f), new Vector3(140f, 0.2f, 140f), MakeMat(HexColor(0x2e3b24), 0f, 0.14f));
+            Material[] barkMats =
+            {
+                MakeMat(HexColor(0x4a3b28), 0f, 0.08f),
+                MakeMat(HexColor(0x3b2f20), 0f, 0.08f),
+                MakeMat(HexColor(0x564630), 0f, 0.08f)
+            };
+            Material[] leafMats =
+            {
+                MakeMat(HexColor(0x1e3c1b), 0f, 0.14f),
+                MakeMat(HexColor(0x2f5424), 0f, 0.14f),
+                MakeMat(HexColor(0x486e2c), 0f, 0.16f),
+                MakeMat(HexColor(0x667f34), 0f, 0.16f)
+            };
+
+            var treeSpecs = new (float x, float z, float r, float h)[]
+            {
+                // Left canyon wall trunks
+                (14.5f, -6f, 2.2f, 28f), (16.5f, -15f, 2.6f, 32f), (12.8f, -23f, 2.0f, 30f),
+                (18.0f, 4f, 2.4f, 28f), (9.2f, -26f, 1.7f, 27f), (5.5f, -31f, 1.5f, 26f),
+                // Right canyon wall trunks (leaving glowing sunlit clearing at x = -2..+2 behind hoop!)
+                (-14.2f, -5f, 2.3f, 29f), (-16.2f, -14f, 2.8f, 34f), (-12.5f, -22f, 2.1f, 30f),
+                (-18.5f, 5f, 2.4f, 28f), (-8.8f, -25f, 1.8f, 28f), (-5.2f, -30f, 1.6f, 26f)
+            };
+            for (int i = 0; i < treeSpecs.Length; i++)
+            {
+                var ts = treeSpecs[i];
+                var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                trunk.name = $"JungleTrunk_{i}";
+                trunk.transform.SetParent(customVenueRoot.transform, false);
+                trunk.transform.position = new Vector3(ts.x, ts.h * 0.5f, ts.z);
+                trunk.transform.localScale = new Vector3(ts.r, ts.h * 0.5f, ts.r);
+                DestroyCollider(trunk);
+                trunk.GetComponent<Renderer>().sharedMaterial = barkMats[i % barkMats.Length];
+
+                // Organic multi-layered tropical canopy clusters overarching the clearing
+                for (int b = 0; b < 5; b++)
+                {
+                    float a = b * 1.26f + i * 0.7f;
+                    var cluster = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    cluster.name = $"CanopyCluster_{i}_{b}";
+                    cluster.transform.SetParent(customVenueRoot.transform, false);
+                    cluster.transform.position = new Vector3(ts.x + Mathf.Cos(a) * 3.4f, 8.2f + b * 2.1f, ts.z + Mathf.Sin(a) * 3.4f);
+                    cluster.transform.localScale = new Vector3(7.2f + (b % 2) * 2.2f, 2.6f, 6.4f);
+                    DestroyCollider(cluster);
+                    var cmr = cluster.GetComponent<Renderer>();
+                    cmr.sharedMaterial = leafMats[(i + b) % leafMats.Length];
+                    cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+
+            // Lush enveloping overhead canopy dome & mid-layer understory foliage wall (matching web_rainforest.png!)
+            for (int i = 0; i < 14; i++)
+            {
+                float x = -22f + i * 3.4f;
+                var roofLeaf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                roofLeaf.name = $"OverheadCanopy_{i}";
+                roofLeaf.transform.SetParent(customVenueRoot.transform, false);
+                roofLeaf.transform.position = new Vector3(x, 14.5f + (i % 3) * 1.6f, -15f - (i % 3) * 4.5f);
+                roofLeaf.transform.localScale = new Vector3(9.5f, 3.8f, 8.5f);
+                DestroyCollider(roofLeaf);
+                var rmr = roofLeaf.GetComponent<Renderer>();
+                rmr.sharedMaterial = leafMats[i % leafMats.Length];
+                rmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            // Dense mid-layer tropical understory bushes & tree ferns framing the clearing (leaving golden sun gap behind hoop)
+            Material rockMat = MakeMat(HexColor(0x46523e), 0f, 0.14f);
+            Material shroomCap = MakeMat(HexColor(0xd68452), 0f, 0.22f);
+            var rng = new System.Random(11092026);
+            for (int i = 0; i < 40; i++)
+            {
+                float ang = (i / 40f) * Mathf.PI * 1.4f - Mathf.PI * 0.2f;
+                float rad = 11.4f + (float)rng.NextDouble() * 6.5f;
+                float fx = Mathf.Cos(ang) * rad;
+                float fz = -6f - Mathf.Abs(Mathf.Sin(ang)) * (rad * 0.95f) + (i % 3) * 2.2f;
+                if (Mathf.Abs(fx) < 8.4f && fz > -12.8f) continue;
+
+                // Mid-layer lush bush cluster
+                var bush = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                bush.name = $"JungleBush_{i}";
+                bush.transform.SetParent(customVenueRoot.transform, false);
+                float bs = 2.0f + (float)rng.NextDouble() * 2.4f;
+                bush.transform.position = new Vector3(fx, bs * 0.42f, fz);
+                bush.transform.localScale = new Vector3(bs * 1.35f, bs * 0.95f, bs * 1.15f);
+                DestroyCollider(bush);
+                var bmr = bush.GetComponent<Renderer>();
+                bmr.sharedMaterial = leafMats[i % leafMats.Length];
+                bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                // Tall tree fern crown on outer ring
+                if (i % 2 == 0 && (Mathf.Abs(fx) > 3.5f || fz < -18f))
+                {
+                    var midCrown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    midCrown.name = $"TreeFernCrown_{i}";
+                    midCrown.transform.SetParent(customVenueRoot.transform, false);
+                    midCrown.transform.position = new Vector3(fx, 4.2f + (i % 3) * 1.1f, fz);
+                    midCrown.transform.localScale = new Vector3(4.6f, 1.8f, 4.2f);
+                    DestroyCollider(midCrown);
+                    var tmr = midCrown.GetComponent<Renderer>();
+                    tmr.sharedMaterial = leafMats[(i + 2) % leafMats.Length];
+                    tmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                if (i % 5 == 0)
+                {
+                    CreateBox(customVenueRoot.transform, $"Shroom_{i}", new Vector3(fx * 0.9f, 0.24f, fz * 0.9f), new Vector3(0.28f, 0.14f, 0.28f), shroomCap);
+                }
+            }
+
+            // 4) Two Golden Tyndall Volumetric Sunbeams slicing through the canopy clearing!
+            Shader beamShader = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
+            if (beamShader != null)
+            {
+                foreach (var bp in new[] { new Vector3(1.5f, 9.5f, -21f), new Vector3(-2.8f, 10.2f, -24f) })
+                {
+                    var beamMat = new Material(beamShader);
+                    beamMat.SetColor("_Color", new Color(1.0f, 0.84f, 0.45f, 0.16f));
+                    venueMaterials.Add(beamMat);
+                    var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    beam.name = "JungleSunbeam";
+                    beam.transform.SetParent(customVenueRoot.transform, false);
+                    beam.transform.position = bp;
+                    beam.transform.rotation = Quaternion.Euler(8f, 0f, -18f);
+                    beam.transform.localScale = new Vector3(5.5f, 12f, 5.5f);
+                    DestroyCollider(beam);
+                    var mr = beam.GetComponent<MeshRenderer>();
+                    mr.sharedMaterial = beamMat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
         }
 
         private void BuildWalkingCastleVenue()

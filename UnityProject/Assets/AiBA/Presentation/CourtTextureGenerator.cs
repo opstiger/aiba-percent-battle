@@ -457,6 +457,76 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/rainforest.js court:
+        /// Deep mossy olive-green forest floor (#374a38), deeper key (#324434),
+        /// warm sunlit dapples, fallen bronze leaves & soft cream chalk lines (#e4dcc0).
+        /// </summary>
+        public static Texture2D GenerateRainforestCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x284e19a7u);
+
+            var fieldCol = new Color32(55, 74, 56, 255); // #374a38
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Deeper mossy key (#324434)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 50, 68, 52, 0.94f);
+
+            // Warm golden canopy dapples & deep damp moss shadows
+            for (int i = 0; i < 85; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.1f + rng.Next() * 3.2f) * pxPerMeterX;
+                bool sunlit = rng.Next() < 0.45f;
+                BlendRadial(buf, cx, cy, rad, sunlit ? (byte)132 : (byte)28, sunlit ? (byte)136 : (byte)40, sunlit ? (byte)64 : (byte)26, 0.14f + rng.Next() * 0.10f);
+            }
+
+            // Soft cream-moss chalk lines (#e4dcc0)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.0f, 228, 220, 192, 0.68f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 2.8f, 228, 220, 192, 0.64f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 2.8f, 228, 220, 192, 0.64f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 2.8f, 228, 220, 192, 0.68f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 2.8f, 228, 220, 192, 0.68f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.6f, 228, 220, 192, 0.52f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.6f, 228, 220, 192, 0.66f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.0f, 228, 220, 192, 0.68f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.0f, 228, 220, 192, 0.68f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.0f, 228, 220, 192, 0.68f, false);
+
+            // Moss grain & tiny fallen bronze leaves
+            for (int i = 0; i < 28000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool leaf = rng.Next() > 0.96f;
+                if (leaf) BlendPixel(buf, px, py, 165, 114, 54, 0.55f);
+                else BlendPixel(buf, px, py, 32, 46, 30, 0.12f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/walking-castle.js deck court:
         /// Weathered sky-ship timber planks (#8a7256 / #786248 / #988062) with caulked plank seams,
         /// subtle grain & worn chalk court lines (#ebe5d4).
