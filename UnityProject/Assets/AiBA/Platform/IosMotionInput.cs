@@ -10,26 +10,30 @@ namespace AiBA.Platform
     public sealed class IosMotionInput : MonoBehaviour
     {
         private const int JointCount = 9;
+        private const int PreviewWidth = 144;
+        private const int PreviewHeight = 192;
         private const double MaximumPoseAge = 0.25;
-        private const double CalibrationDuration = 0.35;
         private const double ReadyHoldDuration = 0.12;
         private const double MaximumChargeDuration = 2.6;
         private const float MinimumConfidence = 0.32f;
 
-        private readonly float[] sample = new float[JointCount * 3 + 1];
+        private readonly float[] sample = new float[(JointCount + 2) * 3 + 1];
+        private readonly byte[] previewBytes = new byte[PreviewWidth * PreviewHeight * 4];
+        private Texture2D previewTexture;
         private RackRushCommandAdapter commands;
         private VisionGuideController guide;
         private VisionSessionState state;
         private int lastFrame;
-        private double selectedAt, lastPoseAt, calibrationAt, pocketAt, chargedAt, releaseUntil;
+        private double selectedAt, lastPoseAt, pocketAt, chargedAt, releaseUntil;
         private long chargeSequence, runId;
-        private int chargingWrist = -1;
-        private bool requested, suspended, calibrated;
+        private bool requested, suspended;
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void AibaPoseStart();
         [DllImport("__Internal")] private static extern void AibaPoseStop();
-        [DllImport("__Internal")] private static extern int AibaPosePoll(out int frame, [Out] float[] sample, int length);
+        [DllImport("__Internal")]
+        private static extern unsafe int AibaPosePoll(ref int frame, float* sample, int length,
+            byte* preview, int byteCount, out int previewAvailable);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void ConnectTrainingGym()
@@ -38,17 +42,35 @@ namespace AiBA.Platform
             if (driver == null) return;
             var controller = driver.gameObject.AddComponent<IosMotionInput>();
             controller.commands = driver.GetComponent<RackRushCommandAdapter>();
-            controller.guide = driver.gameObject.AddComponent<VisionGuideController>();
+            controller.guide = FindFirstObjectByType<VisionGuideController>() ?? driver.gameObject.AddComponent<VisionGuideController>();
             controller.guide.MotionRequested += controller.RequestMotion;
             controller.guide.TouchRequested += controller.RequestTouch;
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
         }
 
-        private void Update()
+        private unsafe void Update()
         {
             if (!requested || suspended) return;
             var now = Time.realtimeSinceStartupAsDouble;
-            int status = AibaPosePoll(out int frame, sample, sample.Length);
+            int previousFrame = lastFrame;
+            int status, previewAvailable;
+            fixed (float* landmarks = sample)
+            fixed (byte* preview = previewBytes)
+                status = AibaPosePoll(ref lastFrame, landmarks, sample.Length, preview, previewBytes.Length, out previewAvailable);
+
+            if (previewAvailable != 0)
+            {
+                if (previewTexture == null)
+                {
+                    previewTexture = new Texture2D(PreviewWidth, PreviewHeight, TextureFormat.RGBA32, false);
+                    guide.SetPreview(previewTexture);
+                }
+                if (!guide.Model.IsPanelCollapsed)
+                {
+                    previewTexture.LoadRawTextureData(previewBytes);
+                    previewTexture.Apply(false);
+                }
+            }
             if (status == 3 || status == 4)
             {
                 StopTracking(status == 3 ? VisionSessionState.PermissionDenied : VisionSessionState.TouchFallback);
@@ -68,24 +90,31 @@ namespace AiBA.Platform
             if (timedOut)
             {
                 CancelCharge();
-                calibrated = false;
-                calibrationAt = 0;
             }
 
-            if (status == 2 && frame != 0 && frame != lastFrame)
+            if (status == 2 && lastFrame != 0 && lastFrame != previousFrame)
             {
-                lastFrame = frame;
                 float captureAge = sample[sample.Length - 1];
-                if (captureAge <= MaximumPoseAge && TryReadPose(out int wrist, out float shoulderY, out float hipY))
+                var first = PreviewWrist(JointCount);
+                var second = PreviewWrist(JointCount + 1);
+                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
                 {
-                    lastPoseAt = now;
-                    ReadGesture(now, wrist, shoulderY, hipY);
-                    return;
+                    guide.SetHands(first, second);
+                    if (first.HasValue || second.HasValue)
+                    {
+                        lastPoseAt = now;
+                        ReadGesture(now, first, second);
+                        return;
+                    }
                 }
+                pocketAt = 0;
             }
 
             if (timedOut && (status == 2 || now - selectedAt > 4))
+            {
+                guide.SetHands(null, null);
                 Publish(VisionSessionState.TrackingLost);
+            }
         }
 
         private void RequestMotion()
@@ -133,6 +162,7 @@ namespace AiBA.Platform
 
         private void OnDestroy()
         {
+            if (previewTexture != null) Destroy(previewTexture);
             if (guide == null) return;
             guide.MotionRequested -= RequestMotion;
             guide.TouchRequested -= RequestTouch;
@@ -140,46 +170,19 @@ namespace AiBA.Platform
         }
 #endif
 
-        private bool TryReadPose(out int wrist, out float shoulderY, out float hipY)
+        private void ReadGesture(double now, Vector2? first, Vector2? second)
         {
-            wrist = Confidence(5) >= Confidence(6) ? 5 : 6;
-            shoulderY = (Y(1) + Y(2)) * 0.5f;
-            hipY = (Y(7) + Y(8)) * 0.5f;
-            if (Confidence(7) < MinimumConfidence || Confidence(8) < MinimumConfidence)
-                hipY = shoulderY + Mathf.Clamp((shoulderY - Y(0)) * 1.75f, 0.14f, 0.45f);
-            return Confidence(0) >= MinimumConfidence &&
-                Confidence(1) >= MinimumConfidence && Confidence(2) >= MinimumConfidence &&
-                (Confidence(5) >= MinimumConfidence || Confidence(6) >= MinimumConfidence) &&
-                Mathf.Abs(X(1) - X(2)) >= 0.08f && shoulderY - Y(0) >= 0.04f && hipY - shoulderY >= 0.10f;
-        }
-
-        private void ReadGesture(double now, int wrist, float shoulderY, float hipY)
-        {
-            if (!calibrated)
-            {
-                if (calibrationAt == 0) calibrationAt = now;
-                var progress = (float)((now - calibrationAt) / CalibrationDuration);
-                calibrated = progress >= 1f;
-                if (!calibrated)
-                {
-                    Publish(VisionSessionState.Calibrating, progress: progress);
-                    return;
-                }
-            }
-
             var motion = now < releaseUntil ? VisionMotionPhase.Release : VisionMotionPhase.Ready;
             if (chargeSequence != 0)
             {
-                if (!OwnsCharge() || Confidence(chargingWrist) < MinimumConfidence ||
-                    now - chargedAt > MaximumChargeDuration)
+                if (!OwnsCharge() || now - chargedAt > MaximumChargeDuration)
                 {
                     CancelCharge();
                 }
-                else if (Y(chargingWrist) <= Mathf.Lerp(Y(0), shoulderY, 0.6f))
+                else if (HandShotZones.InRelease(first) || HandShotZones.InRelease(second))
                 {
                     commands.RequestRelease();
                     chargeSequence = 0;
-                    chargingWrist = -1;
                     releaseUntil = now + 0.4;
                     motion = VisionMotionPhase.Release;
                     float captureAge = sample[sample.Length - 1];
@@ -190,10 +193,7 @@ namespace AiBA.Platform
             }
             else if (commands.IsSessionActive && !commands.IsSessionPaused && now >= releaseUntil)
             {
-                float center = (X(1) + X(2)) * 0.5f;
-                float pocketWidth = Mathf.Max(0.17f, Mathf.Abs(X(1) - X(2)));
-                bool inPocket = Y(wrist) >= Mathf.Lerp(shoulderY, hipY, 0.72f) &&
-                    Mathf.Abs(X(wrist) - center) <= pocketWidth;
+                bool inPocket = HandShotZones.InCharge(first) && HandShotZones.InCharge(second);
                 if (!inPocket) pocketAt = 0;
                 else if (pocketAt == 0) pocketAt = now;
                 else if (now - pocketAt >= ReadyHoldDuration && !commands.IsHoldingCharge)
@@ -203,7 +203,6 @@ namespace AiBA.Platform
                     {
                         chargeSequence = command.sequence;
                         chargedAt = now;
-                        chargingWrist = wrist;
                         motion = VisionMotionPhase.Charging;
                     }
                     pocketAt = 0;
@@ -211,12 +210,14 @@ namespace AiBA.Platform
             }
 
             Publish(VisionSessionState.TrackingActive, motion,
-                Mathf.Min(Confidence(0), Confidence(1), Confidence(2), Confidence(wrist)));
+                Mathf.Max(Confidence(JointCount), Confidence(JointCount + 1)));
         }
 
         private float X(int index) => sample[index * 3];
         private float Y(int index) => sample[index * 3 + 1];
         private float Confidence(int index) => sample[index * 3 + 2];
+        private Vector2? PreviewWrist(int index) => Confidence(index) >= MinimumConfidence
+            ? new Vector2(1f - X(index), Y(index)) : null;
 
         private bool OwnsCharge() => chargeSequence != 0 && commands.IsHoldingCharge &&
             commands.CurrentRunId == runId && commands.LastCommandSequence == chargeSequence;
@@ -225,17 +226,32 @@ namespace AiBA.Platform
         {
             if (OwnsCharge()) commands.RequestCancelCharge();
             chargeSequence = 0;
-            chargingWrist = -1;
             pocketAt = 0;
         }
 
         private void StopTracking(VisionSessionState nextState)
         {
             CancelCharge();
-            calibrated = false;
-            calibrationAt = 0;
             releaseUntil = 0;
+            guide.SetHands(null, null);
+            guide.SetPreview(null);
+            if (previewTexture != null)
+            {
+                Destroy(previewTexture);
+                previewTexture = null;
+            }
             Publish(nextState);
+        }
+
+        private Vector2[] ReadSkeleton()
+        {
+            for (int i = 1; i < JointCount; i++)
+                if (Confidence(i) < MinimumConfidence) return Array.Empty<Vector2>();
+            Vector2 Point(int index) => new Vector2(X(index), 1f - Y(index));
+            var chest = (Point(1) + Point(2)) * 0.5f;
+            var hips = (Point(7) + Point(8)) * 0.5f;
+            return new[] { chest, Point(2), Point(4), Point(6), Point(1), Point(3), Point(5),
+                Vector2.Lerp(chest, hips, 0.5f), hips };
         }
 
         private void Publish(VisionSessionState nextState, VisionMotionPhase motion = VisionMotionPhase.Ready,
@@ -249,6 +265,7 @@ namespace AiBA.Platform
                 motionPhase = motion,
                 trackingConfidence01 = confidence,
                 calibrationProgress01 = progress,
+                skeletonPoints = nextState == VisionSessionState.TrackingActive ? ReadSkeleton() : null,
                 timestampSeconds = Time.realtimeSinceStartupAsDouble
             });
         }

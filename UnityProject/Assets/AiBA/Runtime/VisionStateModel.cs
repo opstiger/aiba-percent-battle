@@ -3,6 +3,17 @@ using UnityEngine;
 
 namespace AiBA.Runtime
 {
+    // Normalized, mirrored camera coordinates with the origin at the top left.
+    public static class HandShotZones
+    {
+        public static readonly Rect Charge = Rect.MinMaxRect(0.06f, 0.65f, 0.94f, 1f);
+        public const float ReleaseY = 0.32f;
+
+        public static bool InCharge(Vector2? hand) => hand is Vector2 p &&
+            p.x >= Charge.xMin && p.x <= Charge.xMax && p.y >= Charge.yMin && p.y <= Charge.yMax;
+        public static bool InRelease(Vector2? hand) => hand is Vector2 p && p.y <= ReleaseY;
+    }
+
     public enum VisionSessionState
     {
         Off = 0,
@@ -81,7 +92,7 @@ namespace AiBA.Runtime
             MotionPhase = sample.motionPhase;
             TrackingConfidence01 = Mathf.Clamp01(sample.trackingConfidence01);
             CalibrationProgress01 = Mathf.Clamp01(sample.calibrationProgress01);
-            if (sample.skeletonPoints != null && sample.skeletonPoints.Length > 0)
+            if (sample.skeletonPoints != null)
             {
                 LatestSkeleton = sample.skeletonPoints;
             }

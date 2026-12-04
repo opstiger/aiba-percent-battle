@@ -4,5 +4,6 @@
   "references": [
     "AiBA.Contracts", "AiBA.Runtime", "AiBA.Presentation", "AiBA.Bootstrap"
   ],
+  "allowUnsafeCode": true,
   "autoReferenced": true
 }

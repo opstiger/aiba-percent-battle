@@ -62,6 +62,16 @@ namespace AiBA.Runtime
             });
         }
 
+        public ReplayRecordingBuffer CopyWindow(int first, int end, int framesPerSecond)
+        {
+            var window = new ReplayRecordingBuffer();
+            window.BeginRecording(RunId, framesPerSecond);
+            int stride = Mathf.Max(1, TicksPerSecond / framesPerSecond);
+            for (int i = first; i < end; i += stride)
+                window.frames.Add(frames[i]);
+            return window;
+        }
+
         /// <summary>
         /// Deterministic replay camera: smoothly transitions from shooter follow angle
         /// to elevated side-orbit tracking the ball into the rim on swish moments.

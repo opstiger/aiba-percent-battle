@@ -19,9 +19,9 @@ namespace AiBA.Platform.Editor
         {
             PlayerSettings.companyName = "aiBA";
             PlayerSettings.productName = "aiBA Basketball";
-            PlayerSettings.bundleVersion = "0.1.2";
+            PlayerSettings.bundleVersion = "0.1.6";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.aiba.basketball.dev");
-            PlayerSettings.iOS.buildNumber = "3";
+            PlayerSettings.iOS.buildNumber = "7";
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);

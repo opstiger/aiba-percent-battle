@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using AiBA.Runtime;
 using UnityEngine;
 
@@ -26,35 +27,41 @@ namespace AiBA.Presentation
             INativeExportSink sink,
             Action<int, Texture2D> onFrameComposed = null)
         {
+            ExportResult result = default;
+            var operation = ComposeReplay(replayCamera, flightBall, buffer, spec, sink, value => result = value, onFrameComposed);
+            using (operation as IDisposable)
+                while (operation.MoveNext()) { }
+            return result;
+        }
+
+        public IEnumerator ComposeReplay(Camera replayCamera, Transform flightBall, ReplayRecordingBuffer buffer,
+            ExportSessionSpec spec, INativeExportSink sink, Action<ExportResult> complete,
+            Action<int, Texture2D> onFrameComposed = null)
+        {
             if (replayCamera == null || buffer == null || sink == null || buffer.Frames.Count == 0)
             {
-                return new ExportResult
-                {
-                    outcome = ExportOutcome.Failed,
-                    errorReason = "Missing camera, replay frames, or native export sink."
-                };
+                complete(Failure("Replay is unavailable."));
+                yield break;
             }
 
             if (!sink.BeginExport(spec))
             {
-                return new ExportResult { outcome = ExportOutcome.Failed, errorReason = "Native sink BeginExport returned false." };
+                complete(Failure("Unable to start video export."));
+                yield break;
             }
 
             int w = Mathf.Max(160, spec.width);
             int h = Mathf.Max(160, spec.height);
             int fps = Mathf.Max(1, spec.fps);
-            int sampleRate = spec.audioSampleRateHz > 0 ? spec.audioSampleRateHz : 48000;
-            int channels = spec.audioChannels > 0 ? spec.audioChannels : 2;
-            int samplesPerFrame = Mathf.Max(1, sampleRate / fps);
-            float[] silencePcm = new float[samplesPerFrame * channels];
+            bool includeAudio = spec.audioSampleRateHz > 0 && spec.audioChannels > 0;
+            int samplesPerFrame = includeAudio ? Mathf.Max(1, spec.audioSampleRateHz / fps) : 0;
+            float[] silencePcm = includeAudio ? new float[samplesPerFrame * spec.audioChannels] : null;
 
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
-            var frameTex = new Texture2D(w, h, TextureFormat.RGB24, false);
-            var prevTarget = replayCamera.targetTexture;
-            var prevActive = RenderTexture.active;
-            Vector3 prevCamPos = replayCamera.transform.position;
-            Quaternion prevCamRot = replayCamera.transform.rotation;
-            float prevFov = replayCamera.fieldOfView;
+            var frameTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var fileSink = sink as IReplayFileExportSink;
+            var streamingSink = sink as IReplayStreamingExportSink;
+            bool finished = false;
 
             try
             {
@@ -64,21 +71,7 @@ namespace AiBA.Presentation
                     ReplayFrameRecord rec = buffer.Frames[i];
                     float normT = count > 1 ? i / (float)(count - 1) : 1f;
 
-                    if (flightBall != null)
-                    {
-                        flightBall.gameObject.SetActive(rec.ballInFlight);
-                        if (rec.ballInFlight) flightBall.position = rec.ballPosition;
-                    }
-
-                    ReplayRecordingBuffer.ComputeReplayCameraPose(rec, normT, out Vector3 camPos, out Vector3 lookAt, out float fov);
-                    replayCamera.fieldOfView = fov;
-                    replayCamera.transform.position = camPos;
-                    replayCamera.transform.LookAt(lookAt, Vector3.up);
-
-                    replayCamera.targetTexture = rt;
-                    replayCamera.Render();
-                    RenderTexture.active = rt;
-                    frameTex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                    RenderReplayFrame(replayCamera, flightBall, rec, normT, rt, frameTex);
 
                     // 1. Privacy-gated Camera PIP box (bottom-left)
                     bool pipDrawn = false;
@@ -119,28 +112,130 @@ namespace AiBA.Presentation
                     onFrameComposed?.Invoke(i, frameTex);
 
                     double pts = i / (double)fps;
-                    if (!sink.SubmitVideoFrame(i, pts, frameTex, pipDrawn, skeletonDrawn))
+                    if (streamingSink == null)
                     {
-                        return new ExportResult { outcome = ExportOutcome.Failed, errorReason = $"SubmitVideoFrame failed at {i}" };
+                        if (!sink.SubmitVideoFrame(i, pts, frameTex, pipDrawn, skeletonDrawn) ||
+                            (includeAudio && !sink.SubmitAudioSamples(silencePcm, samplesPerFrame, pts)))
+                        {
+                            complete(Failure($"Replay frame {i + 1} could not be exported."));
+                            yield break;
+                        }
                     }
-                    if (!sink.SubmitAudioSamples(silencePcm, samplesPerFrame, pts))
+                    else
                     {
-                        return new ExportResult { outcome = ExportOutcome.Failed, errorReason = $"SubmitAudioSamples failed at {i}" };
+                        double deadline = Time.realtimeSinceStartupAsDouble + 3;
+                        ReplayWriteResult result;
+                        do
+                        {
+                            result = streamingSink.WriteVideoFrame(i, frameTex, pipDrawn);
+                            if (result != ReplayWriteResult.Busy) break;
+                            yield return null;
+                        } while (Time.realtimeSinceStartupAsDouble < deadline);
+                        if (result != ReplayWriteResult.Accepted)
+                        {
+                            complete(Failure(streamingSink.LastWriteError ?? $"Video encoder timed out at frame {i + 1}."));
+                            yield break;
+                        }
+
+                        if (includeAudio)
+                        {
+                            deadline = Time.realtimeSinceStartupAsDouble + 3;
+                            do
+                            {
+                                result = streamingSink.WriteAudioSamples(silencePcm, samplesPerFrame);
+                                if (result != ReplayWriteResult.Busy) break;
+                                yield return null;
+                            } while (Time.realtimeSinceStartupAsDouble < deadline);
+                            if (result != ReplayWriteResult.Accepted)
+                            {
+                                complete(Failure(streamingSink.LastWriteError ?? $"Audio encoder timed out at frame {i + 1}."));
+                                yield break;
+                            }
+                        }
                     }
+                    if (fileSink != null) yield return null;
                 }
 
-                return sink.EndExport();
+                if (fileSink == null)
+                {
+                    complete(sink.EndExport());
+                    yield break;
+                }
+                if (!fileSink.BeginFinishing())
+                {
+                    complete(Failure("Unable to finish the video."));
+                    yield break;
+                }
+
+                ExportResult finalResult;
+                double finishDeadline = Time.realtimeSinceStartupAsDouble + 10;
+                while (!fileSink.TryGetResult(out finalResult))
+                {
+                    if (Time.realtimeSinceStartupAsDouble > finishDeadline)
+                    {
+                        complete(Failure("The video took too long to finish."));
+                        yield break;
+                    }
+                    yield return null;
+                }
+                finished = true;
+                complete(finalResult);
             }
             finally
             {
-                replayCamera.targetTexture = prevTarget;
-                RenderTexture.active = prevActive;
-                replayCamera.transform.position = prevCamPos;
-                replayCamera.transform.rotation = prevCamRot;
-                replayCamera.fieldOfView = prevFov;
+                if (!finished) fileSink?.CancelExport();
                 rt.Release();
                 DestroyImmediate(frameTex);
                 DestroyImmediate(rt);
+            }
+        }
+
+        private static ExportResult Failure(string message) => new ExportResult
+        {
+            outcome = ExportOutcome.Failed,
+            errorReason = message
+        };
+
+        private static void RenderReplayFrame(Camera camera, Transform ball, ReplayFrameRecord record,
+            float timeFraction, RenderTexture target, Texture2D frame)
+        {
+            var previousTarget = camera.targetTexture;
+            var previousActive = RenderTexture.active;
+            var previousPosition = camera.transform.position;
+            var previousRotation = camera.transform.rotation;
+            float previousFov = camera.fieldOfView;
+            float previousAspect = camera.aspect;
+            bool previousBallActive = ball != null && ball.gameObject.activeSelf;
+            var previousBallPosition = ball != null ? ball.position : default;
+            try
+            {
+                if (ball != null)
+                {
+                    ball.gameObject.SetActive(record.ballInFlight);
+                    ball.position = record.ballPosition;
+                }
+                ReplayRecordingBuffer.ComputeReplayCameraPose(record, timeFraction, out var position, out var lookAt, out var fov);
+                camera.transform.position = position;
+                camera.transform.LookAt(lookAt, Vector3.up);
+                camera.fieldOfView = fov;
+                camera.targetTexture = target;
+                camera.aspect = target.width / (float)target.height;
+                camera.Render();
+                RenderTexture.active = target;
+                frame.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+                camera.aspect = previousAspect;
+                RenderTexture.active = previousActive;
+                camera.transform.SetPositionAndRotation(previousPosition, previousRotation);
+                camera.fieldOfView = previousFov;
+                if (ball != null)
+                {
+                    ball.position = previousBallPosition;
+                    ball.gameObject.SetActive(previousBallActive);
+                }
             }
         }
 
