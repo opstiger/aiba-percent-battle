@@ -236,6 +236,44 @@ namespace AiBA.Tests.Integration
             driver.QuitToMenu();
             Require(driver.IsInMenu && !session.AcceptsInput && !held.activeSelf &&
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
+            if (SessionState.GetBool(CheckVideo, false)) VerifyReplayAvailability(driver, commands);
+        }
+
+        private static void VerifyReplayAvailability(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
+        {
+            var replay = UnityEngine.Object.FindFirstObjectByType<TrainingGymLiveReplayBridge>();
+            var guide = UnityEngine.Object.FindFirstObjectByType<VisionGuideController>();
+            TrainingGymLiveReplayBridge.RegisterExportSink(() => new ResultVideoProbe());
+            try
+            {
+                driver.StartInteractiveRun();
+                driver.Advance(31);
+                Require(driver.IsResultVisible && driver.Session.Attempts == 0 &&
+                    !replay.ShowReplayAction && !replay.CanToggleCameraPip &&
+                    replay.ReplayAvailabilityNote.Contains("No shot recorded"),
+                    "a timed-out run with no releases must explain the missing replay without an export action");
+
+                driver.RetryInteractiveRun();
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.TrackingActive });
+                var preview = new byte[144 * 192 * 4];
+                guide.CaptureReplayPreview(preview, 144, 192, Time.realtimeSinceStartupAsDouble);
+                commands.RequestBeginCharge();
+                driver.Advance(1d / 60);
+                commands.RequestRelease();
+                driver.Advance(36);
+                Require(driver.IsResultVisible && driver.Session.Attempts == 1 && driver.Session.Makes == 0 &&
+                    replay.ShowReplayAction && replay.CanToggleCameraPip && !replay.IncludeCameraPip,
+                    "a single miss must create a replay with optional captured camera, off by default");
+                replay.ToggleCameraPip();
+                Require(replay.IncludeCameraPip, "the result page must allow explicitly adding recorded footage");
+                Debug.Log("[AiBA][NAT-02] PASS no-release guidance, single-miss highlight, optional camera");
+            }
+            finally
+            {
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.Off });
+                TrainingGymLiveReplayBridge.RegisterExportSink(null);
+                driver.QuitToMenu();
+            }
         }
 
         private static void VerifyVideoResult(RackRushScenePresenter presenter)
@@ -248,6 +286,8 @@ namespace AiBA.Tests.Integration
             {
                 Require(replay.ShowReplayAction && replay.ReplayActionLabel == "Export Video",
                     "the live result page must expose the video action before the encoder is created");
+                Require(!replay.CanToggleCameraPip && replay.ReplayAvailabilityNote.Contains("No camera in this clip"),
+                    "a touch shot can export and explains the absence of camera footage");
                 void PressReplayAction() => replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
                 void AdvanceExport() => replay.SendMessage("Update");
 

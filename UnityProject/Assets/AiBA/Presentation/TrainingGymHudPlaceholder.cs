@@ -246,9 +246,9 @@ namespace AiBA.Presentation
                     ? $"\nBest: {profile.bestRackRushScore} PTS · Score synced."
                     : (!string.IsNullOrEmpty(lastSyncReceipt.message)
                         ? $"\nBest: {profile.bestRackRushScore} PTS · {lastSyncReceipt.message}" : "");
-                string replayNote = replayBridge != null && !string.IsNullOrEmpty(replayBridge.LastExportStatus)
-                    ? $"\n{replayBridge.LastExportStatus}"
-                    : "";
+                string replayStatus = replayBridge == null ? "" : string.IsNullOrEmpty(replayBridge.LastExportStatus)
+                    ? replayBridge.ReplayAvailabilityNote : replayBridge.LastExportStatus;
+                string replayNote = string.IsNullOrEmpty(replayStatus) ? "" : $"\n{replayStatus}";
                 string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
                 var buttons = new System.Collections.Generic.List<(string label, System.Action action)>();
                 if (replayBridge != null && replayBridge.ShowReplayAction)
