@@ -53,14 +53,14 @@ namespace AiBA.Presentation
             int w = Mathf.Max(160, spec.width);
             int h = Mathf.Max(160, spec.height);
             int fps = Mathf.Max(1, spec.fps);
-            int sampleRate = spec.audioSampleRateHz > 0 ? spec.audioSampleRateHz : 48000;
-            int channels = spec.audioChannels > 0 ? spec.audioChannels : 2;
-            int samplesPerFrame = Mathf.Max(1, sampleRate / fps);
-            float[] silencePcm = new float[samplesPerFrame * channels];
+            bool includeAudio = spec.audioSampleRateHz > 0 && spec.audioChannels > 0;
+            int samplesPerFrame = includeAudio ? Mathf.Max(1, spec.audioSampleRateHz / fps) : 0;
+            float[] silencePcm = includeAudio ? new float[samplesPerFrame * spec.audioChannels] : null;
 
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
-            var frameTex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            var frameTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             var fileSink = sink as IReplayFileExportSink;
+            var streamingSink = sink as IReplayStreamingExportSink;
             bool finished = false;
 
             try
@@ -112,15 +112,46 @@ namespace AiBA.Presentation
                     onFrameComposed?.Invoke(i, frameTex);
 
                     double pts = i / (double)fps;
-                    if (!sink.SubmitVideoFrame(i, pts, frameTex, pipDrawn, skeletonDrawn))
+                    if (streamingSink == null)
                     {
-                        complete(Failure("A video frame could not be written."));
-                        yield break;
+                        if (!sink.SubmitVideoFrame(i, pts, frameTex, pipDrawn, skeletonDrawn) ||
+                            (includeAudio && !sink.SubmitAudioSamples(silencePcm, samplesPerFrame, pts)))
+                        {
+                            complete(Failure($"Replay frame {i + 1} could not be exported."));
+                            yield break;
+                        }
                     }
-                    if (!sink.SubmitAudioSamples(silencePcm, samplesPerFrame, pts))
+                    else
                     {
-                        complete(Failure("The audio track could not be written."));
-                        yield break;
+                        double deadline = Time.realtimeSinceStartupAsDouble + 3;
+                        ReplayWriteResult result;
+                        do
+                        {
+                            result = streamingSink.WriteVideoFrame(i, frameTex, pipDrawn);
+                            if (result != ReplayWriteResult.Busy) break;
+                            yield return null;
+                        } while (Time.realtimeSinceStartupAsDouble < deadline);
+                        if (result != ReplayWriteResult.Accepted)
+                        {
+                            complete(Failure(streamingSink.LastWriteError ?? $"Video encoder timed out at frame {i + 1}."));
+                            yield break;
+                        }
+
+                        if (includeAudio)
+                        {
+                            deadline = Time.realtimeSinceStartupAsDouble + 3;
+                            do
+                            {
+                                result = streamingSink.WriteAudioSamples(silencePcm, samplesPerFrame);
+                                if (result != ReplayWriteResult.Busy) break;
+                                yield return null;
+                            } while (Time.realtimeSinceStartupAsDouble < deadline);
+                            if (result != ReplayWriteResult.Accepted)
+                            {
+                                complete(Failure(streamingSink.LastWriteError ?? $"Audio encoder timed out at frame {i + 1}."));
+                                yield break;
+                            }
+                        }
                     }
                     if (fileSink != null) yield return null;
                 }
@@ -136,11 +167,11 @@ namespace AiBA.Presentation
                     yield break;
                 }
 
-                ExportResult result;
-                double deadline = Time.realtimeSinceStartupAsDouble + 10;
-                while (!fileSink.TryGetResult(out result))
+                ExportResult finalResult;
+                double finishDeadline = Time.realtimeSinceStartupAsDouble + 10;
+                while (!fileSink.TryGetResult(out finalResult))
                 {
-                    if (Time.realtimeSinceStartupAsDouble > deadline)
+                    if (Time.realtimeSinceStartupAsDouble > finishDeadline)
                     {
                         complete(Failure("The video took too long to finish."));
                         yield break;
@@ -148,7 +179,7 @@ namespace AiBA.Presentation
                     yield return null;
                 }
                 finished = true;
-                complete(result);
+                complete(finalResult);
             }
             finally
             {

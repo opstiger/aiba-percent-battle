@@ -10,9 +10,10 @@ using UnityEngine;
 
 namespace AiBA.Platform
 {
-    internal sealed class IosReplayExportSink : IReplayFileExportSink
+    internal sealed class IosReplayExportSink : IReplayStreamingExportSink
     {
         [DllImport("__Internal")] private static extern int AibaReplayBegin(string path, int width, int height, int fps, int sampleRate, int channels);
+        [DllImport("__Internal")] private static extern int AibaReplayLastWriteStage();
         [DllImport("__Internal")] private static extern int AibaReplayVideo(IntPtr rgb, int length, int index, int fps);
         [DllImport("__Internal")] private static extern int AibaReplayAudio([In] float[] pcm, int frames, long offset);
         [DllImport("__Internal")] private static extern int AibaReplayFinish(int frames, int fps);
@@ -35,6 +36,7 @@ namespace AiBA.Platform
         }
 
         public int ShareState => AibaReplayShareState();
+        public string LastWriteError { get; private set; }
 
         public bool BeginExport(ExportSessionSpec request)
         {
@@ -55,29 +57,50 @@ namespace AiBA.Platform
             outputPath = Path.Combine(directory, $"Replay-{Guid.NewGuid():N}.mp4");
             spec = request;
             videoFrames = audioFrames = 0;
+            LastWriteError = null;
             active = AibaReplayBegin(outputPath, spec.width, spec.height, spec.fps,
                 spec.audioSampleRateHz, spec.audioChannels) != 0;
             return active;
         }
 
-        public unsafe bool SubmitVideoFrame(int frameIndex, double ptsSeconds, Texture2D frame,
-            bool pipWasIncluded, bool skeletonWasIncluded)
+        public bool SubmitVideoFrame(int frameIndex, double ptsSeconds, Texture2D frame,
+            bool pipWasIncluded, bool skeletonWasIncluded) =>
+            WriteVideoFrame(frameIndex, frame, pipWasIncluded) == ReplayWriteResult.Accepted;
+
+        public unsafe ReplayWriteResult WriteVideoFrame(int frameIndex, Texture2D frame, bool pipWasIncluded)
         {
-            if (!active || frameIndex != videoFrames || frame.format != TextureFormat.RGB24 ||
-                (pipWasIncluded && !spec.includeCameraPip)) return false;
+            if (!active || frameIndex != videoFrames || frame.format != TextureFormat.RGBA32 ||
+                frame.width != spec.width || frame.height != spec.height ||
+                (pipWasIncluded && !spec.includeCameraPip))
+            {
+                LastWriteError = "Video frame format or sequence mismatch.";
+                return ReplayWriteResult.Failed;
+            }
+
             var bytes = frame.GetRawTextureData<byte>();
-            if (AibaReplayVideo((IntPtr)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(bytes), bytes.Length,
-                frameIndex, spec.fps) == 0) return false;
-            videoFrames++;
-            return true;
+            var result = (ReplayWriteResult)AibaReplayVideo(
+                (IntPtr)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(bytes), bytes.Length, frameIndex, spec.fps);
+            if (result == ReplayWriteResult.Accepted) videoFrames++;
+            if (result == ReplayWriteResult.Failed)
+                LastWriteError = $"Video encoder error {AibaReplayLastWriteStage()} at frame {frameIndex + 1}.";
+            return result;
         }
 
-        public bool SubmitAudioSamples(float[] pcm, int sampleFrames, double ptsSeconds)
+        public bool SubmitAudioSamples(float[] pcm, int sampleFrames, double ptsSeconds) =>
+            WriteAudioSamples(pcm, sampleFrames) == ReplayWriteResult.Accepted;
+
+        public ReplayWriteResult WriteAudioSamples(float[] pcm, int sampleFrames)
         {
-            if (!active || pcm == null || sampleFrames <= 0 || pcm.Length < sampleFrames * spec.audioChannels ||
-                AibaReplayAudio(pcm, sampleFrames, audioFrames) == 0) return false;
-            audioFrames += sampleFrames;
-            return true;
+            if (!active || pcm == null || sampleFrames <= 0 || pcm.Length < sampleFrames * spec.audioChannels)
+            {
+                LastWriteError = "Audio sample format mismatch.";
+                return ReplayWriteResult.Failed;
+            }
+            var result = (ReplayWriteResult)AibaReplayAudio(pcm, sampleFrames, audioFrames);
+            if (result == ReplayWriteResult.Accepted) audioFrames += sampleFrames;
+            if (result == ReplayWriteResult.Failed)
+                LastWriteError = $"Audio encoder error {AibaReplayLastWriteStage()} at frame {videoFrames}.";
+            return result;
         }
 
         public bool BeginFinishing() => active && AibaReplayFinish(videoFrames, spec.fps) != 0;

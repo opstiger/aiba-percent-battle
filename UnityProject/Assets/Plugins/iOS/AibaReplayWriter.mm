@@ -16,14 +16,15 @@ NSURL *outputUrl;
 int frameWidth, frameHeight, samplesPerSecond, channels;
 bool finishing;
 
-bool ready(AVAssetWriterInput *input)
+enum WriteResult { Failed = 0, Accepted = 1, Busy = 2 };
+int lastWriteStage;
+
+int failure(int stage, int status = 0)
 {
-    CFTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 0.15;
-    while (writer.status == AVAssetWriterStatusWriting && !input.readyForMoreMediaData) {
-        if (NSProcessInfo.processInfo.systemUptime >= deadline) return false;
-        [NSThread sleepForTimeInterval:0.001];
-    }
-    return writer.status == AVAssetWriterStatusWriting;
+    lastWriteStage = stage;
+    NSLog(@"[AiBA][NAT-02] Writer stage %d, code %d, status %ld: %@",
+        stage, status, static_cast<long>(writer.status), writer.error.localizedDescription ?: @"unknown");
+    return Failed;
 }
 
 void clear(bool removeFile)
@@ -43,10 +44,11 @@ void clear(bool removeFile)
 
 extern "C" int AibaReplayBegin(const char *path, int width, int height, int rate, int sampleRate, int channelCount)
 {
-    if (writer || !path || width < 160 || height < 160 || width % 2 || height % 2 ||
-        rate <= 0 || sampleRate <= 0 || (channelCount != 1 && channelCount != 2))
-        return 0;
+    bool hasAudio = sampleRate > 0 && (channelCount == 1 || channelCount == 2);
+    if (writer || !path || width < 160 || height < 160 || width % 2 || height % 2 || rate <= 0 ||
+        (!hasAudio && (sampleRate != 0 || channelCount != 0))) return 0;
 
+    lastWriteStage = 0;
     frameWidth = width;
     frameHeight = height;
     samplesPerSecond = sampleRate;
@@ -61,59 +63,73 @@ extern "C" int AibaReplayBegin(const char *path, int width, int height, int rate
         AVVideoCompressionPropertiesKey: @{AVVideoExpectedSourceFrameRateKey: @(rate),
                                             AVVideoAverageBitRateKey: @2400000}
     };
-    NSDictionary *audioSettings = @{
-        AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @(sampleRate),
-        AVNumberOfChannelsKey: @(channelCount), AVEncoderBitRateKey: @96000
-    };
-    AudioStreamBasicDescription pcm = {};
-    pcm.mSampleRate = sampleRate;
-    pcm.mFormatID = kAudioFormatLinearPCM;
-    pcm.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
-    pcm.mBytesPerPacket = pcm.mBytesPerFrame = channels * sizeof(float);
-    pcm.mFramesPerPacket = 1;
-    pcm.mChannelsPerFrame = channels;
-    pcm.mBitsPerChannel = 8 * sizeof(float);
-
-    if (CMAudioFormatDescriptionCreate(kCFAllocatorDefault, &pcm, 0, nullptr, 0, nullptr,
-                                       nullptr, &audioFormat) != noErr ||
-        ![writer canApplyOutputSettings:videoSettings forMediaType:AVMediaTypeVideo] ||
-        ![writer canApplyOutputSettings:audioSettings forMediaType:AVMediaTypeAudio]) {
-        clear(true);
-        return 0;
-    }
-
+    if (![writer canApplyOutputSettings:videoSettings forMediaType:AVMediaTypeVideo]) { clear(true); return 0; }
     videoInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:videoSettings];
-    audioInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
-                                                   outputSettings:audioSettings sourceFormatHint:audioFormat];
-    if (![writer canAddInput:videoInput] || ![writer canAddInput:audioInput]) { clear(true); return 0; }
+    if (![writer canAddInput:videoInput]) { clear(true); return 0; }
     [writer addInput:videoInput];
-    [writer addInput:audioInput];
+
+    if (hasAudio) {
+        NSDictionary *audioSettings = @{
+            AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @(sampleRate),
+            AVNumberOfChannelsKey: @(channelCount), AVEncoderBitRateKey: @96000
+        };
+        AudioStreamBasicDescription pcm = {};
+        pcm.mSampleRate = sampleRate;
+        pcm.mFormatID = kAudioFormatLinearPCM;
+        pcm.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+        pcm.mBytesPerPacket = pcm.mBytesPerFrame = channels * sizeof(float);
+        pcm.mFramesPerPacket = 1;
+        pcm.mChannelsPerFrame = channels;
+        pcm.mBitsPerChannel = 8 * sizeof(float);
+        if (CMAudioFormatDescriptionCreate(kCFAllocatorDefault, &pcm, 0, nullptr, 0, nullptr,
+                                           nullptr, &audioFormat) != noErr ||
+            ![writer canApplyOutputSettings:audioSettings forMediaType:AVMediaTypeAudio]) { clear(true); return 0; }
+
+        audioInput = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
+                                                       outputSettings:audioSettings sourceFormatHint:audioFormat];
+        if (![writer canAddInput:audioInput]) { clear(true); return 0; }
+        [writer addInput:audioInput];
+    }
     pixels = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:videoInput
           sourcePixelBufferAttributes:@{(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
-                                        (id)kCVPixelBufferWidthKey: @(width), (id)kCVPixelBufferHeightKey: @(height)}];
+                                        (id)kCVPixelBufferWidthKey: @(width), (id)kCVPixelBufferHeightKey: @(height),
+                                        (id)kCVPixelBufferIOSurfacePropertiesKey: @{}}];
     if (![writer startWriting]) { clear(true); return 0; }
     [writer startSessionAtSourceTime:kCMTimeZero];
     return 1;
 }
 
-extern "C" int AibaReplayVideo(const uint8_t *rgb, int length, int index, int rate)
+extern "C" int AibaReplayLastWriteStage() { return lastWriteStage; }
+
+extern "C" int AibaReplayVideo(const uint8_t *rgba, int length, int index, int rate)
 {
     @autoreleasepool {
-        if (!writer || finishing || !rgb || length != frameWidth * frameHeight * 3 || !ready(videoInput)) return 0;
+        if (!writer || finishing || !rgba || length != frameWidth * frameHeight * 4) return failure(1);
+        if (writer.status != AVAssetWriterStatusWriting) return failure(2);
+        if (!videoInput.readyForMoreMediaData) return Busy;
+
         CVPixelBufferRef frame = nullptr;
-        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pixels.pixelBufferPool, &frame) != kCVReturnSuccess)
-            return 0;
-        if (CVPixelBufferLockBaseAddress(frame, 0) != kCVReturnSuccess) {
+        CVPixelBufferPoolRef pool = pixels.pixelBufferPool;
+        CVReturn result = pool ? CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &frame)
+                               : kCVReturnInvalidArgument;
+        if (result != kCVReturnSuccess) {
+            NSDictionary *attributes = @{(id)kCVPixelBufferIOSurfacePropertiesKey: @{}};
+            result = CVPixelBufferCreate(kCFAllocatorDefault, frameWidth, frameHeight, kCVPixelFormatType_32BGRA,
+                                         (__bridge CFDictionaryRef)attributes, &frame);
+            if (result != kCVReturnSuccess) return failure(3, result);
+        }
+        result = CVPixelBufferLockBaseAddress(frame, 0);
+        if (result != kCVReturnSuccess) {
             CVPixelBufferRelease(frame);
-            return 0;
+            return failure(4, result);
         }
         auto *dest = static_cast<uint8_t *>(CVPixelBufferGetBaseAddress(frame));
         size_t stride = CVPixelBufferGetBytesPerRow(frame);
-        // Unity RGB24 rows start at the bottom. Video rows start at the top.
+        // Unity RGBA32 rows start at the bottom. Video BGRA rows start at the top.
         for (int y = 0; y < frameHeight; y++) {
-            const uint8_t *row = rgb + (frameHeight - 1 - y) * frameWidth * 3;
+            const uint8_t *row = rgba + (frameHeight - 1 - y) * frameWidth * 4;
             uint8_t *out = dest + y * stride;
-            for (int x = 0; x < frameWidth; x++, row += 3, out += 4) {
+            for (int x = 0; x < frameWidth; x++, row += 4, out += 4) {
                 out[0] = row[2];
                 out[1] = row[1];
                 out[2] = row[0];
@@ -123,14 +139,18 @@ extern "C" int AibaReplayVideo(const uint8_t *rgb, int length, int index, int ra
         CVPixelBufferUnlockBaseAddress(frame, 0);
         BOOL ok = [pixels appendPixelBuffer:frame withPresentationTime:CMTimeMake(index, rate)];
         CVPixelBufferRelease(frame);
-        return ok;
+        if (ok) return Accepted;
+        if (writer.status == AVAssetWriterStatusWriting && !videoInput.readyForMoreMediaData) return Busy;
+        return failure(5);
     }
 }
 
 extern "C" int AibaReplayAudio(const float *pcm, int count, int64_t offset)
 {
     @autoreleasepool {
-        if (!writer || finishing || !pcm || count <= 0 || !ready(audioInput)) return 0;
+        if (!writer || finishing || !audioInput || !pcm || count <= 0) return failure(6);
+        if (writer.status != AVAssetWriterStatusWriting) return failure(2);
+        if (!audioInput.readyForMoreMediaData) return Busy;
         const size_t stride = channels * sizeof(float);
         const size_t length = count * stride;
         CMBlockBufferRef data = nullptr;
@@ -147,7 +167,10 @@ extern "C" int AibaReplayAudio(const float *pcm, int count, int64_t offset)
         BOOL ok = result == noErr && [audioInput appendSampleBuffer:sample];
         if (sample) CFRelease(sample);
         if (data) CFRelease(data);
-        return ok;
+        if (ok) return Accepted;
+        if (result == noErr && writer.status == AVAssetWriterStatusWriting && !audioInput.readyForMoreMediaData)
+            return Busy;
+        return failure(7, result);
     }
 }
 

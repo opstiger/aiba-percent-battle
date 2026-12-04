@@ -57,4 +57,17 @@ namespace AiBA.Runtime
         // 0 = idle, 1 = open, 2 = completed, 3 = dismissed, -1 = failed.
         int ShareState { get; }
     }
+    public enum ReplayWriteResult
+    {
+        Failed = 0,
+        Accepted = 1,
+        Busy = 2
+    }
+
+    public interface IReplayStreamingExportSink : IReplayFileExportSink
+    {
+        ReplayWriteResult WriteVideoFrame(int index, Texture2D rgbaFrame, bool pipWasIncluded);
+        ReplayWriteResult WriteAudioSamples(float[] pcm, int sampleFrames);
+        string LastWriteError { get; }
+    }
 }

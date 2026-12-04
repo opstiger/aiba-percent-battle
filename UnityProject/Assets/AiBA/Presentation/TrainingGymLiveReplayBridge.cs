@@ -111,8 +111,6 @@ namespace AiBA.Presentation
                 width = 432,
                 height = 768,
                 fps = ExportFps,
-                audioSampleRateHz = 48000,
-                audioChannels = 2,
                 includeSkeletonOverlay = true,
                 runId = Buffer.RunId,
                 level = session.Current.level,

@@ -7,10 +7,15 @@
 namespace {
 constexpr int jointCount = 9;
 constexpr int sampleSize = jointCount * 3 + 1;
+constexpr size_t previewWidth = 144;
+constexpr size_t previewHeight = 192;
+constexpr size_t previewSize = previewWidth * previewHeight * 4;
 enum CameraState { Off, Starting, Running, Denied, Unavailable };
 
 std::mutex sampleLock;
 float latest[sampleSize] = {};
+uint8_t latestPreview[previewSize] = {};
+bool hasPreview = false;
 int sequence = 0;
 CameraState state = Off;
 
@@ -19,7 +24,35 @@ void publishState(CameraState value)
     std::lock_guard<std::mutex> guard(sampleLock);
     state = value;
     sequence = 0;
+    hasPreview = false;
 }
+
+// The captured buffer and Vision points use the same portrait coordinates.
+bool copyMirroredPreview(CVPixelBufferRef source, uint8_t *destination)
+{
+    if (!source || CVPixelBufferGetPixelFormatType(source) != kCVPixelFormatType_32BGRA ||
+        CVPixelBufferLockBaseAddress(source, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return false;
+
+    const auto *base = static_cast<const uint8_t *>(CVPixelBufferGetBaseAddress(source));
+    size_t width = CVPixelBufferGetWidth(source);
+    size_t height = CVPixelBufferGetHeight(source);
+    size_t stride = CVPixelBufferGetBytesPerRow(source);
+    if (base && width && height) {
+        for (size_t y = 0; y < previewHeight; ++y) {
+            const uint8_t *row = base + (height - 1 - y * height / previewHeight) * stride;
+            for (size_t x = 0; x < previewWidth; ++x) {
+                const uint8_t *pixel = row + (width - 1 - x * width / previewWidth) * 4;
+                *destination++ = pixel[2];
+                *destination++ = pixel[1];
+                *destination++ = pixel[0];
+                *destination++ = 255;
+            }
+        }
+    }
+    CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
+    return base && width && height;
+}
+
 }
 
 @interface AibaPoseCamera : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
@@ -111,6 +144,7 @@ void publishState(CameraState value)
         session.sessionPreset = AVCaptureSessionPreset640x480;
     [session addInput:input];
     [session addOutput:output];
+    output.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)};
     output.alwaysDiscardsLateVideoFrames = YES;
     AVCaptureConnection *connection = [output connectionWithMediaType:AVMediaTypeVideo];
     if (connection.isVideoOrientationSupported) connection.videoOrientation = AVCaptureVideoOrientationPortrait;
@@ -148,6 +182,7 @@ void publishState(CameraState value)
         sample[sampleSize - 1] = std::isfinite(age) && age >= 0 ? static_cast<float>(age) : -1;
         std::lock_guard<std::mutex> guard(sampleLock);
         memcpy(latest, sample, sizeof latest);
+        hasPreview = copyMirroredPreview(CMSampleBufferGetImageBuffer(buffer), latestPreview);
         ++sequence;
     }
 }
@@ -164,11 +199,17 @@ static AibaPoseCamera *cameraInstance()
 
 extern "C" void AibaPoseStart() { [cameraInstance() start]; }
 extern "C" void AibaPoseStop() { [cameraInstance() stop]; }
-extern "C" int AibaPosePoll(int *frame, float *sample, int length)
+extern "C" int AibaPosePoll(int *frame, float *sample, int length, uint8_t *preview, int lengthBytes, int *previewAvailable)
 {
     std::lock_guard<std::mutex> guard(sampleLock);
-    *frame = sequence;
-    if (state == Running && sequence != 0 && length == sampleSize)
+    *previewAvailable = 0;
+    if (state == Running && sequence != 0 && *frame != sequence && length == sampleSize) {
         memcpy(sample, latest, sizeof latest);
+        if (hasPreview && preview && lengthBytes == previewSize) {
+            memcpy(preview, latestPreview, previewSize);
+            *previewAvailable = 1;
+        }
+    }
+    *frame = sequence;
     return state;
 }

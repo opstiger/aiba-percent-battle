@@ -10,6 +10,8 @@ namespace AiBA.Platform
     public sealed class IosMotionInput : MonoBehaviour
     {
         private const int JointCount = 9;
+        private const int PreviewWidth = 144;
+        private const int PreviewHeight = 192;
         private const double MaximumPoseAge = 0.25;
         private const double CalibrationDuration = 0.35;
         private const double ReadyHoldDuration = 0.12;
@@ -17,6 +19,8 @@ namespace AiBA.Platform
         private const float MinimumConfidence = 0.32f;
 
         private readonly float[] sample = new float[JointCount * 3 + 1];
+        private readonly byte[] previewBytes = new byte[PreviewWidth * PreviewHeight * 4];
+        private Texture2D previewTexture;
         private RackRushCommandAdapter commands;
         private VisionGuideController guide;
         private VisionSessionState state;
@@ -29,7 +33,9 @@ namespace AiBA.Platform
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void AibaPoseStart();
         [DllImport("__Internal")] private static extern void AibaPoseStop();
-        [DllImport("__Internal")] private static extern int AibaPosePoll(out int frame, [Out] float[] sample, int length);
+        [DllImport("__Internal")]
+        private static extern unsafe int AibaPosePoll(ref int frame, float* sample, int length,
+            byte* preview, int byteCount, out int previewAvailable);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void ConnectTrainingGym()
@@ -44,11 +50,29 @@ namespace AiBA.Platform
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
         }
 
-        private void Update()
+        private unsafe void Update()
         {
             if (!requested || suspended) return;
             var now = Time.realtimeSinceStartupAsDouble;
-            int status = AibaPosePoll(out int frame, sample, sample.Length);
+            int previousFrame = lastFrame;
+            int status, previewAvailable;
+            fixed (float* landmarks = sample)
+            fixed (byte* preview = previewBytes)
+                status = AibaPosePoll(ref lastFrame, landmarks, sample.Length, preview, previewBytes.Length, out previewAvailable);
+
+            if (previewAvailable != 0)
+            {
+                if (previewTexture == null)
+                {
+                    previewTexture = new Texture2D(PreviewWidth, PreviewHeight, TextureFormat.RGBA32, false);
+                    guide.SetPreview(previewTexture);
+                }
+                if (!guide.Model.IsPanelCollapsed)
+                {
+                    previewTexture.LoadRawTextureData(previewBytes);
+                    previewTexture.Apply(false);
+                }
+            }
             if (status == 3 || status == 4)
             {
                 StopTracking(status == 3 ? VisionSessionState.PermissionDenied : VisionSessionState.TouchFallback);
@@ -72,9 +96,8 @@ namespace AiBA.Platform
                 calibrationAt = 0;
             }
 
-            if (status == 2 && frame != 0 && frame != lastFrame)
+            if (status == 2 && lastFrame != 0 && lastFrame != previousFrame)
             {
-                lastFrame = frame;
                 float captureAge = sample[sample.Length - 1];
                 if (captureAge <= MaximumPoseAge && TryReadPose(out int wrist, out float shoulderY, out float hipY))
                 {
@@ -85,7 +108,10 @@ namespace AiBA.Platform
             }
 
             if (timedOut && (status == 2 || now - selectedAt > 4))
+            {
+                guide.ClearPoseGuide();
                 Publish(VisionSessionState.TrackingLost);
+            }
         }
 
         private void RequestMotion()
@@ -133,6 +159,7 @@ namespace AiBA.Platform
 
         private void OnDestroy()
         {
+            if (previewTexture != null) Destroy(previewTexture);
             if (guide == null) return;
             guide.MotionRequested -= RequestMotion;
             guide.TouchRequested -= RequestTouch;
@@ -155,6 +182,15 @@ namespace AiBA.Platform
 
         private void ReadGesture(double now, int wrist, float shoulderY, float hipY)
         {
+            float pocketTop = Mathf.Lerp(shoulderY, hipY, 0.72f);
+            float center = (X(1) + X(2)) * 0.5f;
+            float pocketWidth = Mathf.Max(0.17f, Mathf.Abs(X(1) - X(2)));
+            float releaseLine = Mathf.Lerp(Y(0), shoulderY, 0.6f);
+            float left = Mathf.Clamp01(1f - center - pocketWidth);
+            float right = Mathf.Clamp01(1f - center + pocketWidth);
+            guide.SetPoseGuide(Rect.MinMaxRect(left, Mathf.Clamp01(pocketTop), right, 1f), releaseLine,
+                PreviewWrist(5), PreviewWrist(6));
+
             if (!calibrated)
             {
                 if (calibrationAt == 0) calibrationAt = now;
@@ -175,7 +211,7 @@ namespace AiBA.Platform
                 {
                     CancelCharge();
                 }
-                else if (Y(chargingWrist) <= Mathf.Lerp(Y(0), shoulderY, 0.6f))
+                else if (Y(chargingWrist) <= releaseLine)
                 {
                     commands.RequestRelease();
                     chargeSequence = 0;
@@ -190,10 +226,7 @@ namespace AiBA.Platform
             }
             else if (commands.IsSessionActive && !commands.IsSessionPaused && now >= releaseUntil)
             {
-                float center = (X(1) + X(2)) * 0.5f;
-                float pocketWidth = Mathf.Max(0.17f, Mathf.Abs(X(1) - X(2)));
-                bool inPocket = Y(wrist) >= Mathf.Lerp(shoulderY, hipY, 0.72f) &&
-                    Mathf.Abs(X(wrist) - center) <= pocketWidth;
+                bool inPocket = Y(wrist) >= pocketTop && Mathf.Abs(X(wrist) - center) <= pocketWidth;
                 if (!inPocket) pocketAt = 0;
                 else if (pocketAt == 0) pocketAt = now;
                 else if (now - pocketAt >= ReadyHoldDuration && !commands.IsHoldingCharge)
@@ -217,6 +250,8 @@ namespace AiBA.Platform
         private float X(int index) => sample[index * 3];
         private float Y(int index) => sample[index * 3 + 1];
         private float Confidence(int index) => sample[index * 3 + 2];
+        private Vector2? PreviewWrist(int index) => Confidence(index) >= MinimumConfidence
+            ? new Vector2(1f - X(index), Y(index)) : null;
 
         private bool OwnsCharge() => chargeSequence != 0 && commands.IsHoldingCharge &&
             commands.CurrentRunId == runId && commands.LastCommandSequence == chargeSequence;
@@ -235,6 +270,13 @@ namespace AiBA.Platform
             calibrated = false;
             calibrationAt = 0;
             releaseUntil = 0;
+            guide.ClearPoseGuide();
+            guide.SetPreview(null);
+            if (previewTexture != null)
+            {
+                Destroy(previewTexture);
+                previewTexture = null;
+            }
             Publish(nextState);
         }
 

@@ -246,12 +246,15 @@ namespace AiBA.Tests.Integration
                     "the live result page must expose the video action before the encoder is created");
                 replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
                 replay.SendMessage("Update");
-                Require(sink.ReceivedFrame && replay.ReplayActionLabel == "Cancel Export",
-                    "the result action must send a composed frame to the registered writer");
+                Require(sink.WriteAttempts == 1 && !sink.ReceivedFrame && replay.ReplayActionLabel == "Cancel Export",
+                    "a temporarily busy writer must leave the export running");
+                replay.SendMessage("Update");
+                Require(sink.ReceivedFrame && sink.WriteAttempts == 2,
+                    "the writer must receive the same RGBA frame after becoming ready");
                 replay.CancelExport();
                 Require(sink.Canceled && replay.ReplayActionLabel == "Export Video",
                     "canceling must return the result control to its initial state");
-                Debug.Log("[AiBA][NAT-02] PASS live result action, composed frame and cancellation");
+                Debug.Log("[AiBA][NAT-02] PASS live result action, RGBA write retry and cancellation");
             }
             finally
             {
@@ -260,15 +263,27 @@ namespace AiBA.Tests.Integration
             }
         }
 
-        private sealed class ResultVideoProbe : IReplayFileExportSink
+        private sealed class ResultVideoProbe : IReplayStreamingExportSink
         {
             public bool ReceivedFrame { get; private set; }
             public bool Canceled { get; private set; }
+            public int WriteAttempts { get; private set; }
+            public string LastWriteError => null;
 
             public bool BeginExport(ExportSessionSpec spec) => spec.width == 432 && spec.height == 768;
-            public bool SubmitVideoFrame(int index, double pts, Texture2D frame, bool pip, bool skeleton)
-                => ReceivedFrame = index == 0 && frame != null && !pip;
-            public bool SubmitAudioSamples(float[] pcm, int frames, double pts) => frames > 0;
+            public ReplayWriteResult WriteVideoFrame(int index, Texture2D frame, bool pipWasIncluded)
+            {
+                WriteAttempts++;
+                if (WriteAttempts == 1) return ReplayWriteResult.Busy;
+                ReceivedFrame = index == 0 && frame != null && frame.format == TextureFormat.RGBA32 &&
+                    frame.GetRawTextureData<byte>().Length == 432 * 768 * 4 && !pipWasIncluded;
+                return ReceivedFrame ? ReplayWriteResult.Accepted : ReplayWriteResult.Failed;
+            }
+
+            public ReplayWriteResult WriteAudioSamples(float[] pcm, int sampleFrames) =>
+                sampleFrames > 0 ? ReplayWriteResult.Accepted : ReplayWriteResult.Failed;
+            public bool SubmitVideoFrame(int index, double pts, Texture2D frame, bool pip, bool skeleton) => throw new NotSupportedException();
+            public bool SubmitAudioSamples(float[] pcm, int frames, double pts) => throw new NotSupportedException();
             public ExportResult EndExport() => throw new NotSupportedException();
             public bool BeginFinishing() => throw new NotSupportedException();
             public bool TryGetResult(out ExportResult result) => throw new NotSupportedException();
