@@ -32,9 +32,29 @@ namespace AiBA.Tests.Integration
             VerifyCameraPresetsAndFirstPerson();
             VerifyLegendAndCoverRoster();
             VerifyMotionPackLibrary();
+            VerifyInstancedSpectatorCrowd();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + AVA-P12/P13/P15 (all 7 motion JSON packs)");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + ALL 15/15 AVA ASSETS (incl. GPU-Instanced Crowd)");
+        }
+
+        private static void VerifyInstancedSpectatorCrowd()
+        {
+            var go = new GameObject("TempInstancedCrowdVerify");
+            try
+            {
+                var crowd = go.AddComponent<SpectatorCrowdInstanced>();
+                crowd.InitializeBowlCrowd(8, 60);
+                Require(crowd.ActiveSpectatorCount == 480, $"Expected 480 GPU-instanced spectators, got {crowd.ActiveSpectatorCount}");
+                crowd.TriggerCheerWave(1.0f);
+                Require(crowd.CheerEnergy > 0.9f, "Cheer wave must excite crowd energy");
+                crowd.StepAndRender(0.5f, false);
+                Require(crowd.CheerEnergy < 0.9f && crowd.CheerEnergy > 0.5f, "Cheer energy must smoothly decay");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 
         private static void VerifyMotionPackLibrary()
