@@ -40,6 +40,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.ShonanCoast, "unity_shonancoast");
         }
 
+        public static void CaptureBeachSunset1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.BeachSunset, "unity_beachsunset");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

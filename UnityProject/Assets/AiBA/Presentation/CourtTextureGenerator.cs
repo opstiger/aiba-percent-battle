@@ -393,6 +393,88 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-places.js beachSunset court:
+        /// Vice Beach teal-slate field (#294152), hot flamingo-coral key (#db5478),
+        /// Caribbean turquoise FT circle (#38929c), warm cream lines (#faf0dc) + asphalt grain.
+        /// </summary>
+        public static Texture2D GenerateBeachSunsetCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x9a42f1b3u);
+
+            var fieldCol = new Color32(41, 65, 82, 255); // #294152
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float pxPerMeterZ = TexH / TrainingGymConfig.CourtLength;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float farHoopZ = 17.49f;
+            float nearFT = nearBase + 5.79f;
+            float farFT = farBase - 5.79f;
+
+            // Flamingo coral-pink key (#db5478) & turquoise free-throw circle (#38929c)
+            FillEllipse(buf, U(0f), V(nearFT), 1.8f * pxPerMeterX, 1.8f * pxPerMeterZ, 56, 146, 156, 0.92f);
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 219, 84, 120, 0.96f);
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(farFT)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(farBase)), 219, 84, 120, 0.72f);
+
+            // Subtle coastal sand/salt mottling
+            for (int i = 0; i < 60; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.2f + rng.Next() * 3.4f) * pxPerMeterX;
+                BlendRadial(buf, cx, cy, rad, 107, 109, 99, 0.06f + rng.Next() * 0.08f);
+            }
+
+            // Warm cream-white lines (#faf0dc)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 250, 240, 220, 0.95f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 250, 240, 220, 0.88f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 250, 240, 220, 0.88f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 250, 240, 220, 0.95f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 250, 240, 220, 0.95f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 250, 240, 220, 0.82f, true);
+
+            float[] hashDz = { 2.13f, 2.44f, 3.35f, 4.27f };
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = side * 2.45f;
+                for (int h = 0; h < hashDz.Length; h++)
+                    DrawLine(buf, U(lx), V(nearBase + hashDz[h]), U(lx + side * 0.25f), V(nearBase + hashDz[h]), 2.8f, 250, 240, 220, 0.90f);
+            }
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.6f, 250, 240, 220, 0.88f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 250, 240, 220, 0.95f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 250, 240, 220, 0.95f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 250, 240, 220, 0.95f, false);
+
+            // Fine beach asphalt grain
+            for (int i = 0; i < 24000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.5f;
+                BlendPixel(buf, px, py, light ? (byte)255 : (byte)24, light ? (byte)235 : (byte)28, light ? (byte)205 : (byte)32, 0.08f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-places.js shonanCoast court:
         /// Sea-sage concrete field (#6d8686), deeper slate-teal key (#5b7676), soft off-white lines (#eef0e8),
         /// and fine coastal schoolyard concrete aggregate grain.

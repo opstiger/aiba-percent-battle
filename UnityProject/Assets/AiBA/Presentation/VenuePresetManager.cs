@@ -9,7 +9,8 @@ namespace AiBA.Presentation
         Theater90s = 1,
         MedCliff = 2,
         TokyoRooftop = 3,
-        ShonanCoast = 4
+        ShonanCoast = 4,
+        BeachSunset = 5
     }
 
     /// <summary>
@@ -36,6 +37,7 @@ namespace AiBA.Presentation
             VenuePresetKind.MedCliff => "LA Coastal Cliff",
             VenuePresetKind.TokyoRooftop => "Tokyo Night",
             VenuePresetKind.ShonanCoast => "Shonan Coast",
+            VenuePresetKind.BeachSunset => "Vice Beach Sunset",
             _ => "Indoor Arena"
         };
 
@@ -51,12 +53,13 @@ namespace AiBA.Presentation
 
         public void CycleVenue()
         {
-            // Skip TokyoRooftop blockout in cycle; cycle all 4 code-level 1:1 venues
+            // Cycle all 5 code-level 1:1 venues (skipping TokyoRooftop blockout)
             VenuePresetKind next = ActiveVenue switch
             {
                 VenuePresetKind.Indoor => VenuePresetKind.Theater90s,
                 VenuePresetKind.Theater90s => VenuePresetKind.MedCliff,
                 VenuePresetKind.MedCliff => VenuePresetKind.ShonanCoast,
+                VenuePresetKind.ShonanCoast => VenuePresetKind.BeachSunset,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -112,6 +115,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.ShonanCoast:
                     BuildShonanCoastVenue();
+                    break;
+                case VenuePresetKind.BeachSunset:
+                    BuildBeachSunsetVenue();
                     break;
             }
         }
@@ -829,6 +835,220 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildBeachSunsetVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/world-places.js coast(s, b) + beachSunset dusk palette
+            Vector3 sunDir = new Vector3(24f, 7.5f, -92f).normalized; // X negated for Unity left-handed -Z
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.76f, 0.56f, 0.62f);
+            RenderSettings.fogStartDistance = 26f;
+            RenderSettings.fogEndDistance = 195f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.74f, 0.48f, 0.62f) * 0.45f;
+            RenderSettings.ambientEquatorColor = new Color(0.86f, 0.58f, 0.52f) * 0.36f;
+            RenderSettings.ambientGroundColor = new Color(0.28f, 0.32f, 0.36f) * 0.42f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = new Color(0.74f, 0.52f, 0.60f);
+                mainCam.farClipPlane = 450f;
+            }
+
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunDir, Vector3.up);
+                    sun.color = HexColor(0xffb88c);
+                    sun.intensity = 1.15f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.48f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xd088b8);
+                    fill.intensity = 0.20f;
+                }
+            }
+
+            // Vice Beach teal-slate & flamingo-coral court texture
+            Texture2D courtTex = CourtTextureGenerator.GenerateBeachSunsetCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.10f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x454c59), 0f, 0.08f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_BeachSunset_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Vice Beach Sunset Sky Dome (BeachSunsetSky.shader)
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/BeachSunsetSky") ?? Shader.Find("AiBA/BeachSunsetSky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetVector("_SunDir", new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "BeachSunsetSkyDome";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 380f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Shimmering Sunset Ocean (BeachSunsetOcean.shader)
+            Shader oceanShader = Resources.Load<Shader>("AiBA/Shaders/BeachSunsetOcean") ?? Shader.Find("AiBA/BeachSunsetOcean");
+            if (oceanShader != null)
+            {
+                var oceanMat = new Material(oceanShader);
+                oceanMat.SetVector("_SunPos", new Vector4(24f, 7.5f, -92f, 0f));
+                venueMaterials.Add(oceanMat);
+                var oceanGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                oceanGo.name = "ViceBeachOcean";
+                oceanGo.transform.SetParent(customVenueRoot.transform, false);
+                oceanGo.transform.position = new Vector3(0f, -1.25f, -110f);
+                oceanGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                oceanGo.transform.localScale = new Vector3(420f, 190f, 1f);
+                DestroyCollider(oceanGo);
+                var mr = oceanGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = oceanMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 3) Low Tropical Grass Bluff + Golden Sand Cliff + Distant Purple Catalina Island
+            CreateBox(customVenueRoot.transform, "TropicalGrassBluff", new Vector3(0f, -0.06f, -13.2f), new Vector3(120f, 0.14f, 5.4f), MakeMat(HexColor(0x4f7442), 0f, 0.08f));
+            CreateBox(customVenueRoot.transform, "BluffEdge", new Vector3(0f, -0.32f, -16.2f), new Vector3(120f, 0.45f, 2.2f), MakeMat(HexColor(0x3a5a32), 0f, 0.08f));
+            CreateBox(customVenueRoot.transform, "GoldenSandCliff", new Vector3(0f, -0.95f, -18.0f), new Vector3(130f, 1.0f, 2.8f), MakeMat(HexColor(0xd9c7a3), 0f, 0.06f));
+
+            // Distant purple island silhouette (#5e4c72)
+            Material islandMat = MakeMat(HexColor(0x5e4c72), 0f, 0.05f);
+            var isl = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            isl.name = "CatalinaIsland";
+            isl.transform.SetParent(customVenueRoot.transform, false);
+            isl.transform.position = new Vector3(18f, -1.6f, -118f);
+            isl.transform.localScale = new Vector3(68f, 6.2f, 12f);
+            DestroyCollider(isl);
+            isl.GetComponent<Renderer>().sharedMaterial = islandMat;
+
+            // 4) Ocean Drive Pastel Art Deco Hotels flanking Left (+X) & Right (-X)
+            int[] hotelHex = { 0xf48fb1, 0x5eead4, 0xfde047, 0xc4b5fd };
+            Material whiteTrim = MakeMat(Color.white, 0f, 0.16f);
+            Material creamFin = MakeMat(HexColor(0xf5eedc), 0f, 0.12f);
+            Material darkWin = MakeMat(HexColor(0x203846), 0.25f, 0.55f);
+            Material pinkNeon = MakeEmissiveMat(HexColor(0xff2e88), HexColor(0xff2e88) * 1.15f);
+            Material cyanNeon = MakeEmissiveMat(HexColor(0x18f0ff), HexColor(0x18f0ff) * 1.15f);
+            Material promMat = MakeMat(HexColor(0x8c877c), 0f, 0.10f);
+
+            foreach (int side in new[] { -1, 1 })
+            {
+                CreateBox(customVenueRoot.transform, $"OceanDriveWalk_{side}", new Vector3(side * 21f, -0.08f, 4f), new Vector3(5.6f, 0.10f, 48f), promMat);
+                CreateBox(customVenueRoot.transform, $"OceanDriveCurb_{side}", new Vector3(side * 18.6f, 0.03f, 4f), new Vector3(0.14f, 0.14f, 48f), side > 0 ? cyanNeon : pinkNeon);
+                for (int k = 0; k < 3; k++)
+                {
+                    float hz = -12f + k * 14f, hx = side * 24.5f, w = 7.2f, d = 10.5f, h = 11.0f + (k % 2) * 3.8f;
+                    Material hMat = MakeMat(HexColor(hotelHex[(k + (side < 0 ? 2 : 0)) % 4]), 0f, 0.14f);
+                    float faceX = hx - side * (w * 0.5f + 0.04f);
+                    CreateBox(customVenueRoot.transform, $"DecoHotel_{side}_{k}", new Vector3(hx, h * 0.5f, hz), new Vector3(w, h, d), hMat);
+                    CreateBox(customVenueRoot.transform, $"DecoCrown_{side}_{k}", new Vector3(hx, h + 0.24f, hz), new Vector3(w + 0.4f, 0.42f, d + 0.4f), whiteTrim);
+                    CreateBox(customVenueRoot.transform, $"DecoFin_{side}_{k}", new Vector3(faceX - side * 0.26f, h * 0.55f, hz), new Vector3(0.42f, h * 0.85f, 1.2f), creamFin);
+                    CreateBox(customVenueRoot.transform, $"DecoNeonVert_{side}_{k}", new Vector3(faceX - side * 0.50f, h * 0.56f, hz), new Vector3(0.14f, h * 0.76f, 0.34f), k % 2 == 0 ? cyanNeon : pinkNeon);
+                    CreateBox(customVenueRoot.transform, $"DecoNeonRoof_{side}_{k}", new Vector3(faceX - side * 0.14f, h + 0.30f, hz), new Vector3(0.18f, 0.20f, d + 0.25f), k % 2 == 0 ? pinkNeon : cyanNeon);
+                    for (float y = 2.6f; y < h - 1.2f; y += 2.8f)
+                    {
+                        CreateBox(customVenueRoot.transform, $"Visor_{side}_{k}_{y:F0}", new Vector3(faceX - side * 0.20f, y + 1.0f, hz), new Vector3(0.38f, 0.15f, d + 0.15f), creamFin);
+                        for (float dz = -3.4f; dz <= 3.4f; dz += 2.2f)
+                            CreateBox(customVenueRoot.transform, $"Win_{side}_{k}_{y:F0}_{dz:F0}", new Vector3(faceX, y, hz + dz), new Vector3(0.08f, 1.3f, 1.2f), darkWin);
+                    }
+                }
+            }
+
+            // 5) Pink & Mint Art Deco Lifeguard Tower on Left Bluff (+16.8, -12.5) + Yellow Surfboard
+            const float tx = 16.8f, tz = -12.5f;
+            Material pinkHotel = MakeMat(HexColor(0xf48fb1), 0f, 0.14f);
+            Material mintDeck = MakeMat(HexColor(0x5eead4), 0f, 0.16f);
+            Material surfYellow = MakeMat(HexColor(0xfacc15), 0.05f, 0.35f);
+            foreach (float dx in new[] { -0.95f, 0.95f })
+                foreach (float dz in new[] { -0.95f, 0.95f })
+                    CreateBox(customVenueRoot.transform, $"LGPost_{dx}_{dz}", new Vector3(tx + dx, 0.72f, tz + dz), new Vector3(0.16f, 1.44f, 0.16f), creamFin);
+            CreateBox(customVenueRoot.transform, "LGDeck", new Vector3(tx, 1.45f, tz), new Vector3(3.1f, 0.16f, 3.1f), mintDeck);
+            CreateBox(customVenueRoot.transform, "LGCabin", new Vector3(tx, 2.45f, tz), new Vector3(2.35f, 1.8f, 2.35f), pinkHotel);
+            CreateBox(customVenueRoot.transform, "LGWin", new Vector3(tx - 1.19f, 2.6f, tz), new Vector3(0.06f, 0.75f, 1.4f), darkWin);
+            CreateBox(customVenueRoot.transform, "LGRoof", new Vector3(tx, 3.45f, tz), new Vector3(3.2f, 0.18f, 3.2f), whiteTrim);
+            CreateBox(customVenueRoot.transform, "LGNeon", new Vector3(tx, 3.50f, tz), new Vector3(3.26f, 0.11f, 3.26f), pinkNeon);
+            var board = CreateBox(customVenueRoot.transform, "Surfboard", new Vector3(tx - 1.65f, 0.78f, tz + 0.6f), new Vector3(0.12f, 1.65f, 0.42f), surfYellow);
+            board.transform.rotation = Quaternion.Euler(0f, 0f, 14f);
+
+            // 6) Coastal Palm Trees framing both sides of the court
+            Material trunkMat = MakeMat(HexColor(0x6e543a), 0f, 0.10f);
+            Material frondMat = MakeMat(HexColor(0x2f5e34), 0f, 0.12f);
+            foreach (var pPos in new[] { new Vector3(13.2f, 0f, -9.2f), new Vector3(-13.2f, 0f, -9.2f), new Vector3(14.5f, 0f, 3.0f), new Vector3(-14.5f, 0f, 3.0f) })
+            {
+                CreateBox(customVenueRoot.transform, "PalmTrunk", pPos + Vector3.up * 3.0f, new Vector3(0.42f, 6.0f, 0.42f), trunkMat);
+                for (int f = 0; f < 6; f++)
+                {
+                    float a = f * Mathf.PI / 3f;
+                    var fr = CreateBox(customVenueRoot.transform, $"Frond_{f}", pPos + new Vector3(Mathf.Cos(a) * 1.4f, 6.0f, Mathf.Sin(a) * 1.4f), new Vector3(2.4f, 0.12f, 0.52f), frondMat);
+                    fr.transform.rotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, -14f);
+                }
+            }
+
+            // 7) Signature Pink Flamingos wading on bluff + Distant Coral Sunset Blimp + Speedboats
+            Material flamMat = MakeMat(HexColor(0xff4d88), 0f, 0.18f);
+            foreach (float fx in new[] { 9.2f, 7.6f, 6.1f, -7.8f, -9.5f })
+            {
+                CreateBox(customVenueRoot.transform, $"FlamLeg_{fx:F1}", new Vector3(fx, 0.32f, -14.2f), new Vector3(0.05f, 0.64f, 0.05f), flamMat);
+                CreateBox(customVenueRoot.transform, $"FlamBody_{fx:F1}", new Vector3(fx, 0.68f, -14.2f), new Vector3(0.42f, 0.24f, 0.26f), flamMat);
+                CreateBox(customVenueRoot.transform, $"FlamNeck_{fx:F1}", new Vector3(fx - 0.16f, 0.94f, -14.2f), new Vector3(0.08f, 0.36f, 0.08f), flamMat);
+            }
+
+            // Distant cruising sunset blimp (matching web_beachsunset.png upper-left sky!)
+            Material blimpBody = MakeMat(HexColor(0xe6957c), 0.1f, 0.25f);
+            Material blimpGondola = MakeMat(HexColor(0x4a2a28), 0.1f, 0.20f);
+            var blimp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            blimp.name = "ViceSunsetBlimp";
+            blimp.transform.SetParent(customVenueRoot.transform, false);
+            blimp.transform.position = new Vector3(8.5f, 13.5f, -68f);
+            blimp.transform.localScale = new Vector3(11.5f, 3.8f, 3.8f);
+            DestroyCollider(blimp);
+            blimp.GetComponent<Renderer>().sharedMaterial = blimpBody;
+            CreateBox(customVenueRoot.transform, "BlimpGondola", new Vector3(8.5f, 11.4f, -68f), new Vector3(3.2f, 0.75f, 1.1f), blimpGondola);
+            CreateBox(customVenueRoot.transform, "BlimpTailFin", new Vector3(13.8f, 14.5f, -68f), new Vector3(1.8f, 2.2f, 0.15f), flamMat);
+
+            // Speedboats on horizon
+            Material boatWhite = MakeMat(Color.white, 0.1f, 0.35f);
+            CreateBox(customVenueRoot.transform, "Speedboat1", new Vector3(9.5f, -0.95f, -38f), new Vector3(3.2f, 0.45f, 0.95f), boatWhite);
+            CreateBox(customVenueRoot.transform, "Speedboat2", new Vector3(-11.2f, -0.95f, -44f), new Vector3(3.0f, 0.42f, 0.90f), boatWhite);
         }
 
         private void BuildCatenaryCable(Transform parent, string name, Vector3 a, Vector3 b, float sag, float radius, Material mat)
