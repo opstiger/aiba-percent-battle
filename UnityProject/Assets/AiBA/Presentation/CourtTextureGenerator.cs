@@ -457,6 +457,74 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/christmas-court.js court:
+        /// Frost-dusted winter slate court (#58646e) with soft swept snow patches (#d6dfe6),
+        /// deeper slate key (#4c5862) & crisp snow-white lines (#eef3f8).
+        /// </summary>
+        public static Texture2D GenerateChristmasEveCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x1225c4e7u);
+
+            var fieldCol = new Color32(88, 100, 110, 255); // #58646e
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Deeper frosted key (#4c5862)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 76, 88, 98, 0.90f);
+
+            // Soft blown snow & frost dusting across the court (matching web_christmaseve.png!)
+            for (int i = 0; i < 95; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.2f + rng.Next() * 3.8f) * pxPerMeterX;
+                bool snow = rng.Next() < 0.72f;
+                BlendRadial(buf, cx, cy, rad, snow ? (byte)214 : (byte)64, snow ? (byte)223 : (byte)74, snow ? (byte)232 : (byte)84, 0.14f + rng.Next() * 0.14f);
+            }
+
+            // Crisp snow-white lines (#eef3f8)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 238, 243, 248, 0.88f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 238, 243, 248, 0.84f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 238, 243, 248, 0.84f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 238, 243, 248, 0.88f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 238, 243, 248, 0.88f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 238, 243, 248, 0.70f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 238, 243, 248, 0.84f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 238, 243, 248, 0.88f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 238, 243, 248, 0.88f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 238, 243, 248, 0.88f, false);
+
+            for (int i = 0; i < 24000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool frost = rng.Next() > 0.38f;
+                BlendPixel(buf, px, py, frost ? (byte)228 : (byte)54, frost ? (byte)235 : (byte)64, frost ? (byte)242 : (byte)74, 0.11f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/rainforest.js court:
         /// Deep mossy olive-green forest floor (#374a38), deeper key (#324434),
         /// warm sunlit dapples, fallen bronze leaves & soft cream chalk lines (#e4dcc0).

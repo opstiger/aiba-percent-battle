@@ -18,7 +18,8 @@ namespace AiBA.Presentation
         ViceStreet = 10,
         FlowerCourt = 11,
         WalkingCastle = 12,
-        Rainforest = 13
+        Rainforest = 13,
+        ChristmasEve = 14
     }
 
     /// <summary>
@@ -54,6 +55,7 @@ namespace AiBA.Presentation
             VenuePresetKind.FlowerCourt => "Tianshan Meadow",
             VenuePresetKind.WalkingCastle => "Walking Castle",
             VenuePresetKind.Rainforest => "Tropical Rainforest",
+            VenuePresetKind.ChristmasEve => "Christmas Eve",
             _ => "Indoor Arena"
         };
 
@@ -84,6 +86,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.ViceStreet => VenuePresetKind.FlowerCourt,
                 VenuePresetKind.FlowerCourt => VenuePresetKind.WalkingCastle,
                 VenuePresetKind.WalkingCastle => VenuePresetKind.Rainforest,
+                VenuePresetKind.Rainforest => VenuePresetKind.ChristmasEve,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -166,6 +169,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.Rainforest:
                     BuildRainforestVenue();
+                    break;
+                case VenuePresetKind.ChristmasEve:
+                    BuildChristmasEveVenue();
                     break;
             }
         }
@@ -883,6 +889,211 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildChristmasEveVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1056-1060 + src/rendering/christmas-court.js
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x8897b4);
+            RenderSettings.fogStartDistance = 9.5f;
+            RenderSettings.fogEndDistance = 118f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xb6d5fa) * 0.62f;
+            RenderSettings.ambientEquatorColor = HexColor(0xb0bed9) * 0.44f;
+            RenderSettings.ambientGroundColor = HexColor(0x64738c) * 0.60f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x354960);
+                mainCam.farClipPlane = 260f;
+            }
+
+            // Crisp pale winter moonlight (environments.js:1060, X negated)
+            Vector3 sunPos = new Vector3(13f, 19f, 7f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xb7cbe3);
+                    sun.intensity = 1.25f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.42f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xffd288);
+                    fill.intensity = 0.20f;
+                }
+            }
+
+            // Frost-dusted winter slate court
+            Texture2D courtTex = CourtTextureGenerator.GenerateChristmasEveCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.05f, 0.34f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0xc8d4de), 0f, 0.16f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_ChristmasEve_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Winter Silver-Blue Twilight Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x0c1622));
+                skyMat.SetColor("_MidColor", HexColor(0x354960));
+                skyMat.SetColor("_HorizonColor", HexColor(0x98a6be));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "ChristmasSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 220f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Continuous Snow Ground + Colossal Giant Redwood / Sequoia Trunks (matching web_christmaseve.png!)
+            Material snowGround = MakeMat(HexColor(0xd2dde6), 0f, 0.14f);
+            CreateBox(customVenueRoot.transform, "ChristmasSnowFloor", new Vector3(0f, -0.18f, -6f), new Vector3(160f, 0.2f, 160f), snowGround);
+
+            Material[] redwoodMats =
+            {
+                MakeMat(HexColor(0x7c4a28), 0f, 0.08f),
+                MakeMat(HexColor(0x693d20), 0f, 0.08f),
+                MakeMat(HexColor(0x8c5530), 0f, 0.08f)
+            };
+            Material spruceDark = MakeMat(HexColor(0x1b382a), 0f, 0.12f);
+            Material spruceSnow = MakeMat(HexColor(0xdce6ee), 0f, 0.16f);
+            Mesh coneMesh = BuildConeMesh(8);
+            venueMeshes.Add(coneMesh);
+
+            var redwoodSpecs = new (float x, float z, float r, float h)[]
+            {
+                (14.8f, -11f, 3.2f, 34f), (18.5f, -3f, 2.8f, 32f), (11.5f, -22f, 2.4f, 36f),
+                (4.2f, -26f, 2.2f, 36f), (-3.8f, -27f, 2.3f, 36f), (-10.8f, -23f, 2.5f, 35f),
+                (-14.6f, -11f, 3.1f, 34f), (-18.2f, -2f, 2.9f, 32f), (8.2f, -34f, 2.6f, 38f), (-8.4f, -35f, 2.6f, 38f)
+            };
+            for (int i = 0; i < redwoodSpecs.Length; i++)
+            {
+                var rw = redwoodSpecs[i];
+                var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                trunk.name = $"GiantRedwood_{i}";
+                trunk.transform.SetParent(customVenueRoot.transform, false);
+                trunk.transform.position = new Vector3(rw.x, rw.h * 0.5f, rw.z);
+                trunk.transform.localScale = new Vector3(rw.r, rw.h * 0.5f, rw.r);
+                DestroyCollider(trunk);
+                trunk.GetComponent<Renderer>().sharedMaterial = redwoodMats[i % redwoodMats.Length];
+
+                // Flared redwood root buttress at base
+                var root = new GameObject($"RedwoodRoot_{i}");
+                root.transform.SetParent(customVenueRoot.transform, false);
+                root.transform.position = new Vector3(rw.x, 0f, rw.z);
+                root.transform.localScale = new Vector3(rw.r * 1.9f, 3.6f, rw.r * 1.9f);
+                root.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                root.AddComponent<MeshRenderer>().sharedMaterial = redwoodMats[i % redwoodMats.Length];
+            }
+
+            // 3) Snow-Laden Christmas Spruces with Twinkling Warm Holiday Lights, Golden Star & Wrapped Gift Boxes
+            Material starGold = MakeEmissiveMat(HexColor(0xffe066), HexColor(0xffc83b) * 1.15f);
+            Material bulbRed = MakeEmissiveMat(HexColor(0xff4455), HexColor(0xff3344) * 1.1f);
+            Material bulbWarm = MakeEmissiveMat(HexColor(0xffe49a), HexColor(0xffcc66) * 1.1f);
+            Material giftRed = MakeMat(HexColor(0xb82e38), 0.1f, 0.25f);
+            Material giftGreen = MakeMat(HexColor(0x286b44), 0.1f, 0.25f);
+            Material giftGold = MakeMat(HexColor(0xd8a83e), 0.2f, 0.35f);
+
+            void PlaceChristmasSpruce(string name, float x, float z, float h, bool heroDecorated)
+            {
+                var p = new GameObject(name);
+                p.transform.SetParent(customVenueRoot.transform, false);
+                p.transform.position = new Vector3(x, 0f, z);
+                for (int k = 0; k < 5; k++)
+                {
+                    float r = h * (0.28f - k * 0.044f);
+                    float y = h * (0.06f + k * 0.17f);
+                    var tier = new GameObject($"TreeTier_{k}");
+                    tier.transform.SetParent(p.transform, false);
+                    tier.transform.localPosition = new Vector3(0f, y, 0f);
+                    tier.transform.localScale = new Vector3(r * 2f, h * 0.34f, r * 2f);
+                    tier.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                    tier.AddComponent<MeshRenderer>().sharedMaterial = spruceDark;
+
+                    var snowTier = new GameObject($"SnowTier_{k}");
+                    snowTier.transform.SetParent(p.transform, false);
+                    snowTier.transform.localPosition = new Vector3(0f, y + h * 0.10f, 0f);
+                    snowTier.transform.localScale = new Vector3(r * 1.75f, h * 0.22f, r * 1.75f);
+                    snowTier.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                    snowTier.AddComponent<MeshRenderer>().sharedMaterial = spruceSnow;
+
+                    if (heroDecorated && k < 4)
+                    {
+                        for (int b = 0; b < 4; b++)
+                        {
+                            float a = b * 1.57f + k * 0.8f;
+                            CreateBox(p.transform, $"Bulb_{k}_{b}", new Vector3(Mathf.Cos(a) * r * 0.82f, y + 0.35f, Mathf.Sin(a) * r * 0.82f),
+                                Vector3.one * 0.16f, (b + k) % 2 == 0 ? bulbWarm : bulbRed);
+                        }
+                    }
+                }
+                if (heroDecorated)
+                {
+                    CreateBox(p.transform, "TreeStar", new Vector3(0f, h * 0.94f, 0f), Vector3.one * 0.42f, starGold);
+                    CreateBox(p.transform, "Gift1", new Vector3(0.9f, 0.26f, 1.1f), new Vector3(0.55f, 0.52f, 0.55f), giftRed);
+                    CreateBox(p.transform, "Gift2", new Vector3(0.2f, 0.22f, 1.35f), new Vector3(0.48f, 0.44f, 0.48f), giftGreen);
+                    CreateBox(p.transform, "Gift3", new Vector3(-0.6f, 0.24f, 1.2f), new Vector3(0.50f, 0.48f, 0.50f), giftGold);
+                }
+            }
+
+            PlaceChristmasSpruce("HeroXmasTreeL", 9.6f, -15.2f, 8.8f, true);
+            PlaceChristmasSpruce("HeroXmasTreeR", -9.4f, -14.8f, 8.2f, true);
+            var bgTrees = new (float x, float z, float h)[]
+            {
+                (14.5f, -18f, 7.2f), (5.8f, -19.5f, 6.8f), (-5.5f, -19.2f, 7.0f), (-14.2f, -17.5f, 7.4f),
+                (16.5f, -7f, 6.5f), (-16.2f, -6.5f, 6.8f), (0.8f, -23.5f, 6.4f)
+            };
+            for (int i = 0; i < bgTrees.Length; i++)
+                PlaceChristmasSpruce($"BgSpruce_{i}", bgTrees[i].x, bgTrees[i].z, bgTrees[i].h, false);
+
+            // 4) Vintage Curved Iron Park Streetlamps flanking the court (matching web_christmaseve.png!)
+            Material ironPole = MakeMat(HexColor(0x2d343a), 0.45f, 0.35f);
+            foreach (float lx in new[] { 9.8f, -9.8f })
+            {
+                CreateBox(customVenueRoot.transform, $"XmasLampPole_{lx}", new Vector3(lx, 3.1f, -11.4f), new Vector3(0.16f, 6.2f, 0.16f), ironPole);
+                CreateBox(customVenueRoot.transform, $"XmasLampArm_{lx}", new Vector3(lx - Mathf.Sign(lx) * 0.65f, 6.1f, -11.4f), new Vector3(1.35f, 0.12f, 0.12f), ironPole);
+                CreateBox(customVenueRoot.transform, $"XmasLampGlobe_{lx}", new Vector3(lx - Mathf.Sign(lx) * 1.22f, 5.82f, -11.4f), new Vector3(0.40f, 0.34f, 0.40f), bulbWarm);
+            }
+
+            // 5) Gentle Christmas Eve Snowfall
+            BuildSnowfallParticleSystem(customVenueRoot.transform);
         }
 
         private void BuildRainforestVenue()
