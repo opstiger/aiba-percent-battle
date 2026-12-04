@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Presentation;
@@ -236,7 +237,11 @@ namespace AiBA.Tests.Integration
             driver.QuitToMenu();
             Require(driver.IsInMenu && !session.AcceptsInput && !held.activeSelf &&
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
-            if (SessionState.GetBool(CheckVideo, false)) VerifyReplayAvailability(driver, commands);
+            if (SessionState.GetBool(CheckVideo, false))
+            {
+                VerifyReplayAvailability(driver, commands);
+                VerifyMotionRecovery(driver, commands);
+            }
         }
 
         private static void VerifyReplayAvailability(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
@@ -273,6 +278,60 @@ namespace AiBA.Tests.Integration
                 guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.Off });
                 TrainingGymLiveReplayBridge.RegisterExportSink(null);
                 driver.QuitToMenu();
+            }
+        }
+
+        private static void VerifyMotionRecovery(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
+        {
+            var type = Type.GetType("AiBA.Platform.IosMotionInput, AiBA.Platform", throwOnError: true);
+            var input = driver.gameObject.AddComponent(type);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var guide = UnityEngine.Object.FindFirstObjectByType<VisionGuideController>();
+            type.GetField("commands", flags).SetValue(input, commands);
+            type.GetField("guide", flags).SetValue(input, guide);
+            var sample = (float[])type.GetField("sample", flags).GetValue(input);
+            var process = type.GetMethod("ProcessHandFrame", flags);
+            void Frame(double now, float? first = null, float? second = null, float age = 0.06f)
+            {
+                int left = sample.Length - 7, right = sample.Length - 4;
+                sample[left] = 0.35f;
+                sample[left + 1] = first.GetValueOrDefault();
+                sample[left + 2] = first.HasValue ? 1 : 0;
+                sample[right] = 0.65f;
+                sample[right + 1] = second.GetValueOrDefault();
+                sample[right + 2] = second.HasValue ? 1 : 0;
+                sample[sample.Length - 1] = age;
+                process.Invoke(input, new object[] { now, true, true });
+            }
+
+            try
+            {
+                driver.StartInteractiveRun();
+                Frame(1, .85f, .85f);
+                Frame(1.13, .85f, .85f);
+                Require(commands.IsHoldingCharge, "two fresh hands below the line must charge the live ball");
+                Frame(1.16);
+                Frame(1.4, .2f, age: .31f);
+                Require(!commands.IsHoldingCharge && driver.Session.Attempts == 0 &&
+                    guide.Model.State == VisionSessionState.TrackingLost,
+                    "tracking loss and a late high hand must cancel without releasing");
+                Frame(1.46, .2f);
+                Require(guide.Model.State == VisionSessionState.TrackingActive && !commands.IsHoldingCharge &&
+                    driver.Session.Attempts == 0, "a high hand returning on its own must not fire a shot");
+                Frame(1.55, .85f, .85f);
+                Frame(1.7, .85f, .85f);
+                Require(commands.IsHoldingCharge, "both hands can start a new charge after recovery");
+                Frame(1.74, .2f);
+                driver.Advance(.2);
+                Require(!commands.IsHoldingCharge && driver.Session.Attempts == 1 && commands.CurrentRunUsedMotion,
+                    "a new valid two-hand gesture must commit exactly one live shot after recovery");
+                Debug.Log("[AiBA][NAT-01] PASS live charge cancellation, stale frame rejection and recovered motion release");
+            }
+            finally
+            {
+                driver.QuitToMenu();
+                guide.ApplyNativeSample(new VisionTelemetrySample { state = VisionSessionState.Off });
+                UnityEngine.Object.DestroyImmediate(input);
             }
         }
 

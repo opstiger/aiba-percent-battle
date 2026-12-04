@@ -81,44 +81,9 @@ namespace AiBA.Platform
                 return;
             }
 
-            if (!commands.IsSessionActive || commands.IsSessionPaused || commands.CurrentRunId != runId)
-            {
-                CancelCharge();
-                if (runId != commands.CurrentRunId) releaseUntil = 0;
-                runId = commands.CurrentRunId;
-            }
-
-            bool timedOut = now - lastPoseAt > MaximumPoseAge;
-            if (timedOut)
-            {
-                CancelCharge();
-            }
-
-            if (status == 2 && lastFrame != 0 && lastFrame != previousFrame)
-            {
-                float captureAge = sample[sample.Length - 1];
-                var first = PreviewWrist(JointCount);
-                var second = PreviewWrist(JointCount + 1);
-                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
-                {
-                    guide.SetHands(first, second);
-                    if (first.HasValue || second.HasValue)
-                    {
-                        lastPoseAt = now;
-                        ReadGesture(now, first, second);
-                        if (previewAvailable != 0)
-                            guide.CaptureReplayPreview(previewBytes, PreviewWidth, PreviewHeight, now);
-                        return;
-                    }
-                }
-                pocketAt = 0;
-            }
-
-            if (timedOut && (status == 2 || now - selectedAt > 4))
-            {
-                guide.SetHands(null, null);
-                Publish(VisionSessionState.TrackingLost);
-            }
+            bool freshFrame = status == 2 && lastFrame != 0 && lastFrame != previousFrame;
+            if (ProcessHandFrame(now, freshFrame, status == 2 || now - selectedAt > 4) && previewAvailable != 0)
+                guide.CaptureReplayPreview(previewBytes, PreviewWidth, PreviewHeight, now);
         }
 
         private void OpenCameraSettings()
@@ -180,6 +145,47 @@ namespace AiBA.Platform
             if (commands != null) commands.CapturesTouch = null;
         }
 #endif
+
+        private bool ProcessHandFrame(double now, bool freshFrame, bool canReportTrackingLost)
+        {
+            if (!commands.IsSessionActive || commands.IsSessionPaused || commands.CurrentRunId != runId)
+            {
+                CancelCharge();
+                if (runId != commands.CurrentRunId) releaseUntil = 0;
+                runId = commands.CurrentRunId;
+            }
+
+            bool timedOut = now - lastPoseAt > MaximumPoseAge;
+            if (timedOut)
+            {
+                CancelCharge();
+            }
+
+            if (freshFrame)
+            {
+                float captureAge = sample[sample.Length - 1];
+                var first = PreviewWrist(JointCount);
+                var second = PreviewWrist(JointCount + 1);
+                if (captureAge >= 0 && captureAge <= MaximumPoseAge)
+                {
+                    guide.SetHands(first, second);
+                    if (first.HasValue || second.HasValue)
+                    {
+                        lastPoseAt = now;
+                        ReadGesture(now, first, second);
+                        return true;
+                    }
+                }
+                pocketAt = 0;
+            }
+
+            if (timedOut && canReportTrackingLost)
+            {
+                guide.SetHands(null, null);
+                Publish(VisionSessionState.TrackingLost);
+            }
+            return false;
+        }
 
         private void ReadGesture(double now, Vector2? first, Vector2? second)
         {
