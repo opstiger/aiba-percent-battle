@@ -39,6 +39,8 @@ namespace AiBA.Presentation
         private Transform arenaRoot;
         private GameObject indoorApronGroup;
         private GameObject indoorBannersGroup;
+        private GameObject indoorGoldApronGroup;
+        private GameObject indoorVolumetricBeamsGroup;
         private GameObject concourseGroup;
         private GameObject theaterAtmosphereGroup;
         private GameObject theaterCrimsonBorderGroup;
@@ -141,13 +143,15 @@ namespace AiBA.Presentation
 
             if (indoorBannersGroup != null) indoorBannersGroup.SetActive(!theater);
             if (indoorApronGroup != null) indoorApronGroup.SetActive(!theater);
+            if (indoorGoldApronGroup != null) indoorGoldApronGroup.SetActive(!theater);
+            if (indoorVolumetricBeamsGroup != null) indoorVolumetricBeamsGroup.SetActive(!theater);
             if (concourseGroup != null) concourseGroup.SetActive(!theater);
             if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(theater);
             if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(theater);
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.50f : 0.22f);
+                planarReflection.SetEnabled(true, theater ? 0.50f : 0.16f);
 
             if (theater)
             {
@@ -192,39 +196,42 @@ namespace AiBA.Presentation
             }
             else
             {
-                // Indoor Classic (Staples/Crypto.com Arena warm stadium bowl)
+                // Exact 1:1 port of src/rendering/environments.js lines 1196-1225 (Crypto.com / Staples Arena)
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = new Color(0.085f, 0.095f, 0.135f);
-                RenderSettings.fogStartDistance = 7.0f;
-                RenderSettings.fogEndDistance = 44.0f;
-                RenderSettings.ambientMode = AmbientMode.Flat;
-                RenderSettings.ambientLight = new Color(0.32f, 0.33f, 0.38f);
+                RenderSettings.fogColor = HexColor(0x080a14);
+                RenderSettings.fogStartDistance = 4.5f;
+                RenderSettings.fogEndDistance = 86.0f;
+
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 0.42f;
+                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 0.34f;
+                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 0.44f;
 
                 if (Camera.main != null)
                 {
                     Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                    Camera.main.backgroundColor = new Color(0.045f, 0.052f, 0.080f);
+                    Camera.main.backgroundColor = HexColor(0x05070e);
                 }
                 if (sceneKeyLight != null)
                 {
-                    sceneKeyLight.color = new Color(1.0f, 0.92f, 0.82f);
-                    sceneKeyLight.intensity = 0.82f;
+                    sceneKeyLight.color = HexColor(0xffe0b2);
+                    sceneKeyLight.intensity = 0.28f;
                 }
                 if (sceneFillLight != null)
                 {
-                    sceneFillLight.color = new Color(0.60f, 0.70f, 0.90f);
-                    sceneFillLight.intensity = 0.35f;
+                    sceneFillLight.color = HexColor(0x647ab8);
+                    sceneFillLight.intensity = 0.16f;
                 }
                 if (stageSpotlight != null)
                 {
-                    stageSpotlight.transform.position = new Vector3(0f, 10.5f, -2.0f);
-                    stageSpotlight.transform.rotation = Quaternion.Euler(76f, 0f, 0f);
-                    stageSpotlight.color = new Color(1.0f, 0.95f, 0.86f);
-                    stageSpotlight.intensity = 3.0f;
-                    stageSpotlight.range = 32f;
-                    stageSpotlight.spotAngle = 86f;
-                    stageSpotlight.innerSpotAngle = 42f;
+                    stageSpotlight.transform.position = new Vector3(-6.2f, 16.5f, 4.2f);
+                    stageSpotlight.transform.LookAt(new Vector3(0f, 0.9f, -4.2f));
+                    stageSpotlight.color = HexColor(0xfff0d2);
+                    stageSpotlight.intensity = 4.2f;
+                    stageSpotlight.range = 54f;
+                    stageSpotlight.spotAngle = 74f;
+                    stageSpotlight.innerSpotAngle = 22f;
                 }
             }
         }
@@ -266,8 +273,8 @@ namespace AiBA.Presentation
             Material bowlStepMat = MakeMat(new Color(0.14f, 0.15f, 0.20f), 0.12f, 0.22f);
             Material apronMat = MakeMat(new Color(0.08f, 0.10f, 0.14f), 0.15f, 0.30f);
             Material columnMat = MakeMat(new Color(0.22f, 0.24f, 0.28f), 0.45f, 0.35f);
-            Material suiteGlowMat = MakeEmissiveMat(new Color(0.82f, 0.74f, 0.58f), new Color(0.55f, 0.46f, 0.32f) * 0.65f);
-            Material ribbonBlueMat = MakeEmissiveMat(new Color(0.16f, 0.36f, 0.62f), new Color(0.14f, 0.32f, 0.56f) * 0.55f);
+            Material suiteGlowMat = MakeEmissiveMat(new Color(0.68f, 0.60f, 0.46f), new Color(0.48f, 0.39f, 0.25f) * 0.38f);
+            Material ribbonBlueMat = MakeEmissiveMat(new Color(0.14f, 0.30f, 0.52f), new Color(0.10f, 0.24f, 0.44f) * 0.38f);
             Material goldMat = MakeEmissiveMat(new Color(0.95f, 0.74f, 0.22f), new Color(0.88f, 0.64f, 0.16f) * 0.45f);
 
             // 1. Curved 180-deg Lower Bowl (9 tiers) + Indoor Apron + VIP Concourse Suites
@@ -279,8 +286,10 @@ namespace AiBA.Presentation
             // 3. Glowing Red 24-Second Shot Clock mounted atop the glass backboard
             BuildBackboardShotClock(apronMat);
 
-            // 4. 8 Classic Retired Jersey Banners (Indoor)
+            // 4. 8 Classic Retired Jersey Banners + Championship Amber-Gold Apron + Indoor Volumetric Beams
             BuildIndoorRetiredBanners(goldMat);
+            BuildIndoorGoldApron1To1();
+            BuildIndoorVolumetricBeams1To1();
 
             // 5. Code-level 1:1 Theater 90s Atmosphere (FBM Haze Veil, 3 Volumetric Beams, 6 Lightboxes, 3 PBR Boards, 130 Dust Motes, Crimson Border)
             BuildTheater90sAtmosphere1To1();
@@ -685,7 +694,7 @@ namespace AiBA.Presentation
                 float a1 = Mathf.Lerp(startDeg, endDeg, (s + 1) / (float)segs);
                 float aMid = (a0 + a1) * 0.5f;
                 Quaternion rot = Quaternion.Euler(0f, -aMid, 0f);
-                float rSuite = 21.4f;
+                float rSuite = 22.8f;
                 float segW = 2f * rSuite * Mathf.Sin((a1 - a0) * 0.5f * Mathf.Deg2Rad) + 0.25f;
 
                 CreateBox(concourseGroup.transform, $"RibbonL_{s}", BowlPoint(bowlCenter, rSuite - 0.2f, aMid, 6.2f), new Vector3(segW, 0.55f, 0.22f), rot, ribbonBlueMat);
@@ -840,6 +849,91 @@ namespace AiBA.Presentation
                     new Vector3(x, 7.65f, -15.5f), new Vector3(1.22f, 1.85f, 0.06f), Quaternion.identity, mat);
                 CreateBox(indoorBannersGroup.transform, $"RetiredBar_{numbers[i]}",
                     new Vector3(x, 8.60f, -15.48f), new Vector3(1.30f, 0.08f, 0.08f), Quaternion.identity, goldMat);
+                // Thin vertical suspension cables up to the dark arena rafters (matches web_indoor.png)
+                Material cableMat = MakeMat(new Color(0.18f, 0.20f, 0.25f), 0.5f, 0.3f);
+                CreateBox(indoorBannersGroup.transform, $"BannerCableL_{numbers[i]}",
+                    new Vector3(x - 0.45f, 11.6f, -15.48f), new Vector3(0.025f, 6.0f, 0.025f), Quaternion.identity, cableMat);
+                CreateBox(indoorBannersGroup.transform, $"BannerCableR_{numbers[i]}",
+                    new Vector3(x + 0.45f, 11.6f, -15.48f), new Vector3(0.025f, 6.0f, 0.025f), Quaternion.identity, cableMat);
+            }
+        }
+
+        private void BuildIndoorGoldApron1To1()
+        {
+            // Exact 1:1 port of src/rendering/court.js lines 200-239:
+            // Championship Amber-Gold (#e09a1e) apron with royal purple trim & "LAKERS SHOWTIME" baseline panel
+            indoorGoldApronGroup = new GameObject("IndoorChampionshipGoldApron");
+            indoorGoldApronGroup.transform.SetParent(arenaRoot, false);
+
+            Material goldApronMat = MakeMat(HexColor(0xe09a1e), 0.02f, 0.42f);
+            Material purpleTrimMat = MakeMat(HexColor(0x2c144d), 0.02f, 0.35f);
+
+            float hw = TrainingGymConfig.HalfWidth;        // 7.62f
+            float nz = TrainingGymConfig.NearBaselineZ;    // -9.58f
+            float fz = TrainingGymConfig.FarBaselineZ;     // +19.07f
+            float cz = TrainingGymConfig.CourtCenterZ;     // +4.745f
+            float apronW = 1.78f;                          // extends out to ±9.4m
+            float apronD = 1.85f;                          // extends out to -11.43m / +20.92m
+
+            // Side gold aprons
+            CreateBox(indoorGoldApronGroup.transform, "GoldApron_Left", new Vector3(hw + apronW * 0.5f, -0.004f, cz), new Vector3(apronW, 0.006f, TrainingGymConfig.CourtLength + apronD * 2f), Quaternion.identity, goldApronMat);
+            CreateBox(indoorGoldApronGroup.transform, "GoldApron_Right", new Vector3(-(hw + apronW * 0.5f), -0.004f, cz), new Vector3(apronW, 0.006f, TrainingGymConfig.CourtLength + apronD * 2f), Quaternion.identity, goldApronMat);
+
+            // Near & Far baseline gold aprons with royal purple inscription
+            Texture2D nearTex = CourtTextureGenerator.GenerateIndoorGoldApronTexture("LAKERS  SHOWTIME");
+            runtimeTextures.Add(nearTex);
+            Material nearMat = MakeMat(Color.white, 0.02f, 0.42f);
+            if (nearMat.HasProperty("_BaseMap")) nearMat.SetTexture("_BaseMap", nearTex);
+            if (nearMat.HasProperty("_MainTex")) nearMat.SetTexture("_MainTex", nearTex);
+            CreateBoardQuad(indoorGoldApronGroup.transform, "GoldApron_NearBaseline",
+                new Vector3(0f, -0.001f, nz - apronD * 0.5f), Quaternion.Euler(90f, 180f, 0f), new Vector3(hw * 2f, apronD, 1f), nearMat);
+
+            Texture2D farTex = CourtTextureGenerator.GenerateIndoorGoldApronTexture("CRYPTO  AIBA ARENA");
+            runtimeTextures.Add(farTex);
+            Material farMat = MakeMat(Color.white, 0.02f, 0.42f);
+            if (farMat.HasProperty("_BaseMap")) farMat.SetTexture("_BaseMap", farTex);
+            if (farMat.HasProperty("_MainTex")) farMat.SetTexture("_MainTex", farTex);
+            CreateBoardQuad(indoorGoldApronGroup.transform, "GoldApron_FarBaseline",
+                new Vector3(0f, -0.001f, fz + apronD * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(hw * 2f, apronD, 1f), farMat);
+
+            // Inner purple court border trim
+            CreateBox(indoorGoldApronGroup.transform, "PurpleTrim_Near", new Vector3(0f, 0.001f, nz - 0.05f), new Vector3(hw * 2f + 0.16f, 0.004f, 0.10f), Quaternion.identity, purpleTrimMat);
+            CreateBox(indoorGoldApronGroup.transform, "PurpleTrim_Left", new Vector3(hw + 0.05f, 0.001f, cz), new Vector3(0.10f, 0.004f, TrainingGymConfig.CourtLength + 0.16f), Quaternion.identity, purpleTrimMat);
+            CreateBox(indoorGoldApronGroup.transform, "PurpleTrim_Right", new Vector3(-(hw + 0.05f), 0.001f, cz), new Vector3(0.10f, 0.004f, TrainingGymConfig.CourtLength + 0.16f), Quaternion.identity, purpleTrimMat);
+        }
+
+        private void BuildIndoorVolumetricBeams1To1()
+        {
+            // Exact 1:1 port of src/rendering/environments.js lines 909-924 (indoor uStrength = 0.068)
+            indoorVolumetricBeamsGroup = new GameObject("IndoorVolumetricBeams");
+            indoorVolumetricBeamsGroup.transform.SetParent(arenaRoot, false);
+
+            Shader beamShader = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
+            if (beamShader == null) return;
+            var beamMat = new Material(beamShader);
+            beamMat.SetFloat("_Strength", 0.068f);
+            runtimeMaterials.Add(beamMat);
+
+            var specs = new (Vector3 from, Vector3 to, float topR, float botR)[]
+            {
+                (new Vector3(0f, 17.5f, -4.2f), new Vector3(0f, 0.6f, -8.0f), 1.6f, 6.0f),
+                (new Vector3(-4.8f, 17.2f, 2.2f), new Vector3(-0.6f, 0.6f, -3.2f), 1.5f, 5.8f)
+            };
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var sp = specs[i];
+                Vector3 dir = sp.to - sp.from;
+                Mesh m = BuildOpenCylinderMesh(sp.topR, sp.botR, dir.magnitude, 32);
+                runtimeMeshes.Add(m);
+                var go = new GameObject($"IndoorBeam_{i}");
+                go.transform.SetParent(indoorVolumetricBeamsGroup.transform, false);
+                go.transform.position = (sp.from + sp.to) * 0.5f;
+                go.transform.rotation = Quaternion.FromToRotation(Vector3.up, -dir.normalized);
+                go.AddComponent<MeshFilter>().sharedMesh = m;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = beamMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
             }
         }
 

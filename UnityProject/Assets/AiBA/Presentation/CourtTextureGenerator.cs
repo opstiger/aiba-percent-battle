@@ -231,6 +231,19 @@ namespace AiBA.Presentation
             float faR = Mathf.Atan2(farJoin - farHoopZ, sideX);
             DrawArcWorld(buf, 0f, farHoopZ, arcR, faL, faR, 64, 3.0f, 216, 221, 226, 0.65f, false);
 
+            // Center Court Purple-Gold AIBA Winged Basketball Logo (court.js lines 317-392)
+            DrawCenterAibaLogo(buf, midZ, pxPerMeterX, pxPerMeterZ);
+
+            // Shooting spot decals (court.js lines 394-401: 5 racks + 2 deeps + halfcourt)
+            for (int i = 0; i < TrainingGymConfig.Racks.Length; i++)
+            {
+                Vector3 rp = TrainingGymConfig.Racks[i].Position;
+                DrawSpotDecal(buf, rp.x, rp.z, 0.42f, 124, 252, 107, 0.06f, 150, 230, 140, 0.42f, 3.2f);
+            }
+            DrawSpotDecal(buf, -3.7f, 0.95f, 0.46f, 80, 190, 255, 0.07f, 120, 205, 255, 0.45f, 3.2f);
+            DrawSpotDecal(buf, 3.7f, 0.95f, 0.46f, 80, 190, 255, 0.07f, 120, 205, 255, 0.45f, 3.2f);
+            DrawSpotDecal(buf, 0f, 4.245f, 0.58f, 255, 210, 63, 0.08f, 255, 210, 63, 0.50f, 3.4f);
+
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
                 filterMode = FilterMode.Trilinear,
@@ -240,6 +253,98 @@ namespace AiBA.Presentation
             tex.SetPixels32(buf);
             tex.Apply(true);
             return tex;
+        }
+
+        /// <summary>
+        /// Exact 1:1 port of src/rendering/court.js lines 201-239:
+        /// Championship Amber-Gold (#e09a1e) baseline apron strip with royal purple border &amp; "LAKERS · SHOWTIME".
+        /// </summary>
+        public static Texture2D GenerateIndoorGoldApronTexture(string inscription)
+        {
+            const int w = 1024, h = 128;
+            var buf = new Color32[w * h];
+            var gold = new Color32(224, 154, 30, 255);    // #e09a1e
+            var purple = new Color32(44, 20, 77, 235);    // rgba(44,20,77,0.92)
+            for (int y = 0; y < h; y++)
+            {
+                bool border = y < 5 || y >= h - 5;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x - w * 0.5f) / (w * 0.5f);
+                    float boost = Mathf.Clamp01(1f - dx * dx) * 0.14f;
+                    Color32 c = border ? purple : new Color32(
+                        (byte)Mathf.Min(255, Mathf.RoundToInt(gold.r + 31 * boost)),
+                        (byte)Mathf.Min(255, Mathf.RoundToInt(gold.g + 74 * boost)),
+                        (byte)Mathf.Min(255, Mathf.RoundToInt(gold.b + 108 * boost)),
+                        255);
+                    buf[y * w + x] = c;
+                }
+            }
+            DrawBitmapStringCentered(buf, w, h, w / 2, h / 2, inscription.ToUpperInvariant(), 6, purple, false);
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        private static void DrawCenterAibaLogo(Color32[] buf, float midZ, float pxPerMeterX, float pxPerMeterZ)
+        {
+            float cx = U(0f), cy = V(midZ);
+            float rx = 2.24f * pxPerMeterX, ry = 2.24f * pxPerMeterZ;
+            // Purple badge disc (#281048) + gold outer ring (#fdb927) + white inner ring
+            FillEllipse(buf, cx, cy, rx, ry, 40, 16, 72, 0.96f);
+            DrawArcWorld(buf, 0f, midZ, 2.12f, 0f, Mathf.PI * 2f, 72, 6.5f, 253, 185, 39, 0.98f, false);
+            DrawArcWorld(buf, 0f, midZ, 1.96f, 0f, Mathf.PI * 2f, 72, 2.2f, 255, 255, 255, 0.78f, false);
+            // 5 Lakers gold speed-wing stripes
+            for (int si = -2; si <= 2; si++)
+            {
+                float sy = cy + si * 15f;
+                float len = (1.42f - Mathf.Abs(si) * 0.18f) * pxPerMeterX;
+                int x0 = Mathf.RoundToInt(cx - rx * 0.82f);
+                BlendRect(buf, x0, Mathf.RoundToInt(sy - 3f), Mathf.RoundToInt(x0 + len), Mathf.RoundToInt(sy + 4f), 253, 185, 39, 0.92f);
+            }
+            // Central golden basketball (#f4ad22) + purple seams
+            FillEllipse(buf, cx + 0.12f * pxPerMeterX, cy, 1.32f * pxPerMeterX, 1.32f * pxPerMeterZ, 244, 173, 34, 0.96f);
+            DrawArcWorld(buf, 0.12f, midZ, 1.32f, 0f, Mathf.PI * 2f, 56, 4.5f, 40, 16, 72, 0.95f, false);
+            DrawLine(buf, U(0.12f - 1.32f), cy, U(0.12f + 1.32f), cy, 4.0f, 40, 16, 72, 0.92f);
+            DrawLine(buf, U(0.12f), V(midZ - 1.32f), U(0.12f), V(midZ + 1.32f), 4.0f, 40, 16, 72, 0.92f);
+            // Bold "AIBA" wordmark with dark outline
+            DrawBitmapStringCentered(buf, TexW, TexH, Mathf.RoundToInt(cx) + 2, Mathf.RoundToInt(cy) - 2, "AIBA", 9, new Color32(34, 11, 61, 255), true);
+            DrawBitmapStringCentered(buf, TexW, TexH, Mathf.RoundToInt(cx), Mathf.RoundToInt(cy), "AIBA", 9, new Color32(253, 185, 39, 255), true);
+        }
+
+        private static void DrawSpotDecal(Color32[] buf, float wx, float wz, float rM,
+            byte fr, byte fg, byte fb, float fa, byte lr, byte lg, byte lb, float la, float lw)
+        {
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float pxPerMeterZ = TexH / TrainingGymConfig.CourtLength;
+            FillEllipse(buf, U(wx), V(wz), rM * pxPerMeterX, rM * pxPerMeterZ, fr, fg, fb, fa);
+            DrawArcWorld(buf, wx, wz, rM, 0f, Mathf.PI * 2f, 36, lw, lr, lg, lb, la, false);
+        }
+
+        private static void FillEllipse(Color32[] buf, float cx, float cy, float rx, float ry, byte r, byte g, byte b, float a)
+        {
+            int x0 = Mathf.Clamp(Mathf.FloorToInt(cx - rx), 0, TexW - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt(cx + rx), 0, TexW - 1);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt(cy - ry), 0, TexH - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt(cy + ry), 0, TexH - 1);
+            float invRx = 1f / Mathf.Max(1f, rx);
+            float invRy = 1f / Mathf.Max(1f, ry);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = (y - cy) * invRy;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = (x - cx) * invRx;
+                    if (dx * dx + dy * dy <= 1f)
+                        BlendPixel(buf, x, y, r, g, b, a);
+                }
+            }
         }
 
         /// <summary>
@@ -489,6 +594,7 @@ namespace AiBA.Presentation
             'F' => new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
             'H' => new byte[] { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
             'I' => new byte[] { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
+            'K' => new byte[] { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 },
             'L' => new byte[] { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
             'M' => new byte[] { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
             'N' => new byte[] { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },

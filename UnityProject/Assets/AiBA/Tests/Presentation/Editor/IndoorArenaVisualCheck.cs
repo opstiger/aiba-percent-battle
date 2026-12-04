@@ -22,6 +22,16 @@ namespace AiBA.Tests.Presentation
 
         public static void CaptureTheater90s1To1()
         {
+            CaptureIndoorOrTheater1To1(true, "unity_theater90s");
+        }
+
+        public static void CaptureIndoor1To1()
+        {
+            CaptureIndoorOrTheater1To1(false, "unity_indoor");
+        }
+
+        private static void CaptureIndoorOrTheater1To1(bool theater, string prefix)
+        {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var cam = Camera.main;
             if (cam == null) throw new InvalidOperationException("Main Camera missing");
@@ -29,28 +39,26 @@ namespace AiBA.Tests.Presentation
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/web-vs-unity"));
             Directory.CreateDirectory(outDir);
 
-            var tempGo = new GameObject("TempTheater90sRunner");
+            var tempGo = new GameObject("TempArena1To1Runner");
             var arena = tempGo.AddComponent<IndoorArenaAtmosphere>();
             arena.BuildIfNeeded();
-            arena.SetTheaterMode(true);
+            arena.SetTheaterMode(theater);
 
             try
             {
-                // Match web_theater90s.png broadcast framing
                 cam.fieldOfView = 52f;
                 cam.transform.position = new Vector3(0f, 2.75f, 3.85f);
                 cam.transform.LookAt(new Vector3(0f, 2.05f, -7.8f), Vector3.up);
                 arena.RenderForEditModeCapture(cam);
-                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_theater90s_top.png"));
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{prefix}_top.png"));
 
-                // Corner / Side angle to inspect planar reflection, burgundy key, 3PT arc, boards & haze
                 cam.fieldOfView = 54f;
                 cam.transform.position = new Vector3(8.2f, 3.2f, 2.2f);
                 cam.transform.LookAt(new Vector3(0f, 1.85f, -6.0f), Vector3.up);
                 arena.RenderForEditModeCapture(cam);
-                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "unity_theater90s_side.png"));
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{prefix}_side.png"));
 
-                Debug.Log($"[AiBA][VEN-02] PASS rendered 1:1 Theater90s screenshots -> {outDir}");
+                Debug.Log($"[AiBA][VEN-1TO1] PASS rendered {prefix} screenshots -> {outDir}");
             }
             finally
             {
