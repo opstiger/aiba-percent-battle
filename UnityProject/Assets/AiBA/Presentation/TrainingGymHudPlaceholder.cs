@@ -102,34 +102,11 @@ namespace AiBA.Presentation
                 }
             }
 
-            // Camera & Motion Guide toggles inside top safe area
-            if (!inMenu && !isResult)
+            if (cameraRig != null && !inMenu && !isResult)
             {
                 float btnY = topY + 46 * scale;
-                float cx = safeGui.x + pad;
-                if (cameraRig != null)
-                {
-                    if (GUI.Button(new Rect(cx, btnY, 104 * scale, 28 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
-                    {
-                        cameraRig.CycleCameraPreset();
-                    }
-                    cx += 110 * scale;
-                }
-                if (visionGuide != null)
-                {
-                    string mLabel = visionGuide.Model.State == VisionSessionState.Off ? "Motion: Off" : $"Motion: {visionGuide.Model.State}";
-                    if (GUI.Button(new Rect(cx, btnY, 134 * scale, 28 * scale), mLabel, btnStyle))
-                    {
-                        var next = (VisionSessionState)(((int)visionGuide.Model.State + 1) % 7);
-                        visionGuide.ApplyNativeSample(new VisionTelemetrySample
-                        {
-                            state = next,
-                            motionPhase = VisionMotionPhase.Ready,
-                            trackingConfidence01 = next == VisionSessionState.TrackingActive ? 0.92f : 0f,
-                            calibrationProgress01 = next == VisionSessionState.Calibrating ? 0.65f : 0f
-                        });
-                    }
-                }
+                if (GUI.Button(new Rect(safeGui.x + pad, btnY, 108 * scale, 28 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                    cameraRig.CycleCameraPreset();
             }
 
             // Event banner (SWISH! +2 PTS / MISS)
@@ -207,7 +184,7 @@ namespace AiBA.Presentation
                     ("Retry Run", () => liveDriver.RetryInteractiveRun()),
                     ("Quit to Menu", () => liveDriver.QuitToMenu()));
             }
-            // Result Page Overlay (with UNI-05 Replay Export & PIP privacy toggle)
+            // Result page and replay export.
             else if (isResult && liveDriver != null && session != null)
             {
                 bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
@@ -217,12 +194,14 @@ namespace AiBA.Presentation
                     ? $"\n{replayBridge.LastExportStatus}"
                     : "";
                 string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){replayNote}";
-                string pipLabel = replayBridge != null && replayBridge.IncludeCameraPipInExport ? "Export PIP: ON" : "Export PIP: OFF (Skeleton Only)";
-                DrawModalCard(safeGui, scale, title, summary, btnStyle,
-                    (pipLabel, () => { if (replayBridge != null) replayBridge.IncludeCameraPipInExport = !replayBridge.IncludeCameraPipInExport; }),
-                    ("Export Replay", () => { if (replayBridge != null) replayBridge.TriggerExport(Camera.main, presenter != null ? presenter.FlightBallTransform : null); }),
-                    ("Retry (New Run)", () => liveDriver.RetryInteractiveRun()),
-                    ("Back to Menu", () => liveDriver.QuitToMenu()));
+                var retry = ("Retry (New Run)", (System.Action)(() => { replayBridge?.CancelExport(); liveDriver.RetryInteractiveRun(); }));
+                var back = ("Back to Menu", (System.Action)(() => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
+                if (replayBridge?.NativeExportSink != null)
+                    DrawModalCard(safeGui, scale, title, summary, btnStyle,
+                        (replayBridge.ReplayActionLabel, () => replayBridge.ReplayAction(Camera.main, presenter?.FlightBallTransform)),
+                        retry, back);
+                else
+                    DrawModalCard(safeGui, scale, title, summary, btnStyle, retry, back);
             }
         }
 

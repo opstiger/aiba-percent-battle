@@ -38,7 +38,7 @@ namespace AiBA.Platform
             if (driver == null) return;
             var controller = driver.gameObject.AddComponent<IosMotionInput>();
             controller.commands = driver.GetComponent<RackRushCommandAdapter>();
-            controller.guide = driver.gameObject.AddComponent<VisionGuideController>();
+            controller.guide = FindFirstObjectByType<VisionGuideController>() ?? driver.gameObject.AddComponent<VisionGuideController>();
             controller.guide.MotionRequested += controller.RequestMotion;
             controller.guide.TouchRequested += controller.RequestTouch;
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
@@ -238,6 +238,17 @@ namespace AiBA.Platform
             Publish(nextState);
         }
 
+        private Vector2[] ReadSkeleton()
+        {
+            for (int i = 1; i < JointCount; i++)
+                if (Confidence(i) < MinimumConfidence) return Array.Empty<Vector2>();
+            Vector2 Point(int index) => new Vector2(X(index), 1f - Y(index));
+            var chest = (Point(1) + Point(2)) * 0.5f;
+            var hips = (Point(7) + Point(8)) * 0.5f;
+            return new[] { chest, Point(2), Point(4), Point(6), Point(1), Point(3), Point(5),
+                Vector2.Lerp(chest, hips, 0.5f), hips };
+        }
+
         private void Publish(VisionSessionState nextState, VisionMotionPhase motion = VisionMotionPhase.Ready,
             float confidence = 0f, float progress = 0f)
         {
@@ -249,6 +260,7 @@ namespace AiBA.Platform
                 motionPhase = motion,
                 trackingConfidence01 = confidence,
                 calibrationProgress01 = progress,
+                skeletonPoints = nextState == VisionSessionState.TrackingActive ? ReadSkeleton() : null,
                 timestampSeconds = Time.realtimeSinceStartupAsDouble
             });
         }

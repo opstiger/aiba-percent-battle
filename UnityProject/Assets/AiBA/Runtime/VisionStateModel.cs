@@ -81,7 +81,7 @@ namespace AiBA.Runtime
             MotionPhase = sample.motionPhase;
             TrackingConfidence01 = Mathf.Clamp01(sample.trackingConfidence01);
             CalibrationProgress01 = Mathf.Clamp01(sample.calibrationProgress01);
-            if (sample.skeletonPoints != null && sample.skeletonPoints.Length > 0)
+            if (sample.skeletonPoints != null)
             {
                 LatestSkeleton = sample.skeletonPoints;
             }

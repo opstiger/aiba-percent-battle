@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Runtime;
@@ -5,113 +7,176 @@ using UnityEngine;
 
 namespace AiBA.Presentation
 {
-    /// <summary>
-    /// Automatically records live TrainingGymRackRushDriver runs into ReplayRecordingBuffer
-    /// and exposes replay preview / NAT-02 INativeExportSink export entry from the Result page.
-    /// </summary>
     public sealed class TrainingGymLiveReplayBridge : MonoBehaviour
     {
-        private TrainingGymRackRushDriver liveDriver;
-        private VisionGuideController visionGuide;
+        private const int ExportFps = 30;
+        private const int ClipSeconds = 4;
+        private TrainingGymRackRushDriver driver;
+        private VisionGuideController guide;
         private ReplayOverlayCompositor compositor;
-        private bool subscribed;
-        private long recordedRunId;
-        private bool pendingSwishFlag;
+        private IEnumerator export;
+        private string readyPath;
+        private bool subscribed, sharing, pendingMake;
 
         public ReplayRecordingBuffer Buffer { get; } = new ReplayRecordingBuffer();
-        public bool IncludeCameraPipInExport { get; set; } = true;
         public string LastExportStatus { get; private set; } = string.Empty;
+        public IReplayFileExportSink NativeExportSink { get; set; }
+        public string ReplayActionLabel => export != null ? "Cancel Export" :
+            string.IsNullOrEmpty(readyPath) ? "Export Replay" : "Share Replay";
 
-        /// <summary>NAT-02 native iOS exporter plugs in here.</summary>
-        public INativeExportSink NativeExportSink { get; set; }
-
-        public void Initialize(TrainingGymRackRushDriver driver, VisionGuideController guide)
+        public void Initialize(TrainingGymRackRushDriver liveDriver, VisionGuideController visionGuide)
         {
-            liveDriver = driver;
-            visionGuide = guide;
+            driver = liveDriver;
+            guide = visionGuide;
             compositor = GetComponent<ReplayOverlayCompositor>() ?? gameObject.AddComponent<ReplayOverlayCompositor>();
-            TrySubscribe();
         }
 
-        private void OnEnable() => TrySubscribe();
-
-        private void OnDisable()
+        private void Start()
         {
-            if (subscribed && liveDriver != null && liveDriver.Session != null)
-            {
-                liveDriver.Session.SnapshotPublished -= HandleSnapshot;
-                liveDriver.Session.NoticePublished -= HandleNotice;
-                subscribed = false;
-            }
-        }
-
-        private void TrySubscribe()
-        {
-            if (subscribed || liveDriver == null || liveDriver.Session == null) return;
-            liveDriver.Session.SnapshotPublished += HandleSnapshot;
-            liveDriver.Session.NoticePublished += HandleNotice;
+            if (driver?.Session == null) return;
+            driver.Session.SnapshotPublished += RecordSnapshot;
+            driver.Session.NoticePublished += RecordNotice;
             subscribed = true;
         }
 
-        private void HandleNotice(RackRushNotice notice)
+        private void OnDestroy()
         {
-            if (notice.kind == RackRushEvent.ShotResolved && notice.made)
-            {
-                pendingSwishFlag = true;
-            }
+            CancelExport();
+            if (!subscribed || driver == null) return;
+            driver.Session.SnapshotPublished -= RecordSnapshot;
+            driver.Session.NoticePublished -= RecordNotice;
         }
 
-        private void HandleSnapshot(RackRushSnapshot snapshot)
+        private void OnApplicationPause(bool paused)
         {
-            if (snapshot.runId != recordedRunId)
+            if (paused) CancelExport();
+        }
+
+        private void RecordNotice(RackRushNotice notice)
+        {
+            if (notice.kind == RackRushEvent.ShotResolved && notice.made) pendingMake = true;
+        }
+
+        private void RecordSnapshot(RackRushSnapshot snapshot)
+        {
+            if (snapshot.runId != Buffer.RunId)
             {
-                recordedRunId = snapshot.runId;
+                CancelExport();
                 Buffer.BeginRecording(snapshot.runId, 60);
+                pendingMake = false;
+                readyPath = null;
+                LastExportStatus = string.Empty;
             }
-
-            Vector2[] skel = visionGuide != null ? visionGuide.Model.LatestSkeleton : null;
-            Buffer.RecordSnapshot(snapshot, pendingSwishFlag, skel);
-            pendingSwishFlag = false;
+            if (snapshot.paused) return;
+            var skeleton = guide.Model.State == VisionSessionState.TrackingActive ? guide.Model.LatestSkeleton : null;
+            Buffer.RecordSnapshot(snapshot, pendingMake, skeleton);
+            pendingMake = false;
         }
 
-        public ExportResult TriggerExport(Camera replayCamera, Transform flightBall)
+        public void ReplayAction(Camera camera, Transform flightBall)
         {
-            if (Buffer.Frames.Count == 0)
+            if (export != null)
             {
-                LastExportStatus = "No replay frames recorded yet.";
-                return new ExportResult { outcome = ExportOutcome.Failed, errorReason = LastExportStatus };
+                CancelExport();
+                return;
             }
-
-            bool allowPip = IncludeCameraPipInExport &&
-                            (visionGuide == null || visionGuide.Model.State == VisionSessionState.Off || visionGuide.Model.ShouldExportCameraPip);
-            var session = liveDriver != null ? liveDriver.Session : null;
+            if (NativeExportSink == null || sharing) return;
+            if (!string.IsNullOrEmpty(readyPath))
+            {
+                sharing = NativeExportSink.ShareFile(readyPath);
+                LastExportStatus = sharing ? "Opening share sheet…" : "Unable to share the replay.";
+                if (!sharing) readyPath = null;
+                return;
+            }
+            var highlight = CopyHighlight();
+            if (highlight == null)
+            {
+                LastExportStatus = "Take a shot to create a replay.";
+                return;
+            }
+            var session = driver.Session;
             var spec = new ExportSessionSpec
             {
-                width = 720,
-                height = 1280,
-                fps = 30,
+                width = 432,
+                height = 768,
+                fps = ExportFps,
                 audioSampleRateHz = 48000,
                 audioChannels = 2,
-                includeCameraPip = allowPip,
                 includeSkeletonOverlay = true,
-                runId = recordedRunId,
-                level = session != null ? session.Current.level : 1,
-                finalScore = session != null ? session.Current.totalScore : 0,
-                makes = session != null ? session.Makes : 0,
-                attempts = session != null ? session.Attempts : 0
+                runId = Buffer.RunId,
+                level = session.Current.level,
+                finalScore = session.Current.totalScore,
+                makes = session.Makes,
+                attempts = session.Attempts
             };
+            export = compositor.ComposeReplay(camera, flightBall, highlight, spec, NativeExportSink, OnExportFinished);
+            LastExportStatus = "Preparing replay…";
+        }
 
-            if (NativeExportSink == null)
+        private ReplayRecordingBuffer CopyHighlight()
+        {
+            var frames = Buffer.Frames;
+            int lastFlight = -1;
+            int lastMake = -1;
+            for (int i = 0; i < frames.Count; i++)
             {
-                LastExportStatus = $"Replay Ready ({Buffer.Frames.Count} frames, PIP={(allowPip ? "ON" : "OFF")}) · Waiting for NAT-02";
-                return new ExportResult { outcome = ExportOutcome.Succeeded, totalVideoFrames = Buffer.Frames.Count };
+                if (frames[i].ballInFlight) lastFlight = i;
+                if (frames[i].isSwishEvent) lastMake = i;
+            }
+            int anchor = lastMake >= 0 ? lastMake : lastFlight;
+            if (anchor < 0) return null;
+
+            int clipLength = ClipSeconds * Buffer.TicksPerSecond;
+            int first = Mathf.Max(0, anchor - clipLength * 3 / 4);
+            int end = Mathf.Min(frames.Count, first + clipLength);
+            return Buffer.CopyWindow(first, end, ExportFps);
+        }
+
+        private void Update()
+        {
+            if (export != null)
+            {
+                try
+                {
+                    if (!export.MoveNext()) DisposeExport();
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                    CancelExport();
+                    LastExportStatus = "Unable to export the replay.";
+                }
             }
 
-            var res = compositor.ExportReplay(replayCamera, flightBall, Buffer, spec, NativeExportSink);
-            LastExportStatus = res.outcome == ExportOutcome.Succeeded
-                ? $"Exported {res.totalVideoFrames} frames"
-                : $"Export {res.outcome}: {res.errorReason}";
-            return res;
+            if (!sharing) return;
+            switch (NativeExportSink.ShareState)
+            {
+                case 2: LastExportStatus = "Replay shared."; break;
+                case 3: LastExportStatus = "Share canceled."; break;
+                case -1: LastExportStatus = "Unable to open the share sheet."; break;
+                default: return;
+            }
+            sharing = false;
+        }
+
+        private void OnExportFinished(ExportResult result)
+        {
+            readyPath = result.outputFilePath;
+            LastExportStatus = result.outcome == ExportOutcome.Succeeded ? "Replay ready to share." : result.errorReason;
+        }
+
+        public void CancelExport()
+        {
+            if (export == null) return;
+            DisposeExport();
+            NativeExportSink?.CancelExport();
+            LastExportStatus = "Export canceled.";
+        }
+
+        private void DisposeExport()
+        {
+            (export as IDisposable)?.Dispose();
+            export = null;
         }
     }
 }

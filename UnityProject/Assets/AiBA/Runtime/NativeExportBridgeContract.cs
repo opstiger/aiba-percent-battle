@@ -48,4 +48,13 @@ namespace AiBA.Runtime
         bool SubmitAudioSamples(float[] interleavedPcm, int sampleFrames, double ptsSeconds);
         ExportResult EndExport();
     }
+    public interface IReplayFileExportSink : INativeExportSink
+    {
+        bool BeginFinishing();
+        bool TryGetResult(out ExportResult result);
+        void CancelExport();
+        bool ShareFile(string path);
+        // 0 = idle, 1 = open, 2 = completed, 3 = dismissed, -1 = failed.
+        int ShareState { get; }
+    }
 }
