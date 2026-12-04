@@ -28,9 +28,34 @@ namespace AiBA.Tests.Integration
             VerifyPercentBattle(shot);
             VerifyPanoramic(shot);
             VerifyLastShot();
+            VerifyCourtPhysicsModifiers(shot);
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES: Speed 100, 3PT Contest, Free Practice, Percent Battle, Panoramic (3PT arc + gyro), Last Shot (5v5 + buzzer-beater), and 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 CourtPhysicsModifiers (weather & 1/6G lunar gravity) + 5-spot scene sync");
+        }
+
+        private static void VerifyCourtPhysicsModifiers(RackRushShotSettings shot)
+        {
+            var rain = CourtPhysicsModifiers.ForVenueId("rainyCourt");
+            Require(rain.Weather == CourtWeatherKind.Rain && Math.Abs(rain.IdealPowerBias - 3.5) < 1e-6, "Rain idealPowerBias must be +3.5");
+            double rainLow = rain.EffectiveIdealPower(74.0, 0.0, true);
+            double rainHigh = rain.EffectiveIdealPower(74.0, 1.0, true);
+            Require(Math.Abs(rainLow - 76.5) < 1e-6 && Math.Abs(rainHigh - 79.0) < 1e-6,
+                $"Rain effective ideal range expected [76.5, 79.0], got [{rainLow:F2}, {rainHigh:F2}]");
+
+            var lunar = CourtPhysicsModifiers.ForVenueId("lunarCrater");
+            Require(lunar.Weather == CourtWeatherKind.LunarVacuum && Math.Abs(lunar.GravityScale - 0.165) < 0.005,
+                "Lunar gravityScale must be ~1/6G (0.165)");
+            Require(lunar.FlightTimeMultiplier > 1.5, "Lunar flight time must be slower high-arc (>1.5x)");
+
+            var indoor = CourtPhysicsModifiers.ForVenueId("indoor");
+            var outdoor = CourtPhysicsModifiers.ForVenueId("medCliff");
+            Require(!indoor.IsOutdoorHardRim && outdoor.IsOutdoorHardRim && outdoor.RimRestitutionScale > indoor.RimRestitutionScale,
+                "Outdoor street venues must use hard-rim restitution profile");
+
+            var session = new RackRushSession(shot, ShotDifficulty.Easy, 99, GameModeKind.FreePractice);
+            session.SetPhysicsProfile(lunar);
+            Require(session.PhysicsProfile.VenueId == "lunarCrater", "Session must accept active venue physics profile");
         }
 
         private static void VerifyLastShot()

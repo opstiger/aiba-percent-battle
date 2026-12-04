@@ -113,6 +113,7 @@ namespace AiBA.Gameplay
         private ShotRandom random;
         private ShotRandom oppRandom;
         private readonly PanoramicArcController panoramic = new PanoramicArcController();
+        private VenuePhysicsProfile physicsProfile = CourtPhysicsModifiers.IndoorStandard;
         private readonly int[] battleSpotStock = new int[8];
         private readonly int[] battleSpotReadyTick = new int[8];
         private int superSeenMe;
@@ -150,6 +151,8 @@ namespace AiBA.Gameplay
         public GameModeKind Mode => mode;
         public int ActiveSpotIndex { get; private set; } = 2;
         public PanoramicArcController Panoramic => panoramic;
+        public VenuePhysicsProfile PhysicsProfile => physicsProfile;
+        public void SetPhysicsProfile(VenuePhysicsProfile profile) => physicsProfile = profile;
         public string ActiveSpotLabel => mode == GameModeKind.PercentBattle
             ? PercentBattleSpots.Get(ActiveSpotIndex).Label
             : (mode == GameModeKind.Panoramic ? panoramic.ZoneLabel() : ThreePointSpots.LabelFor(ActiveSpotIndex));
@@ -248,14 +251,16 @@ namespace AiBA.Gameplay
                         : settings.Origin));
 
         private double ActiveFlightSeconds =>
-            mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
+            (mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
                 ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
-                : settings.FlightSeconds;
+                : settings.FlightSeconds) * Math.Max(0.5, physicsProfile.FlightTimeMultiplier);
 
         private double ActiveIdealPower =>
-            mode == GameModeKind.PercentBattle
-                ? PercentBattleSpots.Get(ActiveSpotIndex).IdealPower
-                : settings.IdealPower;
+            physicsProfile.EffectiveIdealPower(
+                mode == GameModeKind.PercentBattle
+                    ? PercentBattleSpots.Get(ActiveSpotIndex).IdealPower
+                    : settings.IdealPower,
+                0.5, false);
 
         public bool TryApply(RackRushCommand command)
         {

@@ -41,6 +41,8 @@ namespace AiBA.Bootstrap
         public string ActiveSpotLabel => match.ActiveSpotLabel;
         public CourtPoint CurrentShooterOrigin => match.CurrentShooterOrigin;
         public PanoramicArcController Panoramic => match.Panoramic;
+        public VenuePhysicsProfile PhysicsProfile => match.PhysicsProfile;
+        public void SetPhysicsProfile(VenuePhysicsProfile profile) => match.SetPhysicsProfile(profile);
         public int ActiveBattleSpotPoints => match.ActiveBattleSpotPoints;
         public int OpponentScore => match.OpponentScore;
         public int OpponentSpotIndex => match.OpponentSpotIndex;
