@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AiBA.Gameplay;
 using UnityEngine;
 
 namespace AiBA.Presentation
@@ -174,6 +175,82 @@ namespace AiBA.Presentation
                 case VenuePresetKind.ChristmasEve:
                     BuildChristmasEveVenue();
                     break;
+            }
+            ApplyVenueBackboardStyle(preset);
+        }
+
+        public VenuePhysicsProfile GetActivePhysicsProfile()
+        {
+            string vid = ActiveVenue switch
+            {
+                VenuePresetKind.Indoor => "indoor",
+                VenuePresetKind.Theater90s => "theater90s",
+                VenuePresetKind.RainyCourt => "rainyCourt",
+                VenuePresetKind.ChristmasEve => "christmasEve",
+                VenuePresetKind.ArcticSnow => "arcticSnow",
+                VenuePresetKind.LunarCrater => "lunarCrater",
+                _ => "outdoorSunny"
+            };
+            return CourtPhysicsModifiers.ForVenueId(vid);
+        }
+
+        /// <summary>
+        /// Score-driven dynamic venue evolution (0..1):
+        /// - FlowerCourt: clears alpine mist into golden alpenglow ("拨开云雾见日照金山")
+        /// - BeachSunset: sunset pink/gold -> deep Miami neon purple night
+        /// - Rainforest: golden afternoon sunbeams -> twilight firefly canopy
+        /// - ChristmasEve: twilight -> glowing starry Christmas night
+        /// - LunarCrater: subtle solar eclipse deepening
+        /// </summary>
+        public void ApplyScoreProgression(float progress01)
+        {
+            float t = Mathf.Clamp01(progress01);
+            switch (ActiveVenue)
+            {
+                case VenuePresetKind.FlowerCourt:
+                    SetMeadowProgress(t);
+                    break;
+                case VenuePresetKind.BeachSunset:
+                    RenderSettings.fogColor = Color.Lerp(new Color(0.76f, 0.56f, 0.62f), new Color(0.18f, 0.10f, 0.28f), t);
+                    RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.74f, 0.48f, 0.62f), new Color(0.24f, 0.14f, 0.40f), t) * 0.45f;
+                    break;
+                case VenuePresetKind.Rainforest:
+                    RenderSettings.fogColor = Color.Lerp(HexColor(0x998c64), HexColor(0x18261e), t);
+                    RenderSettings.ambientSkyColor = Color.Lerp(HexColor(0xc6dca0), HexColor(0x284836), t) * 0.42f;
+                    break;
+                case VenuePresetKind.ChristmasEve:
+                    RenderSettings.fogColor = Color.Lerp(HexColor(0x8897b4), HexColor(0x182438), t);
+                    break;
+                case VenuePresetKind.LunarCrater:
+                    var keyGo = GameObject.Find("OverheadKeyLight");
+                    var sun = keyGo != null ? keyGo.GetComponent<Light>() : null;
+                    if (sun != null) sun.intensity = Mathf.Lerp(1.95f, 0.95f, t);
+                    break;
+            }
+        }
+
+        private void ApplyVenueBackboardStyle(VenuePresetKind preset)
+        {
+            if (customVenueRoot == null) return;
+            // For rustic/nature venues (FlowerCourt, WalkingCastle, Rainforest, ChristmasEve),
+            // mount an authentic weathered wooden plank backboard overlay (+ snow cap on ChristmasEve!)
+            bool rusticWood = preset == VenuePresetKind.FlowerCourt || preset == VenuePresetKind.WalkingCastle ||
+                              preset == VenuePresetKind.Rainforest || preset == VenuePresetKind.ChristmasEve;
+            if (!rusticWood) return;
+
+            Material plankMat = MakeMat(preset == VenuePresetKind.ChristmasEve ? HexColor(0x6d6c68) : HexColor(0x7c7970), 0f, 0.10f);
+            Material darkSeam = MakeMat(HexColor(0x3a342e), 0f, 0.08f);
+            Vector3 boardCenter = new Vector3(0f, 3.42f, -8.36f);
+            for (int row = 0; row < 5; row++)
+            {
+                float y = boardCenter.y - 0.44f + row * 0.22f;
+                CreateBox(customVenueRoot.transform, $"RusticBoardPlank_{row}", new Vector3(0f, y, boardCenter.z), new Vector3(1.86f, 0.20f, 0.06f), plankMat);
+                CreateBox(customVenueRoot.transform, $"RusticBoardSeam_{row}", new Vector3(0f, y - 0.10f, boardCenter.z + 0.01f), new Vector3(1.86f, 0.02f, 0.06f), darkSeam);
+            }
+            if (preset == VenuePresetKind.ChristmasEve)
+            {
+                Material snowCap = MakeMat(HexColor(0xe6eef4), 0f, 0.18f);
+                CreateBox(customVenueRoot.transform, "BackboardSnowCap", new Vector3(0f, boardCenter.y + 0.56f, boardCenter.z), new Vector3(1.92f, 0.14f, 0.18f), snowCap);
             }
         }
 

@@ -19,10 +19,15 @@ namespace AiBA.Platform.Editor
         {
             PlayerSettings.companyName = "aiBA";
             PlayerSettings.productName = "aiBA Basketball";
-            PlayerSettings.bundleVersion = "0.1.10";
+            PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.aiba.basketball.dev");
-            PlayerSettings.iOS.buildNumber = "11";
+            PlayerSettings.iOS.buildNumber = "12";
             PlayerSettings.iOS.targetOSVersionString = "15.0";
+            var appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AiBA/Content/AppIcon_1024.png");
+            if (appIcon != null)
+            {
+                PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { appIcon }, IconKind.Any);
+            }
             PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.iOS, 1); // ARM64

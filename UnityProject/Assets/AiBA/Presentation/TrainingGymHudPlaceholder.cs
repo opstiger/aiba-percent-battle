@@ -58,6 +58,14 @@ namespace AiBA.Presentation
         private TrainingGymAudioHaptics audioHaptics;
         private VenuePresetManager venueManager;
         private PlayerRosterSwitcher rosterSwitcher;
+        private LastShotLiveController lastShotController;
+        private float panoSimAngleDeg;
+
+        private void EnsureLastShotController()
+        {
+            if (lastShotController == null)
+                lastShotController = FindFirstObjectByType<LastShotLiveController>() ?? gameObject.AddComponent<LastShotLiveController>();
+        }
 
         private void Awake()
         {
@@ -133,10 +141,14 @@ namespace AiBA.Presentation
             {
                 string modeHeader = activeMode switch
                 {
-                    GameModeKind.RackRushSpeed100 => "SPEED 100",
+                    GameModeKind.RackRushSpeed100 => AiBALocalization.T("mode.speed100"),
                     GameModeKind.PercentBattle => $"BATTLE · YOU {totalScore} : {session.OpponentScore} CPU",
-                    GameModeKind.ThreePointContest => $"3PT CONTEST · {session.ActiveSpotIndex + 1}/5",
-                    GameModeKind.FreePractice => "FREE PRACTICE",
+                    GameModeKind.ThreePointContest => $"{AiBALocalization.T("mode.contest")} · {session.ActiveSpotIndex + 1}/5",
+                    GameModeKind.FreePractice => AiBALocalization.T("mode.practice"),
+                    GameModeKind.Panoramic => $"{AiBALocalization.T("mode.panoramic")} · {session.Panoramic.CurrentAngleDeg:+0;-0;0}°",
+                    GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
+                        ? $"{lastShotController.ActiveChallengeTitle} · {lastShotController.Session.HomeScore}:{lastShotController.Session.AwayScore}"
+                        : AiBALocalization.T("mode.lastshot"),
                     _ => $"RACK RUSH · L{level}"
                 };
                 string modeSub = activeMode switch
@@ -145,9 +157,17 @@ namespace AiBA.Presentation
                     GameModeKind.PercentBattle => $"{session.ActiveSpotLabel} · {session.ActiveBattleSpotPoints} PTS" + (session.SuperChanceOpen ? " · 10PT OPEN!" : ""),
                     GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/25",
                     GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
+                    GameModeKind.Panoramic => $"{session.ActiveSpotLabel} · Gain {session.Panoramic.Gain:F1}x",
+                    GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
+                        ? $"{lastShotController.Session.Phase} · {lastShotController.Session.RemainingClockSeconds:F2}s"
+                        : "5v5 Clutch Play",
                     _ => $"Level {levelScore} / {levelTarget}"
                 };
-                string timerText = activeMode == GameModeKind.FreePractice ? "FREE" : $"{timerSec:F1}";
+                string timerText = (activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.Panoramic)
+                    ? "FREE"
+                    : (activeMode == GameModeKind.LastShot && lastShotController != null && lastShotController.Session != null
+                        ? $"{lastShotController.Session.RemainingClockSeconds:F2}"
+                        : $"{timerSec:F1}");
 
                 GUI.Label(new Rect(safeGui.x + pad, topY, 220 * scale, 26 * scale), modeHeader, headerStyle);
                 GUI.Label(new Rect(safeGui.x + pad, topY + 22 * scale, 185 * scale, 26 * scale), modeSub, subStyle);
@@ -192,14 +212,56 @@ namespace AiBA.Presentation
                 }
                 if (activeMode == GameModeKind.PercentBattle && session != null && session.SuperChanceOpen && liveDriver != null)
                 {
-                    if (PhoneMenu.Button(new Rect(leftX, btnY, 118 * scale, 48 * scale), "10PT SUPER", btnStyle, true))
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 118 * scale, 48 * scale), AiBALocalization.T("hud.super_10pt"), btnStyle, true))
                         liveDriver.JumpToHalfcourtSuperSpot();
                 }
+                if (activeMode == GameModeKind.Panoramic && session != null)
+                {
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 82 * scale, 48 * scale), "0° Zero", btnStyle))
+                    {
+                        panoSimAngleDeg = 0f;
+                        session.Panoramic.RecenterZero();
+                    }
+                    leftX += 88 * scale;
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 76 * scale, 48 * scale), $"{session.Panoramic.Gain:F1}x", btnStyle))
+                        session.Panoramic.CycleGain();
+                    leftX += 82 * scale;
+                    float sliderY = btnY + 56 * scale;
+                    float newDeg = GUI.HorizontalSlider(new Rect(safeGui.x + pad, sliderY, 220 * scale, 26 * scale), panoSimAngleDeg, -80f, 80f);
+                    if (Mathf.Abs(newDeg - panoSimAngleDeg) > 0.25f)
+                    {
+                        panoSimAngleDeg = newDeg;
+                        session.Panoramic.SetSimulatedAngleDeg(panoSimAngleDeg);
+                    }
+                }
+                if (activeMode == GameModeKind.LastShot && lastShotController != null)
+                {
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 128 * scale, 48 * scale), $"Stage {lastShotController.ChallengeIndex + 1}/5", btnStyle))
+                        lastShotController.SelectNextChallenge();
+                }
             }
-            else if (inMenu && audioHaptics != null)
+            else if (inMenu)
             {
-                if (PhoneMenu.Button(new Rect(safeGui.x + pad, safeGui.y + 14f * scale, 108 * scale, 48 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
-                    audioHaptics.ToggleMute();
+                float topBtnX = safeGui.x + pad;
+                if (audioHaptics != null)
+                {
+                    if (PhoneMenu.Button(new Rect(topBtnX, safeGui.y + 14f * scale, 96 * scale, 44 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
+                        audioHaptics.ToggleMute();
+                    topBtnX += 104 * scale;
+                }
+                if (PhoneMenu.Button(new Rect(topBtnX, safeGui.y + 14f * scale, 84 * scale, 44 * scale), AiBALocalization.Current == AiBALanguage.ZhCN ? "中文/EN" : "EN/中文", btnStyle))
+                    AiBALocalization.ToggleLanguage();
+            }
+
+            // Hot Hand / Hero Moments Golden Banner (3/5/8 streaks & Buzzer Beater)
+            if (liveDriver != null && !inMenu && !isResult && !isPaused && !string.IsNullOrEmpty(liveDriver.HeroBannerText))
+            {
+                var heroStyle = new GUIStyle(timerStyle)
+                {
+                    fontSize = Mathf.RoundToInt(24 * scale),
+                    normal = { textColor = PhoneMenu.Gold }
+                };
+                GUI.Label(new Rect(safeGui.x, topY + 144 * scale, safeGui.width, 36 * scale), liveDriver.HeroBannerText, heroStyle);
             }
 
             // Event banner (SWISH! +2 PTS / MISS)
@@ -280,18 +342,22 @@ namespace AiBA.Presentation
                     GameModeKind.PercentBattle => "First to 100 PTS vs AI · 3/5/10 PT spots",
                     GameModeKind.ThreePointContest => "70s · 5 Spots × 5 Balls · 1/2 PTS",
                     GameModeKind.FreePractice => "No timer · Switch all 5 three-point spots",
+                    GameModeKind.Panoramic => "360° 3PT Arc · iOS CoreMotion Gyro + Slider",
+                    GameModeKind.LastShot => "5v5 Clutch Moments · Finals / G7 / Corner / T-Mac 35s",
                     _ => "6-Level Classic · Indoor Top of the Key"
                 };
                 string controlHint = motionSelected
                     ? "Motion camera selected · Both hands in yellow."
-                    : "Hold the screen, then release in green.";
+                    : AiBALocalization.T("hud.hold_shoot");
                 string menuTitle = activeMode switch
                 {
-                    GameModeKind.RackRushSpeed100 => "SPEED 100",
-                    GameModeKind.PercentBattle => "PERCENT BATTLE",
-                    GameModeKind.ThreePointContest => "3PT CONTEST",
-                    GameModeKind.FreePractice => "FREE PRACTICE",
-                    _ => "RACK RUSH"
+                    GameModeKind.RackRushSpeed100 => AiBALocalization.T("mode.speed100"),
+                    GameModeKind.PercentBattle => AiBALocalization.T("mode.battle"),
+                    GameModeKind.ThreePointContest => AiBALocalization.T("mode.contest"),
+                    GameModeKind.FreePractice => AiBALocalization.T("mode.practice"),
+                    GameModeKind.Panoramic => AiBALocalization.T("mode.panoramic"),
+                    GameModeKind.LastShot => AiBALocalization.T("mode.lastshot"),
+                    _ => AiBALocalization.T("mode.classic")
                 };
                 string startLabel = activeMode switch
                 {
@@ -299,6 +365,8 @@ namespace AiBA.Presentation
                     GameModeKind.PercentBattle => "Start Percent Battle",
                     GameModeKind.ThreePointContest => "Start 3PT Contest",
                     GameModeKind.FreePractice => "Start Practice",
+                    GameModeKind.Panoramic => "Start Panoramic 360",
+                    GameModeKind.LastShot => "Start Last Shot 5v5",
                     _ => "Start Rack Rush"
                 };
                 string menuBody = $"{modeDesc}\n{controlHint}{recordLine}";
@@ -306,11 +374,31 @@ namespace AiBA.Presentation
                     menuBody += $"\nPending scores: {profile.pendingRetryCount}";
 
                 DrawStartMenuCard(safeGui, scale, menuTitle, menuBody, activeMode, liveDriver.SelectMode, btnStyle,
-                    venueManager != null ? $"Court: {venueManager.ActiveVenueLabel}" : null,
-                    () => venueManager?.CycleVenue(),
+                    venueManager != null ? $"Court ({(int)venueManager.ActiveVenue + 1}/15): {venueManager.ActiveVenueLabel}" : null,
+                    () =>
+                    {
+                        venueManager?.CycleVenue();
+                        if (venueManager != null && liveDriver.Session != null)
+                            liveDriver.Session.SetPhysicsProfile(venueManager.GetActivePhysicsProfile());
+                    },
                     rosterSwitcher != null ? $"Player: {rosterSwitcher.ActivePlayerName}" : null,
                     () => rosterSwitcher?.CycleNextPlayer(),
-                    startLabel, liveDriver.StartInteractiveRun,
+                    startLabel,
+                    () =>
+                    {
+                        if (venueManager != null && liveDriver.Session != null)
+                            liveDriver.Session.SetPhysicsProfile(venueManager.GetActivePhysicsProfile());
+                        if (activeMode == GameModeKind.LastShot)
+                        {
+                            EnsureLastShotController();
+                            lastShotController.BeginChallenge(0);
+                        }
+                        else
+                        {
+                            lastShotController?.StopAndClear();
+                        }
+                        liveDriver.StartInteractiveRun();
+                    },
                     profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null ? liveDriver.RetryScoreSync : null);
             }
             // Pause Overlay
@@ -399,7 +487,7 @@ namespace AiBA.Presentation
             var tabStyle = new GUIStyle(btnStyle) { fontSize = Mathf.RoundToInt(14.5f * scale) };
             float bodyH = bodyStyle.CalcHeight(new GUIContent(body), w - 2 * inset);
             int extraBtns = 1 + (onRetrySync != null ? 1 : 0) + (!string.IsNullOrEmpty(courtLabel) ? 1 : 0) + (!string.IsNullOrEmpty(playerLabel) ? 1 : 0);
-            float tabsH = 148f * scale;
+            float tabsH = 196f * scale;
             float h = (92f + 52f * extraBtns) * scale + bodyH + tabsH;
             var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
             PhoneMenu.Fill(card, PhoneMenu.Panel);
@@ -409,17 +497,19 @@ namespace AiBA.Presentation
             GUI.Label(new Rect(x, card.y + 12f * scale, width, 36f * scale), title, titleStyle);
             GUI.Label(new Rect(x, card.y + 50f * scale, width, bodyH), body, bodyStyle);
 
-            // 5-Mode Selector Grid (2x2 + full-width Percent Battle)
+            // Full 7-Mode Selector Grid (3 rows x 2 cols + full-width Last Shot 5v5)
             float y = card.y + 60f * scale + bodyH;
             float gap = 8f * scale;
             float halfW = (width - gap) * 0.5f;
-            float tabH = 42f * scale;
+            float tabH = 40f * scale;
             var modes = new (GameModeKind kind, string label)[]
             {
                 (GameModeKind.RackRushClassic, "Classic"),
                 (GameModeKind.RackRushSpeed100, "Speed 100"),
                 (GameModeKind.ThreePointContest, "3PT Contest"),
-                (GameModeKind.FreePractice, "Practice")
+                (GameModeKind.FreePractice, "Practice"),
+                (GameModeKind.PercentBattle, "Battle vs AI"),
+                (GameModeKind.Panoramic, "Panoramic 360")
             };
             for (int i = 0; i < modes.Length; i++)
             {
@@ -428,9 +518,9 @@ namespace AiBA.Presentation
                 if (PhoneMenu.Button(new Rect(tx, ty, halfW, tabH), modes[i].label, tabStyle, modes[i].kind == activeMode))
                     onSelectMode?.Invoke(modes[i].kind);
             }
-            float battleY = y + 2 * (tabH + gap);
-            if (PhoneMenu.Button(new Rect(x, battleY, width, tabH), "Percent Battle (vs AI)", tabStyle, activeMode == GameModeKind.PercentBattle))
-                onSelectMode?.Invoke(GameModeKind.PercentBattle);
+            float lastShotY = y + 3 * (tabH + gap);
+            if (PhoneMenu.Button(new Rect(x, lastShotY, width, tabH), "The Last Shot (5v5 Clutch)", tabStyle, activeMode == GameModeKind.LastShot))
+                onSelectMode?.Invoke(GameModeKind.LastShot);
 
             y += tabsH + 4f * scale;
             if (!string.IsNullOrEmpty(courtLabel))

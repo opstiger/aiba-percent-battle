@@ -31,8 +31,13 @@ namespace AiBA.Bootstrap
         private readonly List<RackRushFlightPose> flightPoses = new();
         private readonly List<Transform> extraFlightBalls = new();
         private readonly Dictionary<int, Vector3> releaseOffsets = new();
+        private readonly HotHandAndHeroMoments hotHand = new();
+        private string heroBannerText = string.Empty;
+        private float heroBannerRemaining;
 
         public RackRushSession Session => session;
+        public HotHandAndHeroMoments HotHand => hotHand;
+        public string HeroBannerText => heroBannerRemaining > 0f ? heroBannerText : string.Empty;
         public GameModeKind SelectedMode => session != null ? session.Mode : GameModeKind.RackRushClassic;
         public bool IsInMenu { get; private set; } = true;
         public bool IsResultVisible => !IsInMenu && session.Current.phase == RackRushPhase.Finished;
@@ -133,6 +138,8 @@ namespace AiBA.Bootstrap
 
         public void Advance(double elapsedSeconds)
         {
+            if (heroBannerRemaining > 0f)
+                heroBannerRemaining = Mathf.Max(0f, heroBannerRemaining - (float)elapsedSeconds);
             if (IsInMenu || IsResultVisible) return;
             session.Advance(elapsedSeconds);
             SyncBalls();
@@ -157,6 +164,9 @@ namespace AiBA.Bootstrap
             if (snapshot.runId > presenter.ActiveRunId)
             {
                 releaseOffsets.Clear();
+                hotHand.Reset();
+                heroBannerText = string.Empty;
+                heroBannerRemaining = 0f;
                 runRecordKey = System.Guid.NewGuid().ToString("N");
                 startTick = snapshot.tick;
                 resultSaved = false;
@@ -171,6 +181,7 @@ namespace AiBA.Bootstrap
             commands.SyncClockTick(snapshot.tick, session.AcceptsInput, snapshot.paused);
             if (snapshot.phase == RackRushPhase.Finished)
             {
+                IosHapticsBridge.Trigger(HapticCueKind.BuzzerRumble);
                 RestoreSleepTimeout();
                 if (!resultSaved) SaveResult(snapshot);
             }
@@ -207,9 +218,37 @@ namespace AiBA.Bootstrap
 
         private void HandleNotice(RackRushNotice notice)
         {
-            if (notice.kind == RackRushEvent.BallReleased && heldBallVisual != null)
-                releaseOffsets[notice.shotId] = heldBallVisual.transform.position -
-                    RackRushScenePresenter.ToVector3(notice.ballPosition);
+            if (notice.kind == RackRushEvent.BallReleased)
+            {
+                IosHapticsBridge.Trigger(HapticCueKind.ReleaseSnap);
+                if (heldBallVisual != null)
+                    releaseOffsets[notice.shotId] = heldBallVisual.transform.position -
+                        RackRushScenePresenter.ToVector3(notice.ballPosition);
+            }
+            else if (notice.kind == RackRushEvent.ShotResolved)
+            {
+                if (notice.points > 0)
+                {
+                    bool isMoney = notice.points >= 2 && session.Mode == GameModeKind.ThreePointContest;
+                    bool isSuper10 = notice.points >= 10;
+                    var hero = hotHand.RecordShot(true, isMoney, isSuper10);
+                    if (hero != HeroMomentKind.None && !string.IsNullOrEmpty(hotHand.LastLocalizationKey))
+                    {
+                        heroBannerText = AiBALocalization.T(hotHand.LastLocalizationKey);
+                        heroBannerRemaining = 2.4f;
+                        IosHapticsBridge.Trigger(HapticCueKind.HeroCelebration);
+                    }
+                    else
+                    {
+                        IosHapticsBridge.Trigger(HapticCueKind.SwishSuccess);
+                    }
+                }
+                else
+                {
+                    hotHand.RecordShot(false);
+                    IosHapticsBridge.Trigger(HapticCueKind.RimClang);
+                }
+            }
             presenter.TryApplyNotice(notice);
         }
 
