@@ -14,7 +14,8 @@ namespace AiBA.Presentation
         LunarCrater = 6,
         RainyCourt = 7,
         ArcticSnow = 8,
-        SpanishQuarter = 9
+        SpanishQuarter = 9,
+        ViceStreet = 10
     }
 
     /// <summary>
@@ -46,6 +47,7 @@ namespace AiBA.Presentation
             VenuePresetKind.RainyCourt => "Kyoto Rain Alley",
             VenuePresetKind.ArcticSnow => "Arctic Aurora",
             VenuePresetKind.SpanishQuarter => "Spanish Old Quarter",
+            VenuePresetKind.ViceStreet => "Vice City Street",
             _ => "Indoor Arena"
         };
 
@@ -72,6 +74,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.LunarCrater => VenuePresetKind.RainyCourt,
                 VenuePresetKind.RainyCourt => VenuePresetKind.ArcticSnow,
                 VenuePresetKind.ArcticSnow => VenuePresetKind.SpanishQuarter,
+                VenuePresetKind.SpanishQuarter => VenuePresetKind.ViceStreet,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -142,6 +145,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.SpanishQuarter:
                     BuildSpanishQuarterVenue();
+                    break;
+                case VenuePresetKind.ViceStreet:
+                    BuildViceStreetVenue();
                     break;
             }
         }
@@ -859,6 +865,224 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildViceStreetVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/world-places.js city(s, b) (outdoorSunny / Vice City Street)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x283848);
+            RenderSettings.fogStartDistance = 42f;
+            RenderSettings.fogEndDistance = 145f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x64d8cb) * 0.36f;
+            RenderSettings.ambientEquatorColor = HexColor(0xf48fb1) * 0.28f;
+            RenderSettings.ambientGroundColor = HexColor(0x252938) * 0.45f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x0c1824);
+                mainCam.farClipPlane = 300f;
+            }
+
+            Vector3 sunPos = new Vector3(16f, 22f, 12f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xeef6ff);
+                    sun.intensity = 0.95f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.42f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xf48fb1);
+                    fill.intensity = 0.24f;
+                }
+            }
+
+            // Dark charcoal-navy asphalt court (#252938) + hot pink key (#d43b73)
+            Texture2D courtTex = CourtTextureGenerator.GenerateViceStreetCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.04f, 0.20f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x2b5864), 0.04f, 0.18f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_ViceStreet_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Twilight Miami Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x09131d));
+                skyMat.SetColor("_MidColor", HexColor(0x1a3344));
+                skyMat.SetColor("_HorizonColor", HexColor(0x365868));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "ViceTwilightSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 260f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) City Street Ground, Sidewalks & Neon Curbs
+            CreateBox(customVenueRoot.transform, "CityGround", new Vector3(0f, -0.14f, 4f), new Vector3(120f, 0.14f, 120f), MakeMat(HexColor(0x2d323a), 0f, 0.14f));
+            Material cyanNeon = MakeEmissiveMat(HexColor(0x18f0ff), HexColor(0x18f0ff) * 1.15f);
+            Material pinkNeon = MakeEmissiveMat(HexColor(0xff2e88), HexColor(0xff2e88) * 1.15f);
+            Material goldNeon = MakeEmissiveMat(HexColor(0xffc83b), HexColor(0xffc83b) * 1.0f);
+            Material darkPost = MakeMat(HexColor(0x26323c), 0.35f, 0.30f);
+
+            // 3) Full 3-Sided Chain-Link Cage Fence (FX=10.5, FZ0=-15.5, FH=3.6) with Cyan/Pink Top Rails
+            Texture2D fenceTex = CourtTextureGenerator.GenerateChainLinkFenceTexture();
+            venueTextures.Add(fenceTex);
+            Material fenceMat = new Material(Shader.Find("Unlit/Transparent") ?? Shader.Find("Sprites/Default"));
+            fenceMat.mainTexture = fenceTex;
+            venueMaterials.Add(fenceMat);
+
+            void BuildCageWall(string name, Vector3 pos, Vector3 scale, float yawDeg, Vector2 tile, Material railMat)
+            {
+                var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                panel.name = name;
+                panel.transform.SetParent(customVenueRoot.transform, false);
+                panel.transform.position = pos;
+                panel.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+                panel.transform.localScale = scale;
+                DestroyCollider(panel);
+                var mat = new Material(fenceMat);
+                mat.mainTextureScale = tile;
+                venueMaterials.Add(mat);
+                panel.GetComponent<Renderer>().sharedMaterial = mat;
+
+                bool alongZ = Mathf.Abs(Mathf.Abs(yawDeg) - 90f) < 10f;
+                Vector3 railScale = alongZ ? new Vector3(0.10f, 0.12f, scale.x) : new Vector3(scale.x, 0.12f, 0.10f);
+                CreateBox(customVenueRoot.transform, $"{name}_TopRail", pos + Vector3.up * (scale.y * 0.5f), railScale, railMat);
+            }
+            BuildCageWall("BackCage", new Vector3(0f, 1.8f, -15.5f), new Vector3(21f, 3.6f, 1f), 180f, new Vector2(24f, 4.2f), cyanNeon);
+            BuildCageWall("LeftCage", new Vector3(10.5f, 1.8f, -2.5f), new Vector3(26f, 3.6f, 1f), 90f, new Vector2(30f, 4.2f), cyanNeon);
+            BuildCageWall("RightCage", new Vector3(-10.5f, 1.8f, -2.5f), new Vector3(26f, 3.6f, 1f), -90f, new Vector2(30f, 4.2f), pinkNeon);
+            for (int i = 0; i <= 6; i++)
+                CreateBox(customVenueRoot.transform, $"BackPost_{i}", new Vector3(-10.5f + i * 3.5f, 1.8f, -15.5f), new Vector3(0.10f, 3.65f, 0.10f), darkPost);
+            for (int i = 0; i <= 7; i++)
+            {
+                CreateBox(customVenueRoot.transform, $"LeftPost_{i}", new Vector3(10.5f, 1.8f, -15.5f + i * 3.7f), new Vector3(0.10f, 3.65f, 0.10f), darkPost);
+                CreateBox(customVenueRoot.transform, $"RightPost_{i}", new Vector3(-10.5f, 1.8f, -15.5f + i * 3.7f), new Vector3(0.10f, 3.65f, 0.10f), darkPost);
+            }
+
+            // 4) Towering Vice City Pastel High-Rise Canyon (world-places.js:1107-1160)
+            Material[] viceWalls =
+            {
+                MakeMat(HexColor(0xd992a8), 0f, 0.14f), // pastel pink
+                MakeMat(HexColor(0x5da8a8), 0f, 0.14f), // mint teal
+                MakeMat(HexColor(0xd2a87a), 0f, 0.14f), // warm peach-gold
+                MakeMat(HexColor(0x283a4e), 0.10f, 0.25f), // deep navy tower (behind hoop!)
+                MakeMat(HexColor(0x9b8bb4), 0f, 0.14f), // pastel lavender
+                MakeMat(HexColor(0x456b7d), 0f, 0.14f)  // ocean slate
+            };
+            Material darkWin = MakeMat(HexColor(0x1b2d3c), 0.20f, 0.65f);
+            Material pinkAwning = MakeMat(HexColor(0xd43b73), 0f, 0.18f);
+            Material whiteTrim = MakeMat(HexColor(0xf5eedc), 0f, 0.14f);
+
+            void BuildViceTower(string name, Vector3 basePos, float w, float h, float d, int colorIdx, bool faceZ)
+            {
+                Material wall = viceWalls[colorIdx % viceWalls.Length];
+                CreateBox(customVenueRoot.transform, name, basePos + Vector3.up * (h * 0.5f), new Vector3(w, h, d), wall);
+                CreateBox(customVenueRoot.transform, $"{name}_Crown", basePos + Vector3.up * (h + 0.25f), new Vector3(w + 0.35f, 0.45f, d + 0.35f), whiteTrim);
+                Material neon = (colorIdx % 3 == 0) ? pinkNeon : (colorIdx % 3 == 1 ? cyanNeon : goldNeon);
+                if (faceZ)
+                {
+                    CreateBox(customVenueRoot.transform, $"{name}_NeonTop", basePos + new Vector3(0f, h + 0.35f, d * 0.52f), new Vector3(w + 0.1f, 0.20f, 0.18f), neon);
+                    CreateBox(customVenueRoot.transform, $"{name}_Awning", basePos + new Vector3(0f, 2.8f, d * 0.54f), new Vector3(w - 0.3f, 0.40f, 0.85f), pinkAwning);
+                    int cols = Mathf.Max(2, Mathf.FloorToInt(w / 1.9f));
+                    int rows = Mathf.FloorToInt((h - 4f) / 2.6f);
+                    for (int r = 0; r < rows; r++)
+                        for (int c = 0; c < cols; c++)
+                        {
+                            float wx = -(w * 0.36f) + (cols > 1 ? c * (w * 0.72f / (cols - 1)) : 0f);
+                            CreateBox(customVenueRoot.transform, $"{name}_W_{r}_{c}", basePos + new Vector3(wx, 4.5f + r * 2.6f, d * 0.51f), new Vector3(1.05f, 1.45f, 0.08f), darkWin);
+                        }
+                }
+                else
+                {
+                    float sideSign = basePos.x > 0f ? -1f : 1f;
+                    CreateBox(customVenueRoot.transform, $"{name}_NeonTop", basePos + new Vector3(sideSign * (w * 0.52f), h + 0.35f, 0f), new Vector3(0.18f, 0.20f, d + 0.1f), neon);
+                    int rows = Mathf.FloorToInt((h - 4f) / 2.8f);
+                    for (int r = 0; r < rows; r++)
+                        for (int c = -1; c <= 1; c++)
+                            CreateBox(customVenueRoot.transform, $"{name}_SW_{r}_{c}", basePos + new Vector3(sideSign * (w * 0.51f), 4.5f + r * 2.8f, c * 2.4f), new Vector3(0.08f, 1.45f, 1.35f), darkWin);
+                }
+            }
+
+            // Back Vice City skyline directly behind court (matching web_outdoorsunny.png!)
+            var backTowers = new (float x, float z, float w, float h, int col)[]
+            {
+                (21.5f, -31f, 7.6f, 24f, 0),
+                (13.5f, -32f, 7.2f, 29f, 0),
+                (6.8f, -31f, 6.2f, 27f, 1),
+                (0.2f, -33f, 6.8f, 15.5f, 3), // Deep navy mid-rise centered behind backboard leaving twilight sky!
+                (-6.8f, -31f, 6.4f, 28f, 2),
+                (-13.8f, -32f, 7.2f, 26f, 4),
+                (-21.5f, -31f, 7.6f, 23f, 5)
+            };
+            for (int i = 0; i < backTowers.Length; i++)
+            {
+                var bt = backTowers[i];
+                BuildViceTower($"ViceBackTower_{i}", new Vector3(bt.x, 0f, bt.z), bt.w, bt.h, 8.5f, bt.col, true);
+            }
+
+            // Left & Right flanking Vice City avenues
+            for (int i = 0; i < 4; i++)
+            {
+                float tz = -14f + i * 11f;
+                BuildViceTower($"ViceLeftTower_{i}", new Vector3(22.5f, 0f, tz), 8.5f, 22f + (i % 2) * 8f, 9.2f, i + 1, false);
+                BuildViceTower($"ViceRightTower_{i}", new Vector3(-22.5f, 0f, tz), 8.5f, 24f + (i % 2) * 6f, 9.2f, i + 4, false);
+            }
+
+            // 5) Vice City Billboard + Retro White/Pink City Bus on Left + Streetball Spectators
+            CreateBox(customVenueRoot.transform, "ViceBusBody", new Vector3(13.8f, 1.55f, -10.5f), new Vector3(2.4f, 2.6f, 7.2f), whiteTrim);
+            CreateBox(customVenueRoot.transform, "ViceBusStripe", new Vector3(12.56f, 1.25f, -10.5f), new Vector3(0.08f, 0.35f, 7.25f), pinkNeon);
+            CreateBox(customVenueRoot.transform, "ViceBillboard", new Vector3(13.8f, 4.4f, -10.5f), new Vector3(0.35f, 2.4f, 6.4f), MakeEmissiveMat(HexColor(0x6b2c68), HexColor(0x9a348e) * 0.55f));
+            CreateBox(customVenueRoot.transform, "ViceBillboardRim", new Vector3(13.6f, 5.6f, -10.5f), new Vector3(0.40f, 0.14f, 6.5f), goldNeon);
+
+            int[] shirtHexes = { 0xf472b6, 0x38bdf8, 0xa855f7, 0x2dd4bf, 0xfacc15 };
+            float[] specXs = { 7.8f, 6.4f, 4.2f, -4.6f, -6.8f };
+            for (int i = 0; i < specXs.Length; i++)
+            {
+                CreateBox(customVenueRoot.transform, $"ViceSpecBody_{i}", new Vector3(specXs[i], 1.05f, -14.8f), new Vector3(0.46f, 0.85f, 0.28f), MakeMat(HexColor(shirtHexes[i % shirtHexes.Length]), 0f, 0.15f));
+                CreateBox(customVenueRoot.transform, $"ViceSpecLegs_{i}", new Vector3(specXs[i], 0.35f, -14.8f), new Vector3(0.38f, 0.70f, 0.26f), darkPost);
+                CreateBox(customVenueRoot.transform, $"ViceSpecHead_{i}", new Vector3(specXs[i], 1.65f, -14.8f), new Vector3(0.28f, 0.28f, 0.28f), MakeMat(HexColor(0xd8b498), 0f, 0.10f));
+            }
         }
 
         private void BuildSpanishQuarterVenue()

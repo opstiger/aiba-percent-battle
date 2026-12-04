@@ -457,6 +457,75 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-places.js outdoorSunny (Vice City Street):
+        /// Dark charcoal-navy asphalt (#252938), hot Vice magenta-pink key (#d43b73),
+        /// warm crisp lines (#f7efdc), speckled urban streetball wear.
+        /// </summary>
+        public static Texture2D GenerateViceStreetCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x88ff2e73u);
+
+            var fieldCol = new Color32(37, 41, 56, 255); // #252938
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Hot Vice magenta-pink key (#d43b73)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 212, 59, 115, 0.96f);
+
+            // Urban asphalt aggregate mottling
+            for (int i = 0; i < 65; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (0.9f + rng.Next() * 2.6f) * pxPerMeterX;
+                bool light = rng.Next() < 0.55f;
+                BlendRadial(buf, cx, cy, rad, light ? (byte)64 : (byte)22, light ? (byte)70 : (byte)25, light ? (byte)86 : (byte)36, 0.08f + rng.Next() * 0.07f);
+            }
+
+            // Crisp warm-white Vice lines (#f7efdc)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 247, 239, 220, 0.94f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 247, 239, 220, 0.90f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 247, 239, 220, 0.90f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 247, 239, 220, 0.94f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 247, 239, 220, 0.94f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 247, 239, 220, 0.74f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 247, 239, 220, 0.90f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 247, 239, 220, 0.94f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 247, 239, 220, 0.94f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 247, 239, 220, 0.94f, false);
+
+            // Fine white-speckle streetball asphalt texture (matching web_outdoorsunny.png!)
+            for (int i = 0; i < 24000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.50f;
+                BlendPixel(buf, px, py, light ? (byte)130 : (byte)16, light ? (byte)138 : (byte)18, light ? (byte)154 : (byte)28, 0.11f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-wonders.js spanishQuarter court:
         /// Terracotta red-clay field (#ad6248), deeper clay key (#944c39), warm cream lines (#e9d9af),
         /// organic terracotta dust mottling & sunlit mineral grain.
