@@ -19,20 +19,57 @@ namespace AiBA.Presentation
         private GameObject actorsRoot;
         private int challengeIndex;
         private LastShotSession activeSession;
+        private LastShotTmacCampaign tmacCampaign;
+        private readonly LastShotDailyProgressStore dailyProgress = new();
         private bool isActive;
+        private bool isPaused;
+        private bool officialAttempt;
 
         public bool IsActive => isActive;
         public int ChallengeIndex => challengeIndex;
         public LastShotSession Session => activeSession;
+        public LastShotTmacCampaign TmacCampaign => tmacCampaign;
+        public bool IsPaused => isPaused;
+        public bool IsFinished => Phase == LastShotPhase.GameWinner || Phase == LastShotPhase.MissedShot || Phase == LastShotPhase.BuzzerExpired;
+        public bool IsWinner => Phase == LastShotPhase.GameWinner;
+        public int HomeScore => tmacCampaign != null ? tmacCampaign.HomeScore : activeSession != null ? activeSession.HomeScore : 0;
+        public int AwayScore => tmacCampaign != null ? tmacCampaign.AwayScore : activeSession != null ? activeSession.AwayScore : 0;
+        public double RemainingClockSeconds => tmacCampaign != null ? tmacCampaign.ClockSeconds : activeSession != null ? activeSession.RemainingClockSeconds : 0.0;
+        public double Power => tmacCampaign != null ? tmacCampaign.Power : activeSession != null ? activeSession.Power : 0.0;
+        public LastShotPhase Phase => tmacCampaign != null ? ToLastShotPhase(tmacCampaign.Phase) : activeSession != null ? activeSession.Phase : LastShotPhase.Idle;
         public string ActiveChallengeTitle => LastShotSession.AllChallenges[challengeIndex].Title;
 
         public void SelectNextChallenge()
         {
+            if (officialAttempt)
+            {
+                dailyProgress.SettleAbandonedAttempt();
+                officialAttempt = false;
+            }
             challengeIndex = (challengeIndex + 1) % LastShotSession.AllChallenges.Length;
-            if (isActive) BeginChallenge(challengeIndex);
+            if (isActive) BeginChallenge(challengeIndex, false);
         }
 
         public void BeginChallenge(int index = -1)
+        {
+            BeginChallenge(index, false);
+        }
+
+        public bool BeginDailyChallenge()
+        {
+            var now = DateTime.UtcNow;
+            bool startedOfficial = dailyProgress.TryBeginOfficialAttempt(now, out _);
+            int dailyIndex = (int)LastShotRules.DailyScenarioForUtcDate(LastShotDailyProgressStore.DateKey(now));
+            BeginChallenge(dailyIndex, startedOfficial);
+            return startedOfficial;
+        }
+
+        public void BeginPractice(int index = -1)
+        {
+            BeginChallenge(index >= 0 ? index : challengeIndex, false);
+        }
+
+        private void BeginChallenge(int index, bool official)
         {
             if (index >= 0) challengeIndex = ((index % LastShotSession.AllChallenges.Length) + LastShotSession.AllChallenges.Length) % LastShotSession.AllChallenges.Length;
             ClearActors();
@@ -40,6 +77,11 @@ namespace AiBA.Presentation
             var cfg = LastShotSession.AllChallenges[challengeIndex];
             activeSession = new LastShotSession(cfg);
             activeSession.Start();
+            tmacCampaign = cfg.ChallengeId == LastShotSession.TMac35s.ChallengeId
+                ? new LastShotTmacCampaign() : null;
+            tmacCampaign?.Start();
+            isPaused = false;
+            officialAttempt = official;
             isActive = true;
 
             SpawnActors(cfg);
@@ -48,40 +90,60 @@ namespace AiBA.Presentation
 
         public void StopAndClear()
         {
+            if (officialAttempt && !IsFinished) dailyProgress.SettleAbandonedAttempt();
+            officialAttempt = false;
             isActive = false;
+            isPaused = false;
             activeSession = null;
+            tmacCampaign = null;
             ClearActors();
         }
 
+        public void SetPaused(bool value) => isPaused = value;
+
         public void OnChargePressed()
         {
-            if (!isActive || activeSession == null) return;
-            if (activeSession.BeginCharge())
+            if (!isActive || isPaused || activeSession == null) return;
+            bool began = tmacCampaign != null ? tmacCampaign.BeginCharge() : activeSession.BeginCharge();
+            if (began)
                 IosHapticsBridge.Trigger(HapticCueKind.SweetSpotTick);
         }
 
         public void OnChargeReleased()
         {
-            if (!isActive || activeSession == null) return;
-            if (activeSession.ReleaseShot())
+            if (!isActive || isPaused || activeSession == null) return;
+            bool released = tmacCampaign != null ? tmacCampaign.ReleaseShot() : activeSession.ReleaseShot();
+            if (released)
                 IosHapticsBridge.Trigger(HapticCueKind.ReleaseSnap);
+        }
+
+        public void OnChargeCancelled()
+        {
+            if (tmacCampaign != null) tmacCampaign.CancelCharge();
+            else activeSession?.CancelCharge();
         }
 
         private void Update()
         {
-            if (!isActive || activeSession == null) return;
-            var prevPhase = activeSession.Phase;
-            activeSession.Advance(Time.deltaTime);
+            if (!isActive || isPaused || activeSession == null) return;
+            var prevPhase = Phase;
+            if (tmacCampaign != null) tmacCampaign.Advance(Time.deltaTime);
+            else activeSession.Advance(Time.deltaTime);
             SyncActors();
 
-            if (prevPhase != activeSession.Phase)
+            if (prevPhase != Phase)
             {
-                if (activeSession.Phase == LastShotPhase.GameWinner)
+                if (IsFinished && officialAttempt)
+                {
+                    dailyProgress.RecordOfficialResult(DateTime.UtcNow, IsWinner);
+                    officialAttempt = false;
+                }
+                if (Phase == LastShotPhase.GameWinner)
                 {
                     IosHapticsBridge.Trigger(HapticCueKind.HeroCelebration);
-                    FindFirstObjectByType<SpectatorCrowdInstanced>()?.TriggerCheerWave(1.0f);
+                    BroadcastMessage("TriggerCheerWave", 1.0f, SendMessageOptions.DontRequireReceiver);
                 }
-                else if (activeSession.Phase == LastShotPhase.MissedShot || activeSession.Phase == LastShotPhase.BuzzerExpired)
+                else if (Phase == LastShotPhase.MissedShot || Phase == LastShotPhase.BuzzerExpired)
                 {
                     IosHapticsBridge.Trigger(HapticCueKind.BuzzerRumble);
                 }
@@ -120,7 +182,8 @@ namespace AiBA.Presentation
         private void SyncActors()
         {
             if (activeSession == null) return;
-            activeSession.SampleAllActors(sampledPoses);
+            double actorTime = tmacCampaign != null ? tmacCampaign.StageElapsedSeconds : activeSession.ElapsedSeconds;
+            activeSession.SampleAllActorsAt(actorTime, sampledPoses);
             Vector3 hoopPos = new Vector3(0f, 0f, TrainingGymConfig.HoopCenter.z);
             foreach (var kv in sampledPoses)
             {
@@ -167,6 +230,18 @@ namespace AiBA.Presentation
             mat.color = c;
             return mat;
         }
+
+        private static LastShotPhase ToLastShotPhase(TmacCampaignPhase phase) => phase switch
+        {
+            TmacCampaignPhase.LivePlay => LastShotPhase.LivePlay,
+            TmacCampaignPhase.CatchAndShoot => LastShotPhase.CatchAndShoot,
+            TmacCampaignPhase.BallInFlight => LastShotPhase.BallInFlight,
+            TmacCampaignPhase.Interlude => LastShotPhase.Interlude,
+            TmacCampaignPhase.Won => LastShotPhase.GameWinner,
+            TmacCampaignPhase.Missed => LastShotPhase.MissedShot,
+            TmacCampaignPhase.TimedOut => LastShotPhase.BuzzerExpired,
+            _ => LastShotPhase.Idle
+        };
 
         private void OnDestroy() => ClearActors();
     }

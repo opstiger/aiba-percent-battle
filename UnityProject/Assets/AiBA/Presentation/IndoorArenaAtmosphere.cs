@@ -44,8 +44,12 @@ namespace AiBA.Presentation
         private GameObject concourseGroup;
         private GameObject theaterAtmosphereGroup;
         private GameObject theaterCrimsonBorderGroup;
+        private GameObject theaterVipAndPropsGroup;
+        private GameObject theaterUpperCrowdGroup;
 
         private Light stageSpotlight;
+        private Light stageSideFillLeft;
+        private Light stageSideFillRight;
         private Light sceneKeyLight;
         private Light sceneFillLight;
         private PlanarFloorReflection planarReflection;
@@ -148,50 +152,54 @@ namespace AiBA.Presentation
             if (concourseGroup != null) concourseGroup.SetActive(!theater);
             if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(theater);
             if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(theater);
+            if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(theater);
+            if (theaterUpperCrowdGroup != null) theaterUpperCrowdGroup.SetActive(theater);
+            if (stageSideFillLeft != null) stageSideFillLeft.enabled = theater;
+            if (stageSideFillRight != null) stageSideFillRight.enabled = theater;
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.50f : 0.16f);
+                planarReflection.SetEnabled(true, theater ? 0.58f : 0.16f);
 
             if (theater)
             {
-                // Exact 1:1 port of src/rendering/environments.js lines 1174-1188
+                // Exact 1:1 port of src/rendering/environments.js lines 1174-1188 + web_theater90s.png dark velvet ceiling
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x233142);
-                RenderSettings.fogStartDistance = 2.5f;
-                RenderSettings.fogEndDistance = 26.5f;
+                RenderSettings.fogColor = HexColor(0x1b2636);
+                RenderSettings.fogStartDistance = 4.0f;
+                RenderSettings.fogEndDistance = 29.0f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = HexColor(0x3f5472) * 0.34f;
-                RenderSettings.ambientEquatorColor = HexColor(0x4a5e78) * 0.24f;
-                RenderSettings.ambientGroundColor = HexColor(0x6e4a24) * 0.28f;
+                RenderSettings.ambientSkyColor = HexColor(0x28364a) * 0.28f;
+                RenderSettings.ambientEquatorColor = HexColor(0x3a4c64) * 0.24f;
+                RenderSettings.ambientGroundColor = HexColor(0x7c5428) * 0.34f;
 
                 if (Camera.main != null)
                 {
                     Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                    Camera.main.backgroundColor = HexColor(0x141b27);
+                    Camera.main.backgroundColor = HexColor(0x06090f);
                 }
 
                 if (sceneKeyLight != null)
                 {
-                    sceneKeyLight.color = HexColor(0xffe0b0);
-                    sceneKeyLight.intensity = 0.38f;
+                    sceneKeyLight.color = HexColor(0xffdfa8);
+                    sceneKeyLight.intensity = 0.42f;
                 }
                 if (sceneFillLight != null)
                 {
-                    sceneFillLight.color = HexColor(0x4a5e78);
-                    sceneFillLight.intensity = 0.10f;
+                    sceneFillLight.color = HexColor(0x465c78);
+                    sceneFillLight.intensity = 0.12f;
                 }
                 if (stageSpotlight != null)
                 {
-                    stageSpotlight.transform.position = new Vector3(-4.5f, 16.8f, 3.2f);
-                    stageSpotlight.transform.LookAt(new Vector3(0f, 0.8f, -3.8f));
-                    stageSpotlight.color = HexColor(0xffebc2);
-                    stageSpotlight.intensity = 4.6f;
-                    stageSpotlight.range = 46f;
-                    stageSpotlight.spotAngle = 60f;
-                    stageSpotlight.innerSpotAngle = 14f;
+                    stageSpotlight.transform.position = new Vector3(-3.8f, 16.5f, 3.0f);
+                    stageSpotlight.transform.LookAt(new Vector3(0f, 0.7f, -4.2f));
+                    stageSpotlight.color = HexColor(0xffe8ba);
+                    stageSpotlight.intensity = 5.4f;
+                    stageSpotlight.range = 48f;
+                    stageSpotlight.spotAngle = 56f;
+                    stageSpotlight.innerSpotAngle = 18f;
                 }
             }
             else
@@ -352,6 +360,31 @@ namespace AiBA.Presentation
             stageSpotlight.type = LightType.Spot;
             stageSpotlight.range = 46f;
             stageSpotlight.shadows = LightShadows.None;
+
+            // Warm sideline spillover spots illuminating the courtside VIP rows in Theater 90s
+            var leftSpotGo = new GameObject("TheaterCourtsideWarmFillL");
+            leftSpotGo.transform.SetParent(arenaRoot, false);
+            leftSpotGo.transform.position = new Vector3(-6.2f, 8.8f, -1.5f);
+            leftSpotGo.transform.LookAt(new Vector3(-9.2f, 0.9f, -2.5f));
+            stageSideFillLeft = leftSpotGo.AddComponent<Light>();
+            stageSideFillLeft.type = LightType.Spot;
+            stageSideFillLeft.color = HexColor(0xffe0a8);
+            stageSideFillLeft.intensity = 2.1f;
+            stageSideFillLeft.range = 24f;
+            stageSideFillLeft.spotAngle = 78f;
+            stageSideFillLeft.shadows = LightShadows.None;
+
+            var rightSpotGo = new GameObject("TheaterCourtsideWarmFillR");
+            rightSpotGo.transform.SetParent(arenaRoot, false);
+            rightSpotGo.transform.position = new Vector3(6.2f, 8.8f, -1.5f);
+            rightSpotGo.transform.LookAt(new Vector3(9.2f, 0.9f, -2.5f));
+            stageSideFillRight = rightSpotGo.AddComponent<Light>();
+            stageSideFillRight.type = LightType.Spot;
+            stageSideFillRight.color = HexColor(0xffe0a8);
+            stageSideFillRight.intensity = 2.1f;
+            stageSideFillRight.range = 24f;
+            stageSideFillRight.spotAngle = 78f;
+            stageSideFillRight.shadows = LightShadows.None;
         }
 
         private void ApplyCourtAndApronMaterial(bool theater)
@@ -386,8 +419,8 @@ namespace AiBA.Presentation
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
                     if (courtFloorMat.HasProperty("_MainTex")) courtFloorMat.SetTexture("_MainTex", tex);
                     if (courtFloorMat.HasProperty("_Metallic")) courtFloorMat.SetFloat("_Metallic", 0f);
-                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.66f : 0.52f);
-                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.66f : 0.52f);
+                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.72f : 0.52f);
+                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.72f : 0.52f);
                     r.sharedMaterial = courtFloorMat;
                 }
             }
@@ -471,12 +504,12 @@ namespace AiBA.Presentation
             // 3. 6 Fog-Exempt Floating Retro Lightboxes (environments.js lines 798-816; X negated for Unity -Z camera)
             var badges = new (string txt, float x, float y, float z, float w, float h, Color32 bg, Color32 fg)[]
             {
-                ("CLASSIC", 10.8f, 9.6f, -16.8f, 3.2f, 0.68f, Hex32(0xeef3f8), Hex32(0x182230)),
-                ("90S", 6.6f, 9.6f, -16.8f, 2.8f, 0.68f, Hex32(0xe6edf5), Hex32(0x161e2b)),
-                ("FINALS", 2.8f, 9.6f, -16.8f, 2.5f, 0.68f, Hex32(0xd92b3a), Hex32(0xffffff)),
-                ("SHOWTIME", -3.2f, 9.6f, -16.8f, 2.6f, 0.68f, Hex32(0xeef3f8), Hex32(0x162030)),
-                ("LIVE", -7.0f, 9.6f, -16.8f, 2.8f, 0.68f, Hex32(0x1d78b8), Hex32(0xffffff)),
-                ("ARENA", -10.8f, 9.6f, -16.8f, 3.0f, 0.68f, Hex32(0xedf2f7), Hex32(0x1a2230))
+                ("CLASSIC", 10.6f, 9.5f, -16.8f, 3.0f, 0.56f, Hex32(0xeef3f8), Hex32(0x182230)),
+                ("90S", 6.5f, 9.5f, -16.8f, 2.6f, 0.56f, Hex32(0xe6edf5), Hex32(0x161e2b)),
+                ("FINALS", 2.8f, 9.5f, -16.8f, 2.4f, 0.56f, Hex32(0xd92b3a), Hex32(0xffffff)),
+                ("SHOWTIME", -3.1f, 9.5f, -16.8f, 2.5f, 0.56f, Hex32(0xeef3f8), Hex32(0x162030)),
+                ("LIVE", -6.9f, 9.5f, -16.8f, 2.7f, 0.56f, Hex32(0x1d78b8), Hex32(0xffffff)),
+                ("ARENA", -10.6f, 9.5f, -16.8f, 2.8f, 0.56f, Hex32(0xedf2f7), Hex32(0x1a2230))
             };
             Shader unlitShader = Resources.Load<Shader>("AiBA/Shaders/FogExemptUnlit") ?? Shader.Find("AiBA/FogExemptUnlit") ?? Shader.Find("Unlit/Texture");
             foreach (var b in badges)
@@ -484,7 +517,7 @@ namespace AiBA.Presentation
                 Texture2D bt = CourtTextureGenerator.GenerateRetroLightboxTexture(b.txt, b.bg, b.fg);
                 runtimeTextures.Add(bt);
                 var mat = new Material(unlitShader);
-                Color softGlow = new Color(0.76f, 0.78f, 0.82f, 1f);
+                Color softGlow = new Color(0.58f, 0.62f, 0.68f, 1f);
                 mat.color = softGlow;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", softGlow);
                 if (mat.HasProperty("_Color")) mat.SetColor("_Color", softGlow);
@@ -508,6 +541,17 @@ namespace AiBA.Presentation
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
+            }
+
+            // 3b. Dark Silhouette Retired Championship Banners hanging in the velvet-black upper ceiling (matches web_theater90s.png)
+            Material darkBannerMat = MakeMat(HexColor(0x05070c), 0.02f, 0.05f);
+            float[] bannerXs = { -11.4f, -8.5f, -5.8f, -3.1f, -0.4f, 2.3f, 5.1f, 7.9f, 10.8f };
+            for (int i = 0; i < bannerXs.Length; i++)
+            {
+                float bw = (i % 3 == 0) ? 1.35f : 1.08f;
+                float bh = (i % 2 == 0) ? 1.85f : 1.55f;
+                CreateBox(theaterAtmosphereGroup.transform, $"TheaterDarkBanner_{i}",
+                    new Vector3(bannerXs[i], 12.2f, -17.3f), new Vector3(bw, bh, 0.05f), Quaternion.identity, darkBannerMat);
             }
 
             // 4. 3 PBR Perimeter Retro Boards ("aiBA CLASSIC", environments.js lines 819-831)
@@ -536,6 +580,341 @@ namespace AiBA.Presentation
 
             // 6. 130 Floating Air Dust Motes (environments.js lines 834-857)
             BuildTheaterDustMotes(theaterAtmosphereGroup.transform);
+
+            // 7. 90s Broadcast Upper-Stand Camera Flashbulb Pops (iconic 90s Finals atmosphere)
+            BuildTheaterCameraFlashes(theaterAtmosphereGroup.transform);
+
+            // 8. Courtside VIP Front Row Spectators (both sidelines) + Baseline Plush Mascots & Photographers
+            BuildTheaterCourtsideVipAndProps();
+
+            // 9. Dense Upper Stadium Bowl Extensions (tiers 9..13) so the packed crowd rises high into the dark haze
+            BuildTheaterDenseUpperCrowd();
+        }
+
+        private void BuildTheaterCameraFlashes(Transform parent)
+        {
+            var go = new GameObject("Theater90sCameraFlashes");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(0f, 4.6f, -15.5f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.36f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.92f, 0.96f, 1f, 0.95f),
+                new Color(0.75f, 0.88f, 1f, 0.85f));
+            main.maxParticles = 32;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 22f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(26f, 6.2f, 7.5f);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.7f, 0.88f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            Texture2D flashTex = CreateCameraFlashTexture();
+            runtimeTextures.Add(flashTex);
+
+            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Unlit/Transparent");
+            var pMat = new Material(pShader);
+            if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", flashTex);
+            if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", flashTex);
+            if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
+            if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f);
+            pMat.DisableKeyword("FOG_LINEAR");
+            runtimeMaterials.Add(pMat);
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = pMat;
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+
+            // Static camera flash star accents in the upper bowl so EditMode captures also show 90s broadcast flash pops
+            Vector3[] accentPos =
+            {
+                new Vector3(-11.2f, 4.6f, -15.0f), new Vector3(-7.4f, 6.1f, -16.8f), new Vector3(-3.2f, 5.2f, -16.2f),
+                new Vector3(4.8f, 6.4f, -17.0f), new Vector3(9.6f, 5.0f, -15.4f), new Vector3(12.2f, 6.2f, -13.6f),
+                new Vector3(-12.6f, 3.8f, -11.4f), new Vector3(11.4f, 4.1f, -12.0f)
+            };
+            Shader unlitFlash = Shader.Find("Unlit/Transparent") ?? Shader.Find("Sprites/Default");
+            var quadMat = new Material(unlitFlash);
+            if (quadMat.HasProperty("_MainTex")) quadMat.SetTexture("_MainTex", flashTex);
+            if (quadMat.HasProperty("_BaseMap")) quadMat.SetTexture("_BaseMap", flashTex);
+            quadMat.color = new Color(0.90f, 0.96f, 1f, 0.85f);
+            runtimeMaterials.Add(quadMat);
+
+            for (int i = 0; i < accentPos.Length; i++)
+            {
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                q.name = $"TheaterFlashAccent_{i}";
+                q.transform.SetParent(go.transform, false);
+                q.transform.position = accentPos[i];
+                q.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                float sz = 0.30f + (i % 3) * 0.10f;
+                q.transform.localScale = new Vector3(sz, sz, 1f);
+                var col = q.GetComponent<Collider>();
+                if (col != null) DestroySafe(col);
+                var mr = q.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = quadMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+        }
+
+        private static Texture2D CreateCameraFlashTexture()
+        {
+            const int S = 32;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            var px = new Color[S * S];
+            float c = (S - 1) * 0.5f;
+            for (int y = 0; y < S; y++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = (x - c) / c;
+                    float dy = (y - c) / c;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float core = Mathf.Clamp01(1f - r * 2.2f);
+                    float cross = Mathf.Max(
+                        Mathf.Clamp01(1f - Mathf.Abs(dx) * 8f) * Mathf.Clamp01(1f - Mathf.Abs(dy) * 1.15f),
+                        Mathf.Clamp01(1f - Mathf.Abs(dy) * 8f) * Mathf.Clamp01(1f - Mathf.Abs(dx) * 1.15f));
+                    float a = Mathf.Clamp01(core * 0.95f + cross * 0.65f);
+                    px[y * S + x] = new Color(0.92f, 0.96f, 1f, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false);
+            return tex;
+        }
+
+        private void BuildTheaterCourtsideVipAndProps()
+        {
+            theaterVipAndPropsGroup = new GameObject("TheaterCourtsideVipAndProps");
+            theaterVipAndPropsGroup.transform.SetParent(arenaRoot, false);
+
+            Material chairMat = MakeMat(HexColor(0x161c26), 0.22f, 0.32f);
+            Material skinLight = MakeMat(new Color(0.84f, 0.66f, 0.54f), 0.02f, 0.25f);
+            Material skinMid = MakeMat(new Color(0.64f, 0.45f, 0.34f), 0.02f, 0.25f);
+            Material skinDark = MakeMat(new Color(0.36f, 0.24f, 0.18f), 0.02f, 0.25f);
+            Material pantsMat = MakeMat(new Color(0.14f, 0.16f, 0.22f), 0.04f, 0.18f);
+            Material[] vipJackets =
+            {
+                MakeMat(new Color(0.76f, 0.18f, 0.20f), 0.05f, 0.26f), // Bulls crimson
+                MakeMat(new Color(0.84f, 0.62f, 0.18f), 0.05f, 0.28f), // Gold
+                MakeMat(new Color(0.20f, 0.34f, 0.62f), 0.05f, 0.26f), // Royal blue
+                MakeMat(new Color(0.82f, 0.82f, 0.80f), 0.04f, 0.24f), // Cream sweater
+                MakeMat(new Color(0.18f, 0.48f, 0.34f), 0.05f, 0.24f), // Forest green
+                MakeMat(new Color(0.46f, 0.22f, 0.56f), 0.05f, 0.26f), // Purple
+                MakeMat(new Color(0.26f, 0.26f, 0.30f), 0.06f, 0.22f)  // Charcoal blazer
+            };
+            Material[] skins = { skinLight, skinMid, skinDark };
+
+            // 1. Packed Courtside VIP Rows along BOTH sidelines (matches web_theater90s.png warm-lit front rows)
+            int seed = 9096;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float yaw = side < 0 ? 90f : -90f;
+                for (int row = 0; row < 2; row++)
+                {
+                    float x = side * (8.52f + row * 0.72f);
+                    float yBase = row * 0.22f;
+                    for (int i = 0; i < 19; i++)
+                    {
+                        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                        float z = -9.6f + i * 0.92f + ((seed % 7) - 3) * 0.02f;
+                        Quaternion rot = Quaternion.Euler(0f, yaw + ((seed % 14) - 7), 0f);
+
+                        // Folding VIP chair
+                        CreateBox(theaterVipAndPropsGroup.transform, $"VipChair_{side}_{row}_{i}",
+                            new Vector3(x, yBase + 0.24f, z), new Vector3(0.48f, 0.48f, 0.48f), rot, chairMat);
+
+                        if (spectatorMesh != null && (seed % 3 != 0))
+                        {
+                            var g = new GameObject($"VipSpec_{side}_{row}_{i}");
+                            g.transform.SetParent(theaterVipAndPropsGroup.transform, false);
+                            float sc = spectatorMeshScale * (0.94f + (seed % 12) * 0.01f);
+                            g.transform.SetPositionAndRotation(new Vector3(x, yBase + 0.02f, z) + rot * (spectatorMeshPivotOffset * (sc / Mathf.Max(0.01f, spectatorMeshScale))),
+                                rot * spectatorMeshRotOffset);
+                            g.transform.localScale = Vector3.one * sc;
+                            g.AddComponent<MeshFilter>().sharedMesh = spectatorMesh;
+                            var mr = g.AddComponent<MeshRenderer>();
+                            mr.sharedMaterial = vipJackets[seed % vipJackets.Length];
+                            mr.shadowCastingMode = ShadowCastingMode.Off;
+                        }
+                        else
+                        {
+                            // Articulated seated VIP silhouette (legs + torso + head) for vibrant color variety
+                            Material topMat = vipJackets[seed % vipJackets.Length];
+                            Material skMat = skins[(seed >> 3) % skins.Length];
+                            CreateBox(theaterVipAndPropsGroup.transform, $"VipLegs_{side}_{row}_{i}",
+                                new Vector3(x - side * 0.14f, yBase + 0.36f, z), new Vector3(0.36f, 0.34f, 0.36f), rot, pantsMat);
+                            CreateBox(theaterVipAndPropsGroup.transform, $"VipTorso_{side}_{row}_{i}",
+                                new Vector3(x, yBase + 0.78f, z), new Vector3(0.38f, 0.56f, 0.28f), rot, topMat);
+                            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                            head.name = $"VipHead_{side}_{row}_{i}";
+                            head.transform.SetParent(theaterVipAndPropsGroup.transform, false);
+                            head.transform.position = new Vector3(x, yBase + 1.18f, z);
+                            head.transform.localScale = new Vector3(0.24f, 0.26f, 0.24f);
+                            var hc = head.GetComponent<Collider>();
+                            if (hc != null) DestroySafe(hc);
+                            var hmr = head.GetComponent<MeshRenderer>();
+                            hmr.sharedMaterial = skMat;
+                            hmr.shadowCastingMode = ShadowCastingMode.Off;
+                        }
+                    }
+                }
+            }
+
+            // 2. Baseline Courtside Plush Mascots (Giant Teddy Bear on screen-left (+X), White Bunny on screen-right (-X), matches web_theater90s.png)
+            Material teddyBrown = MakeMat(new Color(0.68f, 0.52f, 0.34f), 0.02f, 0.18f);
+            Material teddyBelly = MakeMat(new Color(0.84f, 0.72f, 0.54f), 0.02f, 0.18f);
+            Material teddyVest = MakeMat(new Color(0.26f, 0.20f, 0.44f), 0.04f, 0.22f);
+            BuildCourtsidePlushMascot(theaterVipAndPropsGroup.transform, "CourtsideTeddyMascot", new Vector3(5.85f, 0f, -10.35f), teddyBrown, teddyBelly, teddyVest, false);
+
+            Material bunnyWhite = MakeMat(new Color(0.86f, 0.85f, 0.80f), 0.02f, 0.20f);
+            Material bunnyBelly = MakeMat(new Color(0.95f, 0.92f, 0.86f), 0.02f, 0.20f);
+            Material bunnyAccent = MakeMat(new Color(0.32f, 0.42f, 0.56f), 0.04f, 0.22f);
+            BuildCourtsidePlushMascot(theaterVipAndPropsGroup.transform, "CourtsideBunnyMascot", new Vector3(-5.85f, 0f, -10.35f), bunnyWhite, bunnyBelly, bunnyAccent, true);
+
+            // 3. Baseline Courtside Photographers sitting along the aiBA CLASSIC board
+            Material camMat = MakeMat(HexColor(0x111318), 0.45f, 0.50f);
+            Material lensMat = MakeMat(HexColor(0x28384a), 0.70f, 0.80f);
+            float[] photoXs = { -3.9f, -2.1f, 2.2f, 4.0f };
+            for (int i = 0; i < photoXs.Length; i++)
+            {
+                float px = photoXs[i];
+                var pRoot = new GameObject($"CourtsidePhotographer_{i}");
+                pRoot.transform.SetParent(theaterVipAndPropsGroup.transform, false);
+                pRoot.transform.position = new Vector3(px, 0f, -10.42f);
+                CreateBox(pRoot.transform, "Seat", new Vector3(0f, 0.22f, 0f), new Vector3(0.38f, 0.44f, 0.36f), Quaternion.identity, pantsMat);
+                CreateBox(pRoot.transform, "Torso", new Vector3(0f, 0.62f, 0f), new Vector3(0.36f, 0.48f, 0.26f), Quaternion.identity, vipJackets[(i + 2) % vipJackets.Length]);
+                CreateBox(pRoot.transform, "Head", new Vector3(0f, 0.98f, 0.03f), new Vector3(0.22f, 0.24f, 0.22f), Quaternion.identity, skins[i % skins.Length]);
+                CreateBox(pRoot.transform, "CameraBody", new Vector3(0.10f, 0.86f, 0.22f), new Vector3(0.16f, 0.14f, 0.16f), Quaternion.identity, camMat);
+                CreateBox(pRoot.transform, "TeleLens", new Vector3(0.10f, 0.86f, 0.38f), new Vector3(0.09f, 0.09f, 0.26f), Quaternion.identity, lensMat);
+            }
+        }
+
+        private static void BuildCourtsidePlushMascot(Transform parent, string name, Vector3 pos, Material bodyMat, Material bellyMat, Material vestMat, bool longEars)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+
+            void AddSphere(string n, Vector3 p, Vector3 s, Material m)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                g.name = n;
+                g.transform.SetParent(root.transform, false);
+                g.transform.localPosition = p;
+                g.transform.localScale = s;
+                var c = g.GetComponent<Collider>();
+                if (c != null) DestroySafe(c);
+                var r = g.GetComponent<MeshRenderer>();
+                r.sharedMaterial = m;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            AddSphere("Body", new Vector3(0f, 0.48f, 0f), new Vector3(0.68f, 0.72f, 0.58f), bodyMat);
+            AddSphere("Belly", new Vector3(0f, 0.46f, 0.20f), new Vector3(0.46f, 0.48f, 0.28f), bellyMat);
+            AddSphere("Vest", new Vector3(0f, 0.62f, 0.02f), new Vector3(0.66f, 0.34f, 0.56f), vestMat);
+            AddSphere("Head", new Vector3(0f, 1.02f, 0.02f), new Vector3(0.56f, 0.52f, 0.52f), bodyMat);
+            AddSphere("Snout", new Vector3(0f, 0.96f, 0.24f), new Vector3(0.24f, 0.18f, 0.18f), bellyMat);
+            AddSphere("LegL", new Vector3(-0.26f, 0.18f, 0.34f), new Vector3(0.26f, 0.24f, 0.46f), bodyMat);
+            AddSphere("LegR", new Vector3(0.26f, 0.18f, 0.34f), new Vector3(0.26f, 0.24f, 0.46f), bodyMat);
+            AddSphere("ArmL", new Vector3(-0.38f, 0.56f, 0.12f), new Vector3(0.22f, 0.36f, 0.24f), bodyMat);
+            AddSphere("ArmR", new Vector3(0.38f, 0.56f, 0.12f), new Vector3(0.22f, 0.36f, 0.24f), bodyMat);
+
+            if (longEars)
+            {
+                AddSphere("EarL", new Vector3(-0.18f, 1.38f, 0f), new Vector3(0.14f, 0.38f, 0.12f), bodyMat);
+                AddSphere("EarR", new Vector3(0.18f, 1.38f, 0f), new Vector3(0.14f, 0.38f, 0.12f), bodyMat);
+            }
+            else
+            {
+                AddSphere("EarL", new Vector3(-0.22f, 1.24f, 0f), new Vector3(0.18f, 0.18f, 0.12f), bodyMat);
+                AddSphere("EarR", new Vector3(0.22f, 1.24f, 0f), new Vector3(0.18f, 0.18f, 0.12f), bodyMat);
+            }
+        }
+
+        private void BuildTheaterDenseUpperCrowd()
+        {
+            theaterUpperCrowdGroup = new GameObject("TheaterDenseUpperBowl");
+            theaterUpperCrowdGroup.transform.SetParent(arenaRoot, false);
+
+            Material upperConcrete = MakeMat(new Color(0.08f, 0.10f, 0.14f), 0.08f, 0.16f);
+            Vector3 bowlCenter = new Vector3(0f, 0f, -1.8f);
+            int segs = 18;
+            float startDeg = -104f;
+            float endDeg = 104f;
+
+            // Extend stadium bowl from tier 9..13 so the packed crowd fills the upper dark haze cleanly (matches web_theater90s.png)
+            for (int tier = 9; tier < 14; tier++)
+            {
+                float r = 13.4f + tier * 0.96f;
+                float h = 0.85f + tier * 0.58f;
+                for (int s = 0; s < segs; s++)
+                {
+                    float a0 = Mathf.Lerp(startDeg, endDeg, s / (float)segs);
+                    float a1 = Mathf.Lerp(startDeg, endDeg, (s + 1) / (float)segs);
+                    float aMid = (a0 + a1) * 0.5f;
+                    float segW = 2f * r * Mathf.Sin((a1 - a0) * 0.5f * Mathf.Deg2Rad) + 0.26f;
+                    CreateBox(theaterUpperCrowdGroup.transform, $"UpperBowl_T{tier}_{s}", BowlPoint(bowlCenter, r, aMid, h * 0.5f),
+                        new Vector3(segW, h, 1.06f), Quaternion.Euler(0f, -aMid, 0f), upperConcrete);
+                }
+            }
+
+            if (crowdBatches.Count == 0 || spectatorMesh == null) return;
+            bool useEditFallback = !Application.isPlaying;
+            int seed = 1996;
+            for (int tier = 8; tier < 13; tier++)
+            {
+                float r = 13.25f + tier * 0.96f;
+                float y = 0.85f + tier * 0.58f;
+                int seatsInTier = 58 + tier * 4;
+                for (int s = 0; s < seatsInTier; s++)
+                {
+                    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                    if ((seed % 14) == 0) continue;
+                    float deg = Mathf.Lerp(-100f, 100f, s / (float)(seatsInTier - 1));
+                    Vector3 seatPos = BowlPoint(bowlCenter, r, deg, y);
+                    Quaternion faceCourt = Quaternion.Euler(0f, -deg + ((seed % 10) - 5), 0f);
+                    float scaleJitter = 0.92f + (seed % 16) * 0.01f;
+                    int colorIdx = seed % crowdBatches.Count;
+                    Quaternion finalRot = faceCourt * spectatorMeshRotOffset;
+                    Vector3 finalPos = seatPos + faceCourt * (spectatorMeshPivotOffset * scaleJitter);
+
+                    crowdBatches[colorIdx].baseMatrices.Add(Matrix4x4.TRS(finalPos, finalRot, Vector3.one * (spectatorMeshScale * scaleJitter)));
+                    crowdBatches[colorIdx].phases.Add((seed % 1000) * 0.01f);
+
+                    if (useEditFallback)
+                    {
+                        var g = new GameObject("UpperSpec");
+                        g.transform.SetParent(theaterUpperCrowdGroup.transform, false);
+                        g.transform.SetPositionAndRotation(finalPos, finalRot);
+                        g.transform.localScale = Vector3.one * (spectatorMeshScale * scaleJitter);
+                        g.AddComponent<MeshFilter>().sharedMesh = spectatorMesh;
+                        var mr = g.AddComponent<MeshRenderer>();
+                        mr.sharedMaterial = crowdBatches[colorIdx].material;
+                        mr.shadowCastingMode = ShadowCastingMode.Off;
+                    }
+                }
+            }
+
+            for (int b = 0; b < crowdBatches.Count; b++)
+                crowdBatches[b].runtimeMatrices = crowdBatches[b].baseMatrices.ToArray();
         }
 
         private void BuildTheaterDustMotes(Transform parent)
@@ -738,13 +1117,13 @@ namespace AiBA.Presentation
             {
                 float r = 13.25f + tier * 0.96f;
                 float y = 0.85f + tier * 0.58f;
-                int seatsInTier = 36 + tier * 4;
+                int seatsInTier = 52 + tier * 5;
                 for (int s = 0; s < seatsInTier; s++)
                 {
                     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-                    if ((seed % 10) == 0) continue;
-                    float deg = Mathf.Lerp(-98f, 98f, s / (float)(seatsInTier - 1));
-                    if (tier <= 1 && Mathf.Abs(deg) < 5.5f) continue;
+                    if ((seed % 14) == 0) continue;
+                    float deg = Mathf.Lerp(-100f, 100f, s / (float)(seatsInTier - 1));
+                    if (tier <= 1 && Mathf.Abs(deg) < 5.0f) continue;
 
                     Vector3 seatPos = BowlPoint(bowlCenter, r, deg, y);
                     Quaternion faceCourt = Quaternion.Euler(0f, -deg + ((seed % 12) - 6), 0f);
@@ -760,7 +1139,7 @@ namespace AiBA.Presentation
                         crowdBatches[colorIdx].baseMatrices.Add(m);
                         crowdBatches[colorIdx].phases.Add(phase);
 
-                        if (useEditFallback && (s % 2 == 0 || tier <= 2))
+                        if (useEditFallback)
                         {
                             var g = new GameObject("Spec");
                             g.transform.SetParent(crowdContainer.transform, false);

@@ -121,7 +121,7 @@ namespace AiBA.Presentation
             var session = liveDriver != null ? liveDriver.Session : null;
             bool inMenu = liveDriver == null || liveDriver.IsInMenu;
             bool isResult = liveDriver != null && liveDriver.IsResultVisible;
-            bool isPaused = session != null && !inMenu && !isResult && session.Current.paused;
+            bool isPaused = liveDriver != null && !inMenu && !isResult && liveDriver.IsGameplayPaused;
 
             int level = session != null && !inMenu ? session.Current.level : 1;
             int totalScore = session != null && !inMenu ? session.Current.totalScore : 0;
@@ -147,7 +147,7 @@ namespace AiBA.Presentation
                     GameModeKind.FreePractice => AiBALocalization.T("mode.practice"),
                     GameModeKind.Panoramic => $"{AiBALocalization.T("mode.panoramic")} · {session.Panoramic.CurrentAngleDeg:+0;-0;0}°",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
-                        ? $"{lastShotController.ActiveChallengeTitle} · {lastShotController.Session.HomeScore}:{lastShotController.Session.AwayScore}"
+                        ? $"{lastShotController.ActiveChallengeTitle} · {lastShotController.HomeScore}:{lastShotController.AwayScore}"
                         : AiBALocalization.T("mode.lastshot"),
                     _ => $"RACK RUSH · L{level}"
                 };
@@ -159,14 +159,14 @@ namespace AiBA.Presentation
                     GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
                     GameModeKind.Panoramic => $"{session.ActiveSpotLabel} · Gain {session.Panoramic.Gain:F1}x",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
-                        ? $"{lastShotController.Session.Phase} · {lastShotController.Session.RemainingClockSeconds:F2}s"
+                        ? $"{lastShotController.Phase} · {lastShotController.RemainingClockSeconds:F2}s"
                         : "5v5 Clutch Play",
                     _ => $"Level {levelScore} / {levelTarget}"
                 };
                 string timerText = (activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.Panoramic)
                     ? "FREE"
                     : (activeMode == GameModeKind.LastShot && lastShotController != null && lastShotController.Session != null
-                        ? $"{lastShotController.Session.RemainingClockSeconds:F2}"
+                        ? $"{lastShotController.RemainingClockSeconds:F2}"
                         : $"{timerSec:F1}");
 
                 GUI.Label(new Rect(safeGui.x + pad, topY, 220 * scale, 26 * scale), modeHeader, headerStyle);
@@ -176,9 +176,9 @@ namespace AiBA.Presentation
 
                 float pauseBtnW = 48 * scale;
                 var rightHeader = new GUIStyle(headerStyle) { alignment = TextAnchor.UpperRight };
-                string rightStat = activeMode == GameModeKind.FreePractice
-                    ? $"{session.Makes}/{session.Attempts}"
-                    : $"{totalScore} PTS";
+                string rightStat = activeMode == GameModeKind.LastShot && lastShotController != null
+                    ? $"{lastShotController.HomeScore}:{lastShotController.AwayScore}"
+                    : activeMode == GameModeKind.FreePractice ? $"{session.Makes}/{session.Attempts}" : $"{totalScore} PTS";
                 GUI.Label(new Rect(safeGui.xMax - pad - pauseBtnW - 120 * scale, topY, 114 * scale, 26 * scale),
                     rightStat, rightHeader);
 
@@ -391,7 +391,6 @@ namespace AiBA.Presentation
                         if (activeMode == GameModeKind.LastShot)
                         {
                             EnsureLastShotController();
-                            lastShotController.BeginChallenge(0);
                         }
                         else
                         {
@@ -404,7 +403,10 @@ namespace AiBA.Presentation
             // Pause Overlay
             else if (isPaused && liveDriver != null && commandAdapter != null)
             {
-                DrawModalCard(safeGui, scale, "PAUSED", $"Score: {totalScore} PTS  |  Time: {timerSec:F1}s", btnStyle,
+                string pausedHeadline = activeMode == GameModeKind.LastShot && lastShotController != null
+                    ? $"Score: {lastShotController.HomeScore}:{lastShotController.AwayScore}  |  Time: {lastShotController.RemainingClockSeconds:F1}s"
+                    : $"Score: {totalScore} PTS  |  Time: {timerSec:F1}s";
+                DrawModalCard(safeGui, scale, "PAUSED", pausedHeadline, btnStyle,
                     ("Resume", () => commandAdapter.RequestResume()),
                     ("Retry Run", () => liveDriver.RetryInteractiveRun()),
                     ("Quit to Menu", () => liveDriver.QuitToMenu()));
@@ -414,13 +416,16 @@ namespace AiBA.Presentation
             {
                 var persistence = PersistenceLeaderboardBridge.Current;
                 var lastSyncReceipt = liveDriver.LastSyncReceipt;
-                bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
+                bool isLastShot = activeMode == GameModeKind.LastShot;
+                bool passed = isLastShot ? lastShotController != null && lastShotController.IsWinner :
+                    session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
                 float acc = session.Attempts > 0 ? (session.Makes * 100f) / session.Attempts : 0f;
                 string title = activeMode switch
                 {
                     GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
                     GameModeKind.PercentBattle => passed ? "BATTLE VICTORY!" : "CPU REACHED 100",
                     GameModeKind.ThreePointContest => passed ? "CONTEST WINNER" : "CONTEST COMPLETE",
+                    GameModeKind.LastShot => passed ? "GAME WINNER!" : "LAST SHOT COMPLETE",
                     _ => passed ? "LEVEL CLEAR" : "RUN COMPLETE"
                 };
                 var profile = persistence.GetProfile();
@@ -436,17 +441,21 @@ namespace AiBA.Presentation
                     GameModeKind.RackRushSpeed100 => $"Score: {totalScore} PTS · Time: {session.ElapsedTicks / 60f:F1}s",
                     GameModeKind.PercentBattle => $"Final Score: YOU {totalScore} : {session.OpponentScore} CPU ({session.ElapsedTicks / 60f:F1}s)",
                     GameModeKind.ThreePointContest => $"Score: {totalScore} / 34 PTS (Target {levelTarget})",
+                    GameModeKind.LastShot => lastShotController != null
+                        ? $"Final Score: {lastShotController.HomeScore} : {lastShotController.AwayScore} · {lastShotController.RemainingClockSeconds:F2}s"
+                        : "Last Shot complete",
                     _ => $"Final Score: {totalScore} PTS (Target {levelTarget})"
                 };
-                string summary = $"{headline}\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
+                string summary = isLastShot ? $"{headline}{replayNote}" :
+                    $"{headline}\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
                 var buttons = new System.Collections.Generic.List<(string label, System.Action action)>();
                 if (replayBridge != null && replayBridge.ShowReplayAction)
                 {
                     buttons.Add((replayBridge.ReplayActionLabel, () => replayBridge.ReplayAction(Camera.main, presenter?.FlightBallTransform)));
                     if (replayBridge.CanToggleCameraPip) buttons.Add((replayBridge.PipToggleLabel, replayBridge.ToggleCameraPip));
                 }
-                if ((profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null) ||
-                    lastSyncReceipt.state == SubmissionSyncState.Failed)
+                if (!isLastShot && ((profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null) ||
+                    lastSyncReceipt.state == SubmissionSyncState.Failed))
                 {
                     buttons.Add(("Retry Score Sync", liveDriver.RetryScoreSync));
                 }

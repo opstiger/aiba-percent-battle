@@ -1,5 +1,6 @@
 using AiBA.Bootstrap;
 using AiBA.Contracts;
+using AiBA.Runtime;
 using UnityEngine;
 
 namespace AiBA.Presentation
@@ -14,9 +15,15 @@ namespace AiBA.Presentation
         private const string MutePrefKey = "aiba_ios_audio_muted";
 
         private TrainingGymRackRushDriver liveDriver;
+        private VenuePresetManager venueManager;
+        private VenuePresetKind lastVenueId = VenuePresetKind.Indoor;
         private AudioSource bgmSource;
         private AudioSource ambienceSource;
         private AudioSource sfxSource;
+        private float venueAmbienceVolume = 0.22f;
+        private float venueSfxPitch = 1.0f;
+        private float venueCheerGain = 0.55f;
+        private bool suppressAmbientInVacuum;
 
         private AudioClip menuBgm;
         private AudioClip crowdLoop;
@@ -65,7 +72,9 @@ namespace AiBA.Presentation
         private void Start()
         {
             liveDriver = FindFirstObjectByType<TrainingGymRackRushDriver>();
+            venueManager = FindFirstObjectByType<VenuePresetManager>();
             TrySubscribe();
+            SyncVenueAudioProfile(force: true);
             UpdateMusicState();
         }
 
@@ -103,6 +112,7 @@ namespace AiBA.Presentation
 
         private void Update()
         {
+            SyncVenueAudioProfile(force: false);
             if (liveDriver == null) return;
             bool inMenu = liveDriver.IsInMenu;
             if (inMenu != wasInMenu)
@@ -110,6 +120,46 @@ namespace AiBA.Presentation
                 wasInMenu = inMenu;
                 UpdateMusicState();
                 if (!inMenu) PlayOneShot(startWhistle, 0.65f);
+            }
+        }
+
+        private void SyncVenueAudioProfile(bool force)
+        {
+            if (venueManager == null) return;
+            if (!force && venueManager.ActiveVenue == lastVenueId) return;
+            lastVenueId = venueManager.ActiveVenue;
+
+            var profile = VenueAudioProfile.ForVenue(lastVenueId);
+            suppressAmbientInVacuum = profile.SuppressAmbientInVacuum;
+            if (lastVenueId == VenuePresetKind.Theater90s)
+            {
+                // 90s retro broadcast arena: fuller packed-bowl crowd murmur, slightly warm analog pitch, bigger cheer
+                venueAmbienceVolume = 0.34f;
+                venueSfxPitch = 0.96f;
+                venueCheerGain = 0.68f;
+            }
+            else if (suppressAmbientInVacuum)
+            {
+                venueAmbienceVolume = 0f;
+                venueSfxPitch = 0.88f;
+                venueCheerGain = 0.12f;
+            }
+            else
+            {
+                venueAmbienceVolume = Mathf.Clamp(profile.AmbientVolume, 0.08f, 0.38f);
+                venueSfxPitch = profile.UsesChainNetSfx ? 1.05f : 1.0f;
+                venueCheerGain = profile.Ambient == VenueAmbientKind.IndoorArena ? 0.58f : 0.42f;
+            }
+
+            if (ambienceSource != null)
+            {
+                ambienceSource.volume = venueAmbienceVolume;
+                ambienceSource.pitch = lastVenueId == VenuePresetKind.Theater90s ? 0.97f : 1.0f;
+                if (suppressAmbientInVacuum && ambienceSource.isPlaying) ambienceSource.Stop();
+            }
+            if (sfxSource != null)
+            {
+                sfxSource.pitch = venueSfxPitch;
             }
         }
 
@@ -154,7 +204,7 @@ namespace AiBA.Presentation
                     {
                         AudioClip swish = (swishToggle++ % 2 == 0 ? swish1 : swish2) ?? swish1;
                         PlayOneShot(swish, 0.90f);
-                        PlayOneShot(crowdCheer, 0.55f);
+                        PlayOneShot(crowdCheer, venueCheerGain);
                         TriggerHaptic(light: false);
                     }
                     else
@@ -221,9 +271,8 @@ namespace AiBA.Presentation
 
         private static void TriggerHaptic(bool light)
         {
-#if UNITY_IOS && !UNITY_EDITOR
-            if (!light) Handheld.Vibrate();
-#endif
+            if (Application.isBatchMode) return;
+            IosHapticsBridge.Trigger(light ? HapticCueKind.SweetSpotTick : HapticCueKind.SwishSuccess);
         }
 
         private AudioSource CreateSource(string childName, bool loop, float volume)
