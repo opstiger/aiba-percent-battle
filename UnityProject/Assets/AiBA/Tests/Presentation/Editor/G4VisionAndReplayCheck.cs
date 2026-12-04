@@ -123,6 +123,24 @@ namespace AiBA.Tests.Presentation
             model.ApplySample(new VisionTelemetrySample { state = VisionSessionState.TrackingLost, trackingConfidence01 = 0f });
             Require(model.IsForceExpanded && !model.IsPanelCollapsed && !model.ShouldExportCameraPip,
                 "TrackingLost must auto-expand panel");
+
+            model.ApplySample(new VisionTelemetrySample
+            {
+                state = VisionSessionState.TrackingActive,
+                motionPhase = VisionMotionPhase.Ready,
+                trackingConfidence01 = 0.94f,
+                skeletonPoints = sampleSkeleton
+            });
+            Require(model.IsPanelCollapsed && !model.IsForceExpanded && model.ShouldExportSkeleton &&
+                !model.ShouldExportCameraPip && model.MotionPhase == VisionMotionPhase.Ready,
+                "reacquiring hands must restore tracking and the preferred panel without reporting a shot");
+
+            model.ApplySample(new VisionTelemetrySample { state = VisionSessionState.PermissionDenied });
+            Require(model.IsForceExpanded && !model.ShouldExportCameraPip,
+                "permission denial after tracking must disable the preview and show recovery guidance");
+            model.TriggerTouchFallback();
+            Require(model.State == VisionSessionState.TouchFallback && model.TrackingConfidence01 == 0f,
+                "touch fallback must clear tracking confidence after permission loss");
         }
 
         private static void VerifyUni05ReplayAndExportContract()

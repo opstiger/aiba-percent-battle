@@ -244,17 +244,54 @@ namespace AiBA.Tests.Integration
             {
                 Require(replay.ShowReplayAction && replay.ReplayActionLabel == "Export Video",
                     "the live result page must expose the video action before the encoder is created");
-                replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
-                replay.SendMessage("Update");
-                Require(sink.WriteAttempts == 1 && !sink.ReceivedFrame && replay.ReplayActionLabel == "Cancel Export",
+                void PressReplayAction() => replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
+                void AdvanceExport() => replay.SendMessage("Update");
+
+                PressReplayAction();
+                AdvanceExport();
+                Require(sink.WriteAttempts == 1 && sink.EncodedFrames == 0 && replay.ReplayActionLabel == "Cancel Export",
                     "a temporarily busy writer must leave the export running");
-                replay.SendMessage("Update");
-                Require(sink.ReceivedFrame && sink.WriteAttempts == 2,
+                AdvanceExport();
+                Require(sink.EncodedFrames == 1 && sink.WriteAttempts == 2,
                     "the writer must receive the same RGBA frame after becoming ready");
-                replay.CancelExport();
-                Require(sink.Canceled && replay.ReplayActionLabel == "Export Video",
-                    "canceling must return the result control to its initial state");
-                Debug.Log("[AiBA][NAT-02] PASS live result action, RGBA write retry and cancellation");
+
+                PressReplayAction();
+                Require(!sink.Active && replay.ReplayActionLabel == "Export Video",
+                    "Cancel Export must release the writer and offer another export");
+
+                PressReplayAction();
+                AdvanceExport();
+                replay.SendMessage("OnApplicationPause", true);
+                replay.SendMessage("OnApplicationPause", false);
+                Require(!sink.Active && replay.ReplayActionLabel == "Export Video",
+                    "backgrounding during export must release the writer and permit a foreground retry");
+
+                sink.FailNextFrame = true;
+                PressReplayAction();
+                AdvanceExport();
+                AdvanceExport();
+                Require(!sink.Active && replay.LastExportStatus == sink.LastWriteError &&
+                    replay.ReplayActionLabel == "Export Video", "a write failure must show the encoder error and permit a retry");
+
+                PressReplayAction();
+                for (int step = 0; step < 150 && replay.ReplayActionLabel == "Cancel Export"; step++) AdvanceExport();
+                Require(replay.ReplayActionLabel == "Share Video" && sink.EncodedFrames > 0 && !sink.Active,
+                    "a retry must finish encoding and expose the share action");
+
+                PressReplayAction();
+                PressReplayAction();
+                Require(sink.ShareRequests == 1 && sink.ShareState == 1,
+                    "a pending share sheet must block duplicate requests");
+                sink.ShareState = 3;
+                AdvanceExport();
+                Require(replay.LastExportStatus == "Share canceled." && replay.ReplayActionLabel == "Share Video",
+                    "dismissing the share sheet must preserve the completed clip");
+                PressReplayAction();
+                Require(sink.ShareRequests == 2, "sharing must be available again after dismissal");
+                sink.ShareState = 2;
+                AdvanceExport();
+                Require(replay.LastExportStatus == "Replay shared.", "a completed share must update the result page");
+                Debug.Log("[AiBA][NAT-02] PASS live result: encoder retry, cancel, background, restart, share dismissal and reopen");
             }
             finally
             {
@@ -265,31 +302,58 @@ namespace AiBA.Tests.Integration
 
         private sealed class ResultVideoProbe : IReplayStreamingExportSink
         {
-            public bool ReceivedFrame { get; private set; }
-            public bool Canceled { get; private set; }
+            private const string ClipPath = "mock://replay.mp4";
+            public bool Active { get; private set; }
+            public bool FailNextFrame { get; set; }
             public int WriteAttempts { get; private set; }
-            public string LastWriteError => null;
+            public int EncodedFrames { get; private set; }
+            public int ShareRequests { get; private set; }
+            public int ShareState { get; set; }
+            public string LastWriteError => "Video encoder error 5 at frame 1.";
 
-            public bool BeginExport(ExportSessionSpec spec) => spec.width == 432 && spec.height == 768;
+            public bool BeginExport(ExportSessionSpec spec)
+            {
+                if (Active || spec.width != 432 || spec.height != 768) return false;
+                Active = true;
+                WriteAttempts = 0;
+                EncodedFrames = 0;
+                return true;
+            }
+
             public ReplayWriteResult WriteVideoFrame(int index, Texture2D frame, bool pipWasIncluded)
             {
                 WriteAttempts++;
                 if (WriteAttempts == 1) return ReplayWriteResult.Busy;
-                ReceivedFrame = index == 0 && frame != null && frame.format == TextureFormat.RGBA32 &&
-                    frame.GetRawTextureData<byte>().Length == 432 * 768 * 4 && !pipWasIncluded;
-                return ReceivedFrame ? ReplayWriteResult.Accepted : ReplayWriteResult.Failed;
+                if (FailNextFrame)
+                {
+                    FailNextFrame = false;
+                    return ReplayWriteResult.Failed;
+                }
+                if (!Active || index != EncodedFrames || frame == null || frame.format != TextureFormat.RGBA32 ||
+                    frame.GetRawTextureData<byte>().Length != 432 * 768 * 4 || pipWasIncluded) return ReplayWriteResult.Failed;
+                EncodedFrames++;
+                return ReplayWriteResult.Accepted;
             }
 
-            public ReplayWriteResult WriteAudioSamples(float[] pcm, int sampleFrames) =>
-                sampleFrames > 0 ? ReplayWriteResult.Accepted : ReplayWriteResult.Failed;
+            public ReplayWriteResult WriteAudioSamples(float[] pcm, int sampleFrames) => throw new NotSupportedException();
             public bool SubmitVideoFrame(int index, double pts, Texture2D frame, bool pip, bool skeleton) => throw new NotSupportedException();
             public bool SubmitAudioSamples(float[] pcm, int frames, double pts) => throw new NotSupportedException();
             public ExportResult EndExport() => throw new NotSupportedException();
-            public bool BeginFinishing() => throw new NotSupportedException();
-            public bool TryGetResult(out ExportResult result) => throw new NotSupportedException();
-            public void CancelExport() => Canceled = true;
-            public bool ShareFile(string path) => throw new NotSupportedException();
-            public int ShareState => 0;
+            public bool BeginFinishing() => Active && EncodedFrames > 0;
+            public bool TryGetResult(out ExportResult result)
+            {
+                Active = false;
+                result = new ExportResult { outcome = ExportOutcome.Succeeded, outputFilePath = ClipPath };
+                return true;
+            }
+            public void CancelExport() => Active = false;
+            public bool ShareFile(string path)
+            {
+                if (path != ClipPath) return false;
+                ShareRequests++;
+                ShareState = 1;
+                return true;
+            }
         }
 
         private static void VerifyAssistant(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
