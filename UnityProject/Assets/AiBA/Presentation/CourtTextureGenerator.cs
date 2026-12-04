@@ -457,6 +457,74 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-places.js rainyCourt (Kyoto Rain Alley):
+        /// Wet teal-slate court (#35565b), deeper slate key (#263f48), soft cream-beige lines (#bcb99e),
+        /// subtle dark rain-puddle mottling & damp asphalt grain.
+        /// </summary>
+        public static Texture2D GenerateRainyCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x5573a19du);
+
+            var fieldCol = new Color32(53, 86, 91, 255); // #35565b
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Deeper rain-soaked slate key (#263f48)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 38, 63, 72, 0.96f);
+
+            // Rain puddles & damp mottling
+            for (int i = 0; i < 65; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.1f + rng.Next() * 3.0f) * pxPerMeterX;
+                bool dark = rng.Next() < 0.65f;
+                BlendRadial(buf, cx, cy, rad, dark ? (byte)28 : (byte)96, dark ? (byte)46 : (byte)116, dark ? (byte)50 : (byte)120, 0.09f + rng.Next() * 0.08f);
+            }
+
+            // Soft muted cream-beige court markings (#bcb99e)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 188, 185, 158, 0.90f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 188, 185, 158, 0.86f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 188, 185, 158, 0.86f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 188, 185, 158, 0.90f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 188, 185, 158, 0.90f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 188, 185, 158, 0.72f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 188, 185, 158, 0.86f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 188, 185, 158, 0.90f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 188, 185, 158, 0.90f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 188, 185, 158, 0.90f, false);
+
+            for (int i = 0; i < 24000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.52f;
+                BlendPixel(buf, px, py, light ? (byte)130 : (byte)22, light ? (byte)146 : (byte)32, light ? (byte)150 : (byte)36, 0.08f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-places.js beachSunset court:
         /// Vice Beach teal-slate field (#294152), hot flamingo-coral key (#db5478),
         /// Caribbean turquoise FT circle (#38929c), warm cream lines (#faf0dc) + asphalt grain.

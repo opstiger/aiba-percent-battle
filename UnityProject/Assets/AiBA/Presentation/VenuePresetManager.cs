@@ -11,7 +11,8 @@ namespace AiBA.Presentation
         TokyoRooftop = 3,
         ShonanCoast = 4,
         BeachSunset = 5,
-        LunarCrater = 6
+        LunarCrater = 6,
+        RainyCourt = 7
     }
 
     /// <summary>
@@ -40,6 +41,7 @@ namespace AiBA.Presentation
             VenuePresetKind.ShonanCoast => "Shonan Coast",
             VenuePresetKind.BeachSunset => "Vice Beach Sunset",
             VenuePresetKind.LunarCrater => "Lunar Crater",
+            VenuePresetKind.RainyCourt => "Kyoto Rain Alley",
             _ => "Indoor Arena"
         };
 
@@ -63,6 +65,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.MedCliff => VenuePresetKind.ShonanCoast,
                 VenuePresetKind.ShonanCoast => VenuePresetKind.BeachSunset,
                 VenuePresetKind.BeachSunset => VenuePresetKind.LunarCrater,
+                VenuePresetKind.LunarCrater => VenuePresetKind.RainyCourt,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -124,6 +127,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.LunarCrater:
                     BuildLunarCraterVenue();
+                    break;
+                case VenuePresetKind.RainyCourt:
+                    BuildRainyCourtVenue();
                     break;
             }
         }
@@ -841,6 +847,309 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildRainyCourtVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1139-1144 + src/rendering/world-places.js rainTown(s, b)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x758690);
+            RenderSettings.fogStartDistance = 5f;
+            RenderSettings.fogEndDistance = 64f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x9db6c4) * 0.56f;
+            RenderSettings.ambientEquatorColor = HexColor(0xdce8ee) * 0.42f;
+            RenderSettings.ambientGroundColor = HexColor(0x405347) * 0.48f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x657987);
+                mainCam.farClipPlane = 240f;
+            }
+
+            // Soft diffused overcast rain light (environments.js:1143, X negated for Unity)
+            Vector3 sunPos = new Vector3(10f, 18f, 10f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xc5d5dc);
+                    sun.intensity = 0.68f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.34f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x9db6c4);
+                    fill.intensity = 0.25f;
+                }
+            }
+
+            // Wet Kyoto teal-slate court (#35565b) with wet clearcoat sheen (roughness 0.62 -> smoothness 0.42)
+            Texture2D courtTex = CourtTextureGenerator.GenerateRainyCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.06f, 0.42f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x545d60), 0.04f, 0.36f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_RainyCourt_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Overcast Kyoto Rain Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "KyotoRainSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 200f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // KY Palette (world-places.js:1384-1389)
+            Material[] kyWall =
+            {
+                MakeMat(HexColor(0xb0a894), 0f, 0.08f),
+                MakeMat(HexColor(0xa2997f), 0f, 0.08f),
+                MakeMat(HexColor(0xbdb49e), 0f, 0.08f),
+                MakeMat(HexColor(0x968d7a), 0f, 0.08f),
+                MakeMat(HexColor(0xb5a993), 0f, 0.08f)
+            };
+            Material[] kyWood =
+            {
+                MakeMat(HexColor(0x4a382a), 0f, 0.14f),
+                MakeMat(HexColor(0x553f2d), 0f, 0.14f),
+                MakeMat(HexColor(0x3d2e23), 0f, 0.14f),
+                MakeMat(HexColor(0x5e4632), 0f, 0.14f)
+            };
+            Material[] kyTile =
+            {
+                MakeMat(HexColor(0x38444a), 0.08f, 0.34f),
+                MakeMat(HexColor(0x313c42), 0.08f, 0.34f),
+                MakeMat(HexColor(0x414d52), 0.08f, 0.34f)
+            };
+            Material kyBase = MakeMat(HexColor(0x4b4943), 0f, 0.14f);
+            Material darkWin = MakeMat(HexColor(0x24211d), 0.05f, 0.20f);
+            Material warmGlow = MakeEmissiveMat(HexColor(0xd79a55), HexColor(0xc59457) * 0.72f);
+            Material warmPuddle = MakeEmissiveMat(HexColor(0x6d5230), HexColor(0x6d5230) * 0.30f);
+            Material norenRed = MakeMat(HexColor(0x8a3f34), 0f, 0.10f);
+
+            // 2) Wet Asphalt Base, Rain Gutters, Curbs & Raised Eave Sidewalks (world-places.js:1462-1472)
+            CreateBox(customVenueRoot.transform, "WetAsphaltBase", new Vector3(0f, -0.14f, 2f), new Vector3(132f, 0.12f, 140f), MakeMat(HexColor(0x4a514d), 0.04f, 0.32f));
+            Material gutterMat = MakeMat(HexColor(0x2c3639), 0.08f, 0.55f);
+            Material curbMat = MakeMat(HexColor(0x7c7d74), 0f, 0.18f);
+            Material wetWalkMat = MakeMat(HexColor(0x62675f), 0.03f, 0.36f);
+            Material dryWalkMat = MakeMat(HexColor(0x77766a), 0f, 0.12f);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                CreateBox(customVenueRoot.transform, $"RainGutter_{side}", new Vector3(side * 11.32f, -0.02f, 5.6f), new Vector3(0.62f, 0.10f, 44f), gutterMat);
+                CreateBox(customVenueRoot.transform, $"Curb_{side}", new Vector3(side * 11.75f, 0.05f, 5.6f), new Vector3(0.26f, 0.24f, 44f), curbMat);
+                CreateBox(customVenueRoot.transform, $"WetWalk_{side}", new Vector3(side * 12.15f, 0.06f, 5.6f), new Vector3(0.62f, 0.26f, 44f), wetWalkMat);
+                CreateBox(customVenueRoot.transform, $"DryWalk_{side}", new Vector3(side * 12.86f, 0.06f, 5.6f), new Vector3(0.86f, 0.26f, 44f), dryWalkMat);
+            }
+
+            // Helper to place a continuous Kyoto Machiya row
+            void BuildMachiya(Vector3 origin, float yawDeg, float lx, float w, int idx)
+            {
+                var unit = new GameObject($"Machiya_{idx}");
+                unit.transform.SetParent(customVenueRoot.transform, false);
+                unit.transform.position = origin;
+                unit.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+                bool two = idx % 3 != 1;
+                const float D = 6.8f;
+                float eave = 2.82f + (idx % 2) * 0.12f;
+                float wallH = two ? eave + 1.96f : eave + 0.5f;
+                float ridge = wallH + (two ? 1.0f : 0.72f);
+                Material wall = kyWall[idx % kyWall.Length];
+                Material wood = kyWood[idx % kyWood.Length];
+                Material tile = kyTile[idx % kyTile.Length];
+
+                CreateBox(unit.transform, "Wall", new Vector3(lx, wallH * 0.5f, -D * 0.5f), new Vector3(w, wallH, D), wall);
+                CreateBox(unit.transform, "BaseStone", new Vector3(lx, 0.17f, 0.10f), new Vector3(w, 0.34f, 0.46f), kyBase);
+                CreateBox(unit.transform, "Wainscot", new Vector3(lx, 0.82f, 0.05f), new Vector3(w, 1.30f, 0.12f), wood);
+                CreateBox(unit.transform, "Lintel", new Vector3(lx, eave - 0.22f, 0.04f), new Vector3(w, 0.20f, 0.14f), wood);
+                int bays = Mathf.Max(2, Mathf.RoundToInt(w / 1.5f));
+                for (int k = 0; k <= bays; k++)
+                    CreateBox(unit.transform, $"Post_{k}", new Vector3(lx - w * 0.5f + k * w / bays, 1.95f, 0.08f), new Vector3(0.13f, 1.96f, 0.17f), wood);
+                for (int k = 0; k < 3; k++)
+                    CreateBox(unit.transform, $"Rail_{k}", new Vector3(lx, 1.42f + k * 0.52f, 0.10f), new Vector3(w - 0.08f, 0.055f, 0.13f), wood);
+
+                if (two)
+                {
+                    var deepEave = CreateBox(unit.transform, "DeepEave", new Vector3(lx, eave + 0.30f, 1.04f), new Vector3(w + 0.10f, 0.16f, 2.2f), tile);
+                    deepEave.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+                    CreateBox(unit.transform, "EaveFascia", new Vector3(lx, eave + 0.04f, 2.08f), new Vector3(w + 0.10f, 0.22f, 0.15f), wood);
+                    // Mushiko-mado upper slatted windows
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float bx = lx - w * 0.2f + k * w * 0.4f;
+                        CreateBox(unit.transform, $"Mushiko_{k}", new Vector3(bx, wallH - 1.02f, 0.05f), new Vector3(w * 0.28f, 0.82f, 0.10f), darkWin);
+                        for (int j = 0; j < 4; j++)
+                            CreateBox(unit.transform, $"Slat_{k}_{j}", new Vector3(bx - w * 0.10f + j * w * 0.066f, wallH - 1.02f, 0.10f), new Vector3(0.045f, 0.82f, 0.07f), wall);
+                    }
+                    if (idx % 4 == 0)
+                        CreateBox(unit.transform, "WarmWin", new Vector3(lx, wallH - 1.02f, 0.13f), new Vector3(w * 0.24f, 0.70f, 0.05f), warmGlow);
+                }
+                float fd = 3.4f + (two ? 0f : 1.9f);
+                var roofF = CreateBox(unit.transform, "RoofFront", new Vector3(lx, ridge - fd * 0.167f, -3.4f + fd * 0.5f), new Vector3(w + 0.22f, 0.19f, fd), tile);
+                roofF.transform.localRotation = Quaternion.Euler(19f, 0f, 0f);
+                var roofB = CreateBox(unit.transform, "RoofBack", new Vector3(lx, ridge - 0.57f, -5.1f), new Vector3(w + 0.22f, 0.19f, 3.5f), tile);
+                roofB.transform.localRotation = Quaternion.Euler(-19f, 0f, 0f);
+                CreateBox(unit.transform, "Ridge", new Vector3(lx, ridge + 0.02f, -3.4f), new Vector3(w + 0.28f, 0.20f, 0.55f), tile);
+            }
+
+            // 3) Back Machiya Street (z = -16.4) + Corner Crimson Noren Shop right behind hoop + Narrow Alley
+            float[] backLeft = { -20.5f, -16.4f, -12.4f, -8.5f, -4.6f, -1.2f };
+            for (int i = 0; i < backLeft.Length; i++) BuildMachiya(new Vector3(0f, 0f, -16.4f), 0f, backLeft[i], 3.9f, i);
+            float[] backRight = { 7.4f, 11.4f, 15.6f };
+            for (int i = 0; i < backRight.Length; i++) BuildMachiya(new Vector3(0f, 0f, -16.4f), 0f, backRight[i], 4.1f, i + 9);
+
+            // Corner Noren Shop right behind the hoop (X negated from web cx = +1.65 -> -1.65, so it sits right-of-hoop like web_rainycourt.png!)
+            const float shopX = -1.65f, shopZ = -16.4f, shopW = 2.95f;
+            CreateBox(customVenueRoot.transform, "ShopBody", new Vector3(shopX, 2.9f, shopZ - 3.4f), new Vector3(shopW, 5.8f, 6.8f), kyWall[1]);
+            CreateBox(customVenueRoot.transform, "ShopOpen", new Vector3(shopX, 1.6f, shopZ + 0.07f), new Vector3(shopW - 0.42f, 3.2f, 0.10f), darkWin);
+            CreateBox(customVenueRoot.transform, "ShopWarm", new Vector3(shopX, 2.24f, shopZ + 0.16f), new Vector3(shopW - 0.66f, 1.5f, 0.06f), warmGlow);
+            CreateBox(customVenueRoot.transform, "ShopCounter", new Vector3(shopX, 0.90f, shopZ + 0.34f), new Vector3(shopW - 0.90f, 0.50f, 0.50f), warmGlow);
+            CreateBox(customVenueRoot.transform, "ShopPuddleGlow", new Vector3(shopX, 0.02f, shopZ + 1.50f), new Vector3(shopW - 0.30f, 0.05f, 2.6f), warmPuddle);
+            CreateBox(customVenueRoot.transform, "ShopNoren", new Vector3(shopX, 2.86f, shopZ + 0.50f), new Vector3(shopW - 0.24f, 0.66f, 1.2f), norenRed);
+            var shopAwning = CreateBox(customVenueRoot.transform, "ShopAwning", new Vector3(shopX, 3.42f, shopZ + 1.05f), new Vector3(shopW + 0.22f, 0.16f, 2.3f), kyTile[0]);
+            shopAwning.transform.rotation = Quaternion.Euler(12f, 0f, 0f);
+            CreateBox(customVenueRoot.transform, "ShopSign", new Vector3(shopX, 4.55f, shopZ + 0.06f), new Vector3(shopW, 0.86f, 0.18f), darkWin);
+            CreateBox(customVenueRoot.transform, "ShopLantern", new Vector3(shopX - 1.15f, 3.12f, shopZ + 0.42f), new Vector3(0.30f, 0.52f, 0.30f), warmGlow);
+
+            // 4) Left & Right Courtyard Machiya Rows (x = ±13.4)
+            float[] sideZs = { -13.5f, -9.5f, -5.5f, -1.5f, 2.5f, 6.5f, 10.5f };
+            for (int i = 0; i < sideZs.Length; i++)
+            {
+                BuildMachiya(new Vector3(13.4f, 0f, 0f), -90f, -sideZs[i], 4.0f, i + 17);
+                BuildMachiya(new Vector3(-13.4f, 0f, 0f), 90f, sideZs[i], 4.0f, i + 29);
+            }
+
+            // 5) Second & Third Tier Taller Kyoto Town Roofs behind court (fading into rain fog!)
+            var midBlocks = new (float x0, float x1, float h)[]
+            {
+                (-27f, -19.4f, 9.2f), (-19.4f, -12.3f, 11.0f), (-12.3f, -5.6f, 8.2f),
+                (-5.6f, 1.3f, 11.4f), (1.3f, 8.6f, 8.8f), (8.6f, 18f, 10.2f)
+            };
+            for (int i = 0; i < midBlocks.Length; i++)
+            {
+                var mb = midBlocks[i];
+                float cx = -(mb.x0 + mb.x1) * 0.5f;
+                float w = mb.x1 - mb.x0;
+                CreateBox(customVenueRoot.transform, $"KyMid_{i}", new Vector3(cx, mb.h * 0.5f, -29.8f), new Vector3(w, mb.h, 8.5f), kyWall[i % kyWall.Length]);
+                CreateBox(customVenueRoot.transform, $"KyMidRoof_{i}", new Vector3(cx, mb.h + 0.55f, -29.8f), new Vector3(w + 0.4f, 0.30f, 9.0f), kyTile[i % kyTile.Length]);
+            }
+
+            // 6) Warm Kyoto Street Lanterns + Rain-Sheltered Spectators with Umbrellas (matching web_rainycourt.png!)
+            Material ironPost = MakeMat(HexColor(0x282d30), 0.35f, 0.28f);
+            Material umbrellaCream = MakeMat(HexColor(0xd8d4c8), 0f, 0.14f);
+            Material umbrellaBlue = MakeMat(HexColor(0x88a4b2), 0f, 0.14f);
+            foreach (float lx in new[] { 10.6f, -10.6f })
+            {
+                CreateBox(customVenueRoot.transform, $"KyLampPost_{lx}", new Vector3(lx, 1.55f, -12.2f), new Vector3(0.18f, 3.1f, 0.18f), ironPost);
+                CreateBox(customVenueRoot.transform, $"KyLampGlow_{lx}", new Vector3(lx, 3.22f, -12.2f), new Vector3(0.42f, 0.56f, 0.42f), warmGlow);
+                CreateBox(customVenueRoot.transform, $"KyLampCap_{lx}", new Vector3(lx, 3.56f, -12.2f), new Vector3(0.56f, 0.10f, 0.56f), ironPost);
+            }
+
+            // Rain spectators under umbrellas on left & right sidewalks
+            var umbrellaSpecs = new (float x, float z, int coatHex, bool blueUmb)[]
+            {
+                (11.8f, -8.5f, 0x9a6857, false), (11.5f, -9.8f, 0xb6b9a4, false),
+                (-11.8f, -7.8f, 0x687b80, true), (-11.6f, -11.2f, 0x384c52, true)
+            };
+            for (int i = 0; i < umbrellaSpecs.Length; i++)
+            {
+                var us = umbrellaSpecs[i];
+                Material coat = MakeMat(HexColor(us.coatHex), 0f, 0.12f);
+                CreateBox(customVenueRoot.transform, $"RainSpecBody_{i}", new Vector3(us.x, 0.92f, us.z), new Vector3(0.44f, 1.05f, 0.28f), coat);
+                CreateBox(customVenueRoot.transform, $"RainSpecHead_{i}", new Vector3(us.x, 1.62f, us.z), new Vector3(0.28f, 0.28f, 0.28f), MakeMat(HexColor(0xd8b498), 0f, 0.10f));
+                var umb = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                umb.name = $"RainUmbrella_{i}";
+                umb.transform.SetParent(customVenueRoot.transform, false);
+                umb.transform.position = new Vector3(us.x, 2.18f, us.z);
+                umb.transform.localScale = new Vector3(1.45f, 0.08f, 1.45f);
+                DestroyCollider(umb);
+                umb.GetComponent<Renderer>().sharedMaterial = us.blueUmb ? umbrellaBlue : umbrellaCream;
+            }
+
+            // 7) Falling Rain Particle System (slanted silver-blue rain streaks)
+            BuildRainParticleSystem(customVenueRoot.transform);
+        }
+
+        private void BuildRainParticleSystem(Transform parent)
+        {
+            var go = new GameObject("KyotoRainParticles");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(0f, 14f, -4f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = 1.15f;
+            main.startSpeed = 0f;
+            main.startSize = 0.014f;
+            main.startColor = new Color(0.82f, 0.88f, 0.92f, 0.24f);
+            main.maxParticles = 650;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 360f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(26f, 2f, 26f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = 0.9f;
+            vel.y = -15.0f;
+            vel.z = 0f;
+
+            var pr = go.GetComponent<ParticleSystemRenderer>();
+            pr.renderMode = ParticleSystemRenderMode.Stretch;
+            pr.lengthScale = 18.0f;
+            pr.velocityScale = 0.025f;
+            Shader pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            var pMat = new Material(pShader);
+            pMat.color = new Color(0.86f, 0.92f, 0.96f, 0.26f);
+            venueMaterials.Add(pMat);
+            pr.sharedMaterial = pMat;
+
+            ps.Simulate(1.5f, true, true);
+            ps.Play();
         }
 
         private void BuildLunarCraterVenue()
