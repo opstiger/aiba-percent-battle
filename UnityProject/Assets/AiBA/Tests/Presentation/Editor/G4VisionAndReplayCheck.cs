@@ -186,7 +186,11 @@ namespace AiBA.Tests.Presentation
                 var resOn = compositor.ExportReplay(cam, presenter.FlightBallTransform, bufA, specOn, sinkOn, (idx, tex) =>
                 {
                     if (idx == bufA.Frames.Count - 1)
+                    {
+                        Require(tex.GetPixel(22, 62).r > 0.9f && tex.GetPixel(22, 62).b > 0.9f,
+                            "camera pixels are written to the composed replay");
                         File.WriteAllBytes(Path.Combine(outDir, "replay_pip_on.png"), tex.EncodeToPNG());
+                    }
                 });
                 Require(resOn.outcome == ExportOutcome.Succeeded && sinkOn.VideoFrames == bufA.Frames.Count &&
                         sinkOn.PipIncludedFrames == bufA.Frames.Count && sinkOn.SkeletonIncludedFrames == bufA.Frames.Count &&
@@ -200,7 +204,10 @@ namespace AiBA.Tests.Presentation
                 var resOff = compositor.ExportReplay(cam, presenter.FlightBallTransform, bufA, specOff, sinkOff, (idx, tex) =>
                 {
                     if (idx == bufA.Frames.Count - 1)
+                    {
+                        Require(tex.GetPixel(22, 62).r < 0.5f, "camera pixels are absent from the privacy export");
                         File.WriteAllBytes(Path.Combine(outDir, "replay_pip_off_skeleton_only.png"), tex.EncodeToPNG());
+                    }
                 });
                 Require(resOff.outcome == ExportOutcome.Succeeded && sinkOff.VideoFrames == bufA.Frames.Count &&
                         sinkOff.PipIncludedFrames == 0 && sinkOff.SkeletonIncludedFrames == bufA.Frames.Count,
@@ -215,12 +222,14 @@ namespace AiBA.Tests.Presentation
         private static ReplayRecordingBuffer RecordBuffer(RackRushSamplePayload payload, Vector2[] skeleton)
         {
             var buf = new ReplayRecordingBuffer();
+            var camera = new Color32[ReplayRecordingBuffer.CameraWidth * ReplayRecordingBuffer.CameraHeight];
+            Array.Fill(camera, new Color32(255, 22, 255, 255));
             buf.BeginRecording(1, payload.ticksPerSecond);
             for (int i = 0; i < payload.snapshots.Length; i++)
             {
                 var snap = payload.snapshots[i];
                 bool isSwish = snap.totalScore > 0;
-                buf.RecordSnapshot(snap, isSwish, skeleton);
+                buf.RecordSnapshot(snap, isSwish, skeleton, camera);
             }
             return buf;
         }
@@ -243,7 +252,15 @@ namespace AiBA.Tests.Presentation
 
         private static void VerifyNat03PersistenceSandboxContract()
         {
-            var store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true);
+            string file = Path.Combine(Path.GetTempPath(), "aiba-g4-" + Guid.NewGuid().ToString("N") + ".json");
+            try { VerifyNat03PersistentRoundTrip(file); }
+            finally { if (File.Exists(file)) File.Delete(file); }
+        }
+
+        private static void VerifyNat03PersistentRoundTrip(string file)
+        {
+            File.WriteAllText(file, "{\"schemaVersion\":1,\"playerId\":\"usr-42\",\"bestRackRushScore\":24,\"totalRuns\":3}");
+            var store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true, savePath: file);
 
             // 1. Legacy v1 JSON schema upgrade preserves player profile & best score
             bool migrated = store.MigrateFromJson("{\"schemaVersion\":1,\"playerId\":\"usr-42\",\"displayName\":\"Tiger\",\"bestRackRushScore\":24,\"totalRuns\":3}");
@@ -309,7 +326,12 @@ namespace AiBA.Tests.Presentation
             Require(queued.state == SubmissionSyncState.OfflineQueued && queued.pendingCount == 1,
                 "offline submission queues cleanly");
 
-            store.SimulateOffline = false;
+            store = new LocalSandboxPersistenceStore(LeaderboardEnvironment.Sandbox, isTestBuild: true, savePath: file);
+            Require(store.GetProfile().totalRuns == 5 && store.GetProfile().pendingRetryCount == 1,
+                "a relaunch preserves local runs and the pending outbox");
+            var duplicateOffline = store.SubmitRun(new RunRecordSubmission { runId = 1003, idempotencyKey = "run-1003" });
+            Require(duplicateOffline.state == SubmissionSyncState.DuplicateIgnored && store.GetProfile().totalRuns == 5,
+                "offline duplicate after restart cannot increment the local count");
             var flushed = store.RetryPending();
             Require(flushed.state == SubmissionSyncState.Synced && flushed.pendingCount == 0 && store.GetProfile().bestRackRushScore == 32,
                 "retry pending flushes queued run on reconnect");

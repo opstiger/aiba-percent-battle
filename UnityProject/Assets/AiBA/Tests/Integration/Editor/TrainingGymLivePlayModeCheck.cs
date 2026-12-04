@@ -98,6 +98,7 @@ namespace AiBA.Tests.Integration
                 if (!started)
                 {
                     AudioListener.volume = 0;
+                    PersistenceLeaderboardBridge.RegisterService(() => new LocalSandboxPersistenceStore());
                     driver.StartInteractiveRun();
                     Require(!driver.IsInMenu && driver.Session.Current.runId == 1, "starting from the live entry must open run 1");
                     var replayer = driver.GetComponent<RackRushSampleReplayer>();
@@ -213,6 +214,9 @@ namespace AiBA.Tests.Integration
             Step(1800);
             Require(driver.IsResultVisible && session.LevelResults.Count == 1 && !session.LevelResults[0].Passed,
                 "timeout must show the real round result");
+            var localProfile = PersistenceLeaderboardBridge.Current.GetProfile();
+            Require(localProfile.totalRuns == 1 && localProfile.bestRackRushScore == session.Current.totalScore,
+                "the live core must save a finished round without a result menu repaint");
             if (SessionState.GetBool(CheckVideo, false)) VerifyVideoResult(presenter);
             driver.RetryInteractiveRun();
             Require(!driver.IsResultVisible && session.Current.runId == 2 && session.Current.remainingTicks == 1800 &&

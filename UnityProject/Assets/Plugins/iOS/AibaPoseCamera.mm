@@ -1,5 +1,6 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Vision/Vision.h>
+#import <UIKit/UIKit.h>
 #include <mutex>
 #include <cmath>
 #include <cstring>
@@ -224,6 +225,13 @@ static AibaPoseCamera *cameraInstance()
 
 extern "C" void AibaPoseStart() { [cameraInstance() start]; }
 extern "C" void AibaPoseStop() { [cameraInstance() stop]; }
+extern "C" void AibaPoseOpenSettings()
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSURL *url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+    });
+}
 extern "C" int AibaPosePoll(int *frame, float *sample, int length, uint8_t *preview, int lengthBytes, int *previewAvailable)
 {
     std::lock_guard<std::mutex> guard(sampleLock);

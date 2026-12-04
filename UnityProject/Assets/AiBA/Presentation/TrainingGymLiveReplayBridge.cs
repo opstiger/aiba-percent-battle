@@ -22,37 +22,19 @@ namespace AiBA.Presentation
 
         public ReplayRecordingBuffer Buffer { get; } = new ReplayRecordingBuffer();
         public string LastExportStatus { get; private set; } = string.Empty;
-        public bool IncludeCameraPip { get; set; } = true;
-        public bool IsPipLockedOffByCollapse =>
-            guide != null &&
-            guide.Model.State == VisionSessionState.TrackingActive &&
-            !guide.Model.ShouldExportCameraPip;
-        public bool EffectiveIncludeCameraPip =>
-            IncludeCameraPip && !IsPipLockedOffByCollapse;
-        public string PipToggleLabel =>
-            IsPipLockedOffByCollapse
-                ? "Camera PIP: OFF (Collapsed)"
-                : (IncludeCameraPip ? "Camera PIP: ON (Face + Skel)" : "Camera PIP: OFF (Skeleton Only)");
+        public bool IncludeCameraPip { get; private set; }
+        public bool IsPipLockedOffByCollapse => guide != null && guide.Model.UserPrefersCollapsedStrip;
+        public string PipToggleLabel => IncludeCameraPip ? "Camera in video: On" : "Camera in video: Off";
+        public bool CanToggleCameraPip { get; private set; }
         private IReplayFileExportSink NativeExportSink => nativeExportSink ??= createExportSink?.Invoke();
         public bool ShowReplayAction => Application.platform == RuntimePlatform.IPhonePlayer || createExportSink != null;
 
         public void ToggleCameraPip()
         {
-            if (export != null || sharing) return;
-            if (IsPipLockedOffByCollapse)
-            {
-                guide.SetCollapsed(false);
-                IncludeCameraPip = true;
-            }
-            else
-            {
-                IncludeCameraPip = !IncludeCameraPip;
-            }
-            // Invalidate previously exported file so the next export reflects the new PIP privacy choice.
+            if (export != null || sharing || !CanToggleCameraPip || IsPipLockedOffByCollapse) return;
+            IncludeCameraPip = !IncludeCameraPip;
             readyPath = null;
-            LastExportStatus = EffectiveIncludeCameraPip
-                ? "Replay PIP enabled (Face + Skeleton)."
-                : "Replay PIP hidden (Skeleton Only).";
+            LastExportStatus = IncludeCameraPip ? "Video will include the camera." : "Camera hidden from video.";
         }
 
         public static void RegisterExportSink(Func<IReplayFileExportSink> factory) => createExportSink = factory;
@@ -98,13 +80,22 @@ namespace AiBA.Presentation
             {
                 CancelExport();
                 Buffer.BeginRecording(snapshot.runId, 60);
+                guide.ClearReplayPreview();
                 pendingMake = false;
+                CanToggleCameraPip = IncludeCameraPip = false;
                 readyPath = null;
                 LastExportStatus = string.Empty;
             }
             if (snapshot.paused) return;
             var skeleton = guide.Model.State == VisionSessionState.TrackingActive ? guide.Model.LatestSkeleton : null;
-            Buffer.RecordSnapshot(snapshot, pendingMake, skeleton);
+            Buffer.RecordSnapshot(snapshot, pendingMake, skeleton, guide.ReplayCameraPixels);
+            if (snapshot.phase == RackRushPhase.Finished && !IsPipLockedOffByCollapse)
+            {
+                var clip = CopyHighlight();
+                if (clip != null)
+                    foreach (var frame in clip.Frames)
+                        if (frame.cameraPixels != null) { CanToggleCameraPip = true; break; }
+            }
             pendingMake = false;
         }
 
@@ -141,7 +132,7 @@ namespace AiBA.Presentation
                 width = 432,
                 height = 768,
                 fps = ExportFps,
-                includeCameraPip = EffectiveIncludeCameraPip,
+                includeCameraPip = IncludeCameraPip && !IsPipLockedOffByCollapse,
                 includeSkeletonOverlay = true,
                 runId = Buffer.RunId,
                 level = session.Current.level,

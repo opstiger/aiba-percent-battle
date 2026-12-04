@@ -31,6 +31,7 @@ namespace AiBA.Platform
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void AibaPoseStart();
         [DllImport("__Internal")] private static extern void AibaPoseStop();
+        [DllImport("__Internal")] private static extern void AibaPoseOpenSettings();
         [DllImport("__Internal")]
         private static extern unsafe int AibaPosePoll(ref int frame, float* sample, int length,
             byte* preview, int byteCount, out int previewAvailable);
@@ -45,6 +46,7 @@ namespace AiBA.Platform
             controller.guide = FindFirstObjectByType<VisionGuideController>() ?? driver.gameObject.AddComponent<VisionGuideController>();
             controller.guide.MotionRequested += controller.RequestMotion;
             controller.guide.TouchRequested += controller.RequestTouch;
+            controller.guide.CameraSettingsRequested += controller.OpenCameraSettings;
             controller.commands.CapturesTouch = controller.guide.ContainsTouch;
         }
 
@@ -104,6 +106,8 @@ namespace AiBA.Platform
                     {
                         lastPoseAt = now;
                         ReadGesture(now, first, second);
+                        if (previewAvailable != 0)
+                            guide.CaptureReplayPreview(previewBytes, PreviewWidth, PreviewHeight, now);
                         return;
                     }
                 }
@@ -115,6 +119,12 @@ namespace AiBA.Platform
                 guide.SetHands(null, null);
                 Publish(VisionSessionState.TrackingLost);
             }
+        }
+
+        private void OpenCameraSettings()
+        {
+            requested = true;
+            AibaPoseOpenSettings();
         }
 
         private void RequestMotion()
@@ -166,6 +176,7 @@ namespace AiBA.Platform
             if (guide == null) return;
             guide.MotionRequested -= RequestMotion;
             guide.TouchRequested -= RequestTouch;
+            guide.CameraSettingsRequested -= OpenCameraSettings;
             if (commands != null) commands.CapturesTouch = null;
         }
 #endif
@@ -182,6 +193,7 @@ namespace AiBA.Platform
                 else if (HandShotZones.InRelease(first) || HandShotZones.InRelease(second))
                 {
                     commands.RequestRelease();
+                    commands.CurrentRunUsedMotion = true;
                     chargeSequence = 0;
                     releaseUntil = now + 0.4;
                     motion = VisionMotionPhase.Release;
@@ -247,7 +259,7 @@ namespace AiBA.Platform
         {
             for (int i = 1; i < JointCount; i++)
                 if (Confidence(i) < MinimumConfidence) return Array.Empty<Vector2>();
-            Vector2 Point(int index) => new Vector2(X(index), 1f - Y(index));
+            Vector2 Point(int index) => new Vector2(1f - X(index), 1f - Y(index));
             var chest = (Point(1) + Point(2)) * 0.5f;
             var hips = (Point(7) + Point(8)) * 0.5f;
             return new[] { chest, Point(2), Point(4), Point(6), Point(1), Point(3), Point(5),

@@ -14,13 +14,44 @@ namespace AiBA.Presentation
     {
         public event Action MotionRequested;
         public event Action TouchRequested;
+        public event Action CameraSettingsRequested;
 
         private Texture2D preview;
+        private Color32[] replayCameraPixels;
+        private double lastReplayCameraTime = double.NegativeInfinity;
+        public Color32[] ReplayCameraPixels => Model.ShouldExportCameraPip ? replayCameraPixels : null;
+
+        public void CaptureReplayPreview(byte[] rgba, int width, int height, double now)
+        {
+            if (!Model.ShouldExportCameraPip || driver == null || !driver.Session.AcceptsInput || driver.Session.Current.paused)
+                return;
+            if (now - lastReplayCameraTime < 0.16) return;
+            lastReplayCameraTime = now;
+            int w = ReplayRecordingBuffer.CameraWidth, h = ReplayRecordingBuffer.CameraHeight;
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int offset = (y * height / h * width + x * width / w) * 4;
+                    pixels[y * w + x] = new Color32(rgba[offset], rgba[offset + 1], rgba[offset + 2], 255);
+                }
+            replayCameraPixels = pixels;
+        }
         private Vector2? firstHand, secondHand;
         private TrainingGymRackRushDriver driver;
         private void Awake() => driver = FindFirstObjectByType<TrainingGymRackRushDriver>();
 
-        public void SetPreview(Texture2D texture) => preview = texture;
+        public void SetPreview(Texture2D texture)
+        {
+            preview = texture;
+            if (texture == null) ClearReplayPreview();
+        }
+
+        internal void ClearReplayPreview()
+        {
+            replayCameraPixels = null;
+            lastReplayCameraTime = double.NegativeInfinity;
+        }
         public void SetHands(Vector2? first, Vector2? second)
         {
             firstHand = first;
@@ -36,6 +67,7 @@ namespace AiBA.Presentation
         public void ApplyNativeSample(VisionTelemetrySample sample)
         {
             Model.ApplySample(sample);
+            if (!Model.ShouldExportCameraPip) ClearReplayPreview();
         }
 
         public void SwitchToTouchFallback()
@@ -47,6 +79,7 @@ namespace AiBA.Presentation
         public void SetCollapsed(bool collapsed)
         {
             Model.SetCollapsedPreference(collapsed);
+            if (collapsed) ClearReplayPreview();
         }
 
         private Rect ToggleBounds(Rect safe, float scale) =>
@@ -92,9 +125,10 @@ namespace AiBA.Presentation
                 Model.State == VisionSessionState.PermissionDenied;
             var btnStyle = PhoneMenu.ButtonStyle(scale);
             if (ShowToggle && MotionRequested != null &&
-                PhoneMenu.Button(ToggleBounds(safe, scale), touchMode ? "Motion Camera" : "Use Touch", btnStyle))
+                PhoneMenu.Button(ToggleBounds(safe, scale), Model.State == VisionSessionState.PermissionDenied ? "Camera Settings" : touchMode ? "Motion Camera" : "Use Touch", btnStyle))
             {
-                if (touchMode) MotionRequested.Invoke();
+                if (Model.State == VisionSessionState.PermissionDenied) CameraSettingsRequested?.Invoke();
+                else if (touchMode) MotionRequested.Invoke();
                 else SwitchToTouchFallback();
             }
 
@@ -125,7 +159,7 @@ namespace AiBA.Presentation
             string phaseLabel = Model.State switch
             {
                 VisionSessionState.Initializing => "Starting camera",
-                VisionSessionState.PermissionDenied => "Camera access needed",
+                VisionSessionState.PermissionDenied => "Camera blocked",
                 VisionSessionState.TrackingLost => "Show hands",
                 VisionSessionState.Calibrating => "Finding your hands…",
                 _ => Model.MotionPhase switch
@@ -143,7 +177,7 @@ namespace AiBA.Presentation
             {
                 if (PhoneMenu.Button(new Rect(card.xMax - 49 * scale, card.y + 2 * scale, 46 * scale, 46 * scale), "−", btnStyle))
                 {
-                    Model.SetCollapsedPreference(true);
+                    SetCollapsed(true);
                 }
             }
 
@@ -169,9 +203,9 @@ namespace AiBA.Presentation
             float btnY = card.y + 135 * scale;
             if (Model.State == VisionSessionState.PermissionDenied && MotionRequested != null)
             {
-                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Retry Camera", btnStyle, true))
+                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Open Settings", btnStyle, true))
                 {
-                    MotionRequested.Invoke();
+                    CameraSettingsRequested?.Invoke();
                 }
                 btnY += 56 * scale;
             }
@@ -181,7 +215,7 @@ namespace AiBA.Presentation
                 Model.State == VisionSessionState.TrackingLost ||
                 Model.State == VisionSessionState.Calibrating)
             {
-                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Use Touch Fallback", btnStyle))
+                if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Use Touch", btnStyle))
                 {
                     SwitchToTouchFallback();
                 }
@@ -219,7 +253,7 @@ namespace AiBA.Presentation
             GUI.Label(new Rect(image.x, image.yMax + 5f * scale, image.width, 58f * scale), hint, label);
             if (showFallback)
             {
-                if (PhoneMenu.Button(new Rect(image.x, image.yMax + 66f * scale, image.width, 48f * scale), "Use Touch Fallback", btnStyle))
+                if (PhoneMenu.Button(new Rect(image.x, image.yMax + 66f * scale, image.width, 48f * scale), "Use Touch", btnStyle))
                 {
                     SwitchToTouchFallback();
                 }
@@ -275,7 +309,7 @@ namespace AiBA.Presentation
 
             if (GUI.Button(hitArea, GUIContent.none, GUIStyle.none))
             {
-                Model.SetCollapsedPreference(false);
+                SetCollapsed(false);
             }
         }
 

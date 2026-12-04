@@ -53,8 +53,6 @@ namespace AiBA.Presentation
         [SerializeField] private BallRackStockVisual rackStockVisual;
         private VisionGuideController visionGuide;
         private TrainingGymLiveReplayBridge replayBridge;
-        private long lastRecordedResultRunId;
-        private SubmissionReceipt lastSyncReceipt;
 
         private void Awake()
         {
@@ -221,8 +219,11 @@ namespace AiBA.Presentation
                 string menuBody = (motionSelected
                     ? "Motion camera selected\nBoth hands in yellow to charge."
                     : "Indoor · Top of the key\nHold the screen, then release.") + recordLine;
-                DrawModalCard(safeGui, scale, "RACK RUSH", menuBody, btnStyle,
-                    ("Start Rack Rush", () => liveDriver.StartInteractiveRun()));
+                var start = ("Start Rack Rush", (System.Action)liveDriver.StartInteractiveRun);
+                if (profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null)
+                    DrawModalCard(safeGui, scale, "RACK RUSH", menuBody + $"\nPending scores: {profile.pendingRetryCount}", btnStyle,
+                        start, ("Retry Score Sync", liveDriver.RetryScoreSync));
+                else DrawModalCard(safeGui, scale, "RACK RUSH", menuBody, btnStyle, start);
             }
             // Pause Overlay
             else if (isPaused && liveDriver != null && commandAdapter != null)
@@ -236,31 +237,15 @@ namespace AiBA.Presentation
             else if (isResult && liveDriver != null && session != null)
             {
                 var persistence = PersistenceLeaderboardBridge.Current;
-                if (session.Current.runId > 0 && session.Current.runId != lastRecordedResultRunId)
-                {
-                    lastRecordedResultRunId = session.Current.runId;
-                    lastSyncReceipt = persistence.SubmitRun(new RunRecordSubmission
-                    {
-                        schemaVersion = LocalSandboxPersistenceStore.CurrentSchemaVersion,
-                        runId = session.Current.runId,
-                        modeId = "rack_rush_classic",
-                        levelReached = session.Current.level,
-                        totalScore = totalScore,
-                        makes = session.Makes,
-                        attempts = session.Attempts,
-                        isTestBuild = persistence.IsTestBuild,
-                        targetEnvironment = persistence.ActiveEnvironment,
-                        idempotencyKey = $"rackrush-{session.Current.runId}"
-                    });
-                }
-
+                var lastSyncReceipt = liveDriver.LastSyncReceipt;
                 bool passed = session.LevelResults.Count > 0 && session.LevelResults[session.LevelResults.Count - 1].Passed;
                 float acc = session.Attempts > 0 ? (session.Makes * 100f) / session.Attempts : 0f;
                 string title = passed ? "LEVEL CLEAR" : "RUN COMPLETE";
                 var profile = persistence.GetProfile();
-                string syncNote = !string.IsNullOrEmpty(lastSyncReceipt.message)
-                    ? $"\nBest: {profile.bestRackRushScore} PTS · {lastSyncReceipt.message}"
-                    : "";
+                string syncNote = profile.pendingRetryCount == 0 && lastSyncReceipt.state == SubmissionSyncState.OfflineQueued
+                    ? $"\nBest: {profile.bestRackRushScore} PTS · Score synced."
+                    : (!string.IsNullOrEmpty(lastSyncReceipt.message)
+                        ? $"\nBest: {profile.bestRackRushScore} PTS · {lastSyncReceipt.message}" : "");
                 string replayNote = replayBridge != null && !string.IsNullOrEmpty(replayBridge.LastExportStatus)
                     ? $"\n{replayBridge.LastExportStatus}"
                     : "";
@@ -269,11 +254,12 @@ namespace AiBA.Presentation
                 if (replayBridge != null && replayBridge.ShowReplayAction)
                 {
                     buttons.Add((replayBridge.ReplayActionLabel, () => replayBridge.ReplayAction(Camera.main, presenter?.FlightBallTransform)));
-                    buttons.Add((replayBridge.PipToggleLabel, () => replayBridge.ToggleCameraPip()));
+                    if (replayBridge.CanToggleCameraPip) buttons.Add((replayBridge.PipToggleLabel, replayBridge.ToggleCameraPip));
                 }
-                if (lastSyncReceipt.pendingCount > 0 || lastSyncReceipt.state == SubmissionSyncState.OfflineQueued || lastSyncReceipt.state == SubmissionSyncState.Failed)
+                if ((profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null) ||
+                    lastSyncReceipt.state == SubmissionSyncState.Failed)
                 {
-                    buttons.Add(("Retry Score Sync", () => lastSyncReceipt = persistence.RetryPending()));
+                    buttons.Add(("Retry Score Sync", liveDriver.RetryScoreSync));
                 }
                 buttons.Add(("Retry Run", () => { replayBridge?.CancelExport(); liveDriver.RetryInteractiveRun(); }));
                 buttons.Add(("Back to Menu", () => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
