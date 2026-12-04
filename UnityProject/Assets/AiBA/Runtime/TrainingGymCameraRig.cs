@@ -9,8 +9,19 @@ namespace AiBA.Runtime
         [SerializeField] private Transform ballRackAnchor;
         [SerializeField] private GymCameraPreset activePreset = GymCameraPreset.Match;
         [SerializeField] private int activeSpotIndex = 2; // Top of Key
+        private float orbitAngle;
 
         public GymCameraPreset ActivePreset => activePreset;
+        public bool IsFirstPerson => activePreset == GymCameraPreset.FirstPerson;
+        public string ActivePresetLabel => activePreset switch
+        {
+            GymCameraPreset.FirstPerson => "1st Person",
+            GymCameraPreset.BroadcastCorner => "90s Broadcast",
+            GymCameraPreset.PregameOrbit => "Pregame Orbit",
+            GymCameraPreset.Front => "Front",
+            GymCameraPreset.SideClear => "Side Clear",
+            _ => "Match"
+        };
         public int ActiveSpotIndex => activeSpotIndex;
         public string ActiveSpotName => TrainingGymConfig.Racks[Mathf.Clamp(activeSpotIndex, 0, TrainingGymConfig.Racks.Length - 1)].Name;
 
@@ -31,13 +42,29 @@ namespace AiBA.Runtime
         public void SetCameraPreset(GymCameraPreset preset)
         {
             activePreset = preset;
+            SetShooterRenderersVisible(preset != GymCameraPreset.FirstPerson);
             ApplyCameraOnly();
         }
 
         public void CycleCameraPreset()
         {
-            int next = ((int)activePreset + 1) % 3;
-            SetCameraPreset((GymCameraPreset)next);
+            GymCameraPreset next = activePreset switch
+            {
+                GymCameraPreset.Match => GymCameraPreset.FirstPerson,
+                GymCameraPreset.FirstPerson => GymCameraPreset.BroadcastCorner,
+                GymCameraPreset.BroadcastCorner => GymCameraPreset.Front,
+                GymCameraPreset.Front => GymCameraPreset.SideClear,
+                GymCameraPreset.SideClear => GymCameraPreset.PregameOrbit,
+                _ => GymCameraPreset.Match
+            };
+            SetCameraPreset(next);
+        }
+
+        private void SetShooterRenderersVisible(bool visible)
+        {
+            if (shooterAnchor == null) return;
+            foreach (var r in shooterAnchor.GetComponentsInChildren<Renderer>(true))
+                r.enabled = visible;
         }
 
         public void SetSpotIndex(int index)
@@ -112,6 +139,28 @@ namespace AiBA.Runtime
                     // Opposite side of the ball rack so shoes and floor contact are unobstructed.
                     targetCamera.transform.position = spot - right * 3.6f + Vector3.up * 1.00f;
                     targetCamera.transform.LookAt(spot + Vector3.up * 0.96f, Vector3.up);
+                    break;
+
+                case GymCameraPreset.FirstPerson:
+                    targetCamera.fieldOfView = isPortrait ? 68f : 62f;
+                    targetCamera.transform.position = spot + Vector3.up * 1.72f + forward * 0.22f;
+                    targetCamera.transform.LookAt(TrainingGymConfig.HoopCenter + Vector3.down * 0.08f, Vector3.up);
+                    break;
+
+                case GymCameraPreset.BroadcastCorner:
+                    targetCamera.fieldOfView = 46f;
+                    targetCamera.transform.position = spot - forward * 5.2f + right * 4.4f + Vector3.up * 4.1f;
+                    targetCamera.transform.LookAt(Vector3.Lerp(spot + Vector3.up * 1.5f, TrainingGymConfig.HoopCenter, 0.58f), Vector3.up);
+                    break;
+
+                case GymCameraPreset.PregameOrbit:
+                    targetCamera.fieldOfView = 52f;
+                    orbitAngle += Time.unscaledDeltaTime * 0.35f;
+                    targetCamera.transform.position = new Vector3(
+                        Mathf.Cos(orbitAngle) * 14.0f,
+                        6.2f,
+                        -3.5f + Mathf.Sin(orbitAngle) * 12.0f);
+                    targetCamera.transform.LookAt(new Vector3(0f, 2.35f, TrainingGymConfig.HoopCenter.z), Vector3.up);
                     break;
             }
         }

@@ -6,7 +6,10 @@ namespace AiBA.Runtime
     {
         Match = 0,
         Front = 1,
-        SideClear = 2
+        SideClear = 2,
+        FirstPerson = 3,
+        BroadcastCorner = 4,
+        PregameOrbit = 5
     }
 
     public readonly struct ShootingSpotSpec

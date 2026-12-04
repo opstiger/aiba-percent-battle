@@ -20,8 +20,8 @@
 | **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
 | **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | **全部 14/14 座目标球场**（室内经典、复古剧院、洛杉矶海崖、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜）均已完成代码级 1:1 复刻并通过同机位对比；仅 `tokyoRooftop` 按指令暂跳过 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
-| **D. 公共系统、平台与发布** | 6 | 3 | 13 | 46.2% | 构建链、室内物理、体感、录像分享、存档/隔离排行与 **`SYS-11` 天气/户外硬筐/月球 1/6G 物理修正** 已验收；音频、震动、选场选人为首版待补全 |
-| **全游戏 1:1 迁移总计** | **38** | **4** | **50** | **76.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **D. 公共系统、平台与发布** | 7 | 3 | 13 | 53.8% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-11` 天气/月球 1/6G 物理修正与 **`SYS-08` 多机位与第一人称视角** 已验收；音频、震动、选场选人为首版待补全 |
+| **全游戏 1:1 迁移总计** | **39** | **4** | **50** | **78.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -94,7 +94,7 @@
 | `SYS-05` | NAT-03 存档、幂等去重与隔离排行 | `IosScoreOutbox` + `PersistenceLeaderboardContract` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机断网/重装留存验收（正式榜上线待 Tiger 确认） |
 | `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `TrainingGymAudioHaptics` + `Resources/AiBA/Audio/`（12 个真实 MP3） | **首发 P0** | Antigravity | **完成（首版）** | 刷网/打铁/运球/哨声/欢呼/嘘声/蜂鸣/菜单 BGM/场馆底噪 + 静音开关，批处理自动静音 |
 | `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `TrainingGymAudioHaptics`（iOS 甜区/出手/命中/蜂鸣震动） | **首发 P0** | Antigravity | **完成（首版）** | 已接入 `TrainingGym`，真机随下个开发包复验 |
-| `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` 扩展 + 第一人称镜像手模 | **首发 P0** | Antigravity | 待领取 | 弧顶/底角/侧翼/赛前热身运镜 + 第一人称投篮视角 |
+| `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` + `GymCameraPreset`（6 机位含第一人称与 90s 转播） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyCameraPresetsAndFirstPerson` PASS（`Match`、`FirstPerson` 眼平视角+自动隐藏己方网格、`BroadcastCorner` 90s 转播角、`Front`、`SideClear` 与 `PregameOrbit` 赛前环绕运镜） |
 | `SYS-09` | 更衣室选人、球鞋与护具系统 | `PlayerRosterSwitcher` + `VenuePresetManager` + 开始页实时切换 | **首发 P0** | Antigravity | **完成（首发版）** | 支持 6 名写实球星与 4 大首发球场实时切换（360° 护具定制留待后续） |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | UGUI / UI Toolkit 替换 `OnGUI` 占位 HUD + `i18n` | **首发 P0** | Antigravity | 待领取 | 含 Hero Moments、Hot Hand、中英文切换、安全区适配 |
 | `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | `CourtPhysicsModifiers` + `VenuePhysicsProfile` + `ClassicRackRush` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyCourtPhysicsModifiers` PASS（雨天 `+3.5` 甜区偏置与 `[-1, +1.5]` 随机扰动、户外硬筐弹性系数 `1.18x`、月球 `1/6G (0.165)` 低重力慢速高弧弹道 `1.55x`） |

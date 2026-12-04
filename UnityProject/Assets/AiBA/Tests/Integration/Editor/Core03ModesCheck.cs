@@ -29,9 +29,31 @@ namespace AiBA.Tests.Integration
             VerifyPanoramic(shot);
             VerifyLastShot();
             VerifyCourtPhysicsModifiers(shot);
+            VerifyCameraPresetsAndFirstPerson();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 CourtPhysicsModifiers (weather & 1/6G lunar gravity) + 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 CourtPhysicsModifiers + SYS-08 Multi-Camera/FP + 5-spot scene sync");
+        }
+
+        private static void VerifyCameraPresetsAndFirstPerson()
+        {
+            var go = new GameObject("TempCameraRigVerify");
+            try
+            {
+                var rig = go.AddComponent<TrainingGymCameraRig>();
+                rig.SetCameraPreset(GymCameraPreset.FirstPerson);
+                Require(rig.IsFirstPerson && rig.ActivePresetLabel == "1st Person", "FirstPerson preset must activate cleanly");
+                rig.CycleCameraPreset();
+                Require(rig.ActivePreset == GymCameraPreset.BroadcastCorner, "Cycle from FirstPerson must enter BroadcastCorner");
+                rig.SetCameraPreset(GymCameraPreset.PregameOrbit);
+                Require(rig.ActivePresetLabel == "Pregame Orbit", "PregameOrbit preset must activate cleanly");
+                rig.SetCameraPreset(GymCameraPreset.Match);
+                Require(!rig.IsFirstPerson && rig.ActivePreset == GymCameraPreset.Match, "Return to Match preset cleanly");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 
         private static void VerifyCourtPhysicsModifiers(RackRushShotSettings shot)
