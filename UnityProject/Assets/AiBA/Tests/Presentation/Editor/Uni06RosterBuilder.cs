@@ -151,9 +151,47 @@ namespace AiBA.Tests.Presentation
                 }
             }
 
+            // Build real 3D seated spectator prop prefab from frozen web spectator_sit.glb
+            BuildSpectatorProp(urpLit);
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[AiBA][UNI-06] PASS built all 6 Wave-1 realistic star prefabs in Resources/AiBA/Avatars/");
+            Debug.Log("[AiBA][UNI-06] PASS built all 6 Wave-1 realistic star prefabs + spectator_sit prop");
+        }
+
+        private static void BuildSpectatorProp(Shader urpLit)
+        {
+            const string fbxPath = "Assets/AiBA/Content/Models/spectator_sit.fbx";
+            const string propsDir = "Assets/Resources/AiBA/Props";
+            const string prefabPath = propsDir + "/spectator_sit.prefab";
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            if (model == null) return;
+            EnsureFolder(propsDir);
+
+            var root = new GameObject("spectator_sit");
+            try
+            {
+                var child = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                child.transform.SetParent(root.transform, false);
+                child.transform.localPosition = Vector3.zero;
+                child.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                child.transform.localScale = Vector3.one;
+
+                var wb = ComputeBounds(child);
+                if (wb.size.y > 0.001f)
+                {
+                    float s = 1.12f / wb.size.y;
+                    child.transform.localScale = Vector3.one * s;
+                    wb = ComputeBounds(child);
+                    child.transform.localPosition = new Vector3(-wb.center.x, -wb.min.y, -wb.center.z);
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                Debug.Log($"[AiBA][UNI-06] Built {prefabPath} (upright seated H={wb.size.y:F2}m)");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         private static void CopyExistingPrefab(string srcPath, string dstPath)

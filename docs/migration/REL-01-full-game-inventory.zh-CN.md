@@ -7,15 +7,21 @@
 
 ---
 
-## 一、完整项目总进度汇总（统一分母：50 项）
+## 一、1:1 复刻标准与完整项目总进度（统一分母：50 项）
 
-| 类别 | 已验收 | 总量 | 完成率 | 说明 |
-| :--- | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 4 | 7 | 57.1% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 已完成；余百分大战、绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 4 | 15 | 26.7% | `indoor`（升级版）、`theater90s`、`medCliff`、`tokyoRooftop` 4 大首发球场已完成并实渲染验收；余 11 个球场待迁移 |
-| **C. 完整球员与动作资产** | 6 | 15 | 40.0% | `star30`、`nvidia23`、`jean`、`star8`、`star1`、`star15` 6 名首发写实球星已打入 `Resources/AiBA/Avatars/`；余 9 组待迁移 |
-| **D. 公共系统、平台与发布** | 8 | 13 | 61.5% | 新增完成 **`SYS-09` 选场/选人实时切换**；余多机位/FP、正式UI、天气物理、QA-02 压测与 REL-02 提审 |
-| **全游戏完整迁移总计** | **22** | **50** | **44.0%** | **G5 第一波里程碑 1–3 全部落地（4 首发玩法 + 4 首发球场 + 6 写实球星 + 音频/震动/选场选人）** |
+> **铁律（绝不降质、绝不遗漏）**：
+> - **状态严格分三档**：
+>   1. **骨架/首版已通（Blockout / Proto）**：仅跑通切场、换人、逻辑或基础占位，**绝不计入 1:1 完成数**；
+>   2. **1:1 复刻完成（1:1 Parity）**：与冻结网页 `v2.49.16`（`71d3509`）在玩法规则、视觉细节、真实模型/贴图/Shader、音效与手感上**零删减、零降质**，经同机位对照与真机验收后才计入完成；
+>   3. **iOS 特性增强（iOS+）**：在 1:1 基础上结合 Metal、CoreHaptics、Apple Vision、ProMotion 高刷等 iOS 特性做定向优化。
+
+| 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| **A. 完整游戏玩法** | 1 | 3 | 7 | 14.3% | `Rack Rush Classic` 已 1:1 验收；`Speed 100`/`3PT Contest`/`Practice` C# 规则与菜单已通（待补 5 点位视觉走位与真机验收）；余百分大战、绝杀时刻、全景投篮 |
+| **B. 完整球场与场景** | 0 | 4 | 15 | 0.0% | `indoor`/`theater90s`/`medCliff`/`tokyoRooftop` 仅完成骨架与切场管线，**均待 1:1 美术精修（真实观众/弯弧篮架/海洋云雾/清漆倒影）**；余 11 球场待迁 |
+| **C. 完整球员与动作资产** | 2 | 4 | 15 | 13.3% | `star30`、`nvidia23`（+晴子）已真机验收；`jean`/`star8`/`star1`/`star15` 已导 Prefab 待逐个动作/材质 1:1 复核；余 9 组待迁 |
+| **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
+| **全游戏 1:1 迁移总计** | **8** | **14** | **50** | **16.0%** | **另 14 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -37,10 +43,10 @@
 
 | ID | 网页预设 ID / 名称 | 渲染参考模块 | Unity 对应场景 / 资产包 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` | **首发 P0** | Antigravity | **完成（已升级）** | 已补三层看台、护栏、场边 LED、~110 名欢呼观众、高悬大屏、冠军旗帜与连续空气雾（弧顶/侧翼前后对比通过） |
-| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `VenuePresetManager(Theater90s)` | **首发 P0** | Antigravity | **完成** | 暗看台 + 暖金舞台聚光 + 冷蓝灰烟雾 + 复古顶灯，多机位实渲染通过 |
-| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` | **首发 P0** | Antigravity | **完成** | 南加州海洋薄雾 + 太平洋海天融合 + 崖边护栏与三段式海岸亭，过曝复验修复 |
-| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **完成** | 靛蓝夜空 + 霓虹护栏 + 多段式摩天楼天际线，篮筐负空间清晰 |
+| `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` | **首发 P0** | Antigravity | **骨架已通（精修中）** | 已建三层看台/灯架/大屏骨架；**正在替换为真实 `spectator_sit` 3D 观众、动态记分大屏、48px/m 磨损枫木与清漆倒影** |
+| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `VenuePresetManager(Theater90s)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 灯光雾效与切场管线已通；待补真实观众模型、地板倒影、飘动烟雾面片与复古记分大屏 |
+| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 海洋薄雾与视角负空间已通；待补弯弧户外篮架+铁链网、磨损沥青贴图、多频海浪 Shader、360° 体积云天空与自然起伏草坡 |
+| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **骨架已通（待 1:1 精修）** | 夜景氛围与切场已通；待补程序化玻璃幕墙贴图、屋顶铁丝网围栏、霓虹广告灯箱与城市远景层次 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `environments.js`, `props.js` | `ViceStreet.unity` | **P1 扩展** | Antigravity | 待领取 | 棕榈、霓虹街区、户外沥青球场 |
 | `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `world-life.js` | `ShonanCoast.unity` | **P1 扩展** | Antigravity | 待领取 | 海岸铁路与夏末海天薄雾 |

@@ -27,6 +27,10 @@ namespace AiBA.Presentation
         private readonly List<Material> runtimeMaterials = new List<Material>(32);
         private Transform arenaRoot;
         private TrainingGymRackRushDriver liveDriver;
+        private GameObject spectatorPrefab;
+        private Texture2D jumbotronTex;
+        private int lastJumbotronScore = -1;
+        private int lastJumbotronSec = -1;
         private bool built;
         private bool subscribed;
         private float cheerTimer;
@@ -64,6 +68,12 @@ namespace AiBA.Presentation
                 }
             }
             runtimeMaterials.Clear();
+            if (jumbotronTex != null)
+            {
+                if (Application.isPlaying) Destroy(jumbotronTex);
+                else DestroyImmediate(jumbotronTex);
+                jumbotronTex = null;
+            }
         }
 
         private void TrySubscribe()
@@ -83,9 +93,23 @@ namespace AiBA.Presentation
 
         private void Update()
         {
-            if (!built || crowd.Count == 0) return;
+            if (!built) return;
             float dt = Time.deltaTime;
             if (cheerTimer > 0f) cheerTimer = Mathf.Max(0f, cheerTimer - dt);
+
+            if (jumbotronTex != null && liveDriver != null && liveDriver.Session != null)
+            {
+                int score = liveDriver.IsInMenu ? 0 : liveDriver.Session.Current.totalScore;
+                int sec = liveDriver.IsInMenu ? 30 : Mathf.CeilToInt(liveDriver.Session.Current.remainingTicks / 60f);
+                if (score != lastJumbotronScore || sec != lastJumbotronSec)
+                {
+                    lastJumbotronScore = score;
+                    lastJumbotronSec = sec;
+                    RedrawJumbotronTexture(liveDriver.IsInMenu ? 1 : Mathf.Max(1, liveDriver.Session.Current.level), score, sec);
+                }
+            }
+
+            if (crowd.Count == 0) return;
 
             float t = Time.time;
             float cheerBoost = cheerTimer > 0f ? Mathf.Clamp01(cheerTimer / 0.6f) : 0f;
@@ -118,6 +142,11 @@ namespace AiBA.Presentation
             arenaRoot = rootGo.transform;
 
             ConfigureArenaAtmosphere();
+            spectatorPrefab = Resources.Load<GameObject>("AiBA/Props/spectator_sit");
+
+            // Live LED dot-matrix Jumbotron texture (replaces blank blue rectangle)
+            jumbotronTex = new Texture2D(256, 64, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            RedrawJumbotronTexture(1, 0, 30);
 
             // Shared PBR materials (muted realistic palette, avoiding dead black / pure white)
             Material concreteMat = MakeMat(new Color(0.15f, 0.18f, 0.24f), 0.12f, 0.15f);
@@ -130,7 +159,10 @@ namespace AiBA.Presentation
             Material cyanRibbonMat = MakeEmissiveMat(new Color(0.18f, 0.74f, 0.92f), new Color(0.15f, 0.65f, 0.88f) * 0.55f);
             Material lampGlowMat = MakeEmissiveMat(new Color(1f, 0.96f, 0.88f), new Color(1f, 0.94f, 0.82f) * 1.45f);
             Material jumbotronBodyMat = MakeMat(new Color(0.09f, 0.11f, 0.16f), 0.45f, 0.55f);
-            Material jumbotronScreenMat = MakeEmissiveMat(new Color(0.10f, 0.16f, 0.26f), new Color(0.16f, 0.34f, 0.58f) * 0.75f);
+            Material jumbotronScreenMat = MakeEmissiveMat(Color.white, Color.white * 0.95f);
+            if (jumbotronScreenMat.HasProperty("_BaseMap")) jumbotronScreenMat.SetTexture("_BaseMap", jumbotronTex);
+            if (jumbotronScreenMat.HasProperty("_MainTex")) jumbotronScreenMat.SetTexture("_MainTex", jumbotronTex);
+            if (jumbotronScreenMat.HasProperty("_EmissionMap")) jumbotronScreenMat.SetTexture("_EmissionMap", jumbotronTex);
             Material bannerNavyMat = MakeMat(new Color(0.13f, 0.22f, 0.42f), 0.05f, 0.25f);
             Material bannerCrimsonMat = MakeMat(new Color(0.48f, 0.13f, 0.16f), 0.05f, 0.25f);
             Material bannerGoldMat = MakeMat(new Color(0.76f, 0.58f, 0.18f), 0.15f, 0.35f);
@@ -302,13 +334,28 @@ namespace AiBA.Presentation
             root.transform.localPosition = seatPos;
             root.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
 
-            float hScale = 0.92f + (phase % 0.18f);
-            // Seated thighs/legs
-            CreatePart(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.14f, 0.12f), new Vector3(0.32f, 0.24f, 0.28f), pantsMat);
-            // Torso / jersey
-            CreatePart(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.44f * hScale, 0f), new Vector3(0.36f, 0.44f * hScale, 0.20f), jerseyMat);
-            // Head
-            CreatePart(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.78f * hScale, 0.02f), new Vector3(0.20f, 0.22f, 0.20f), skinMat);
+            // Molded arena stadium seat shell under every spectator
+            CreatePart(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.18f, -0.18f), new Vector3(0.46f, 0.38f, 0.07f), pantsMat);
+
+            float hScale = 0.94f + (phase % 0.14f);
+            if (spectatorPrefab != null)
+            {
+                var model = Instantiate(spectatorPrefab, root.transform, false);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one * hScale;
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                {
+                    r.sharedMaterial = jerseyMat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            else
+            {
+                CreatePart(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.14f, 0.12f), new Vector3(0.32f, 0.24f, 0.28f), pantsMat);
+                CreatePart(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.44f * hScale, 0f), new Vector3(0.36f, 0.44f * hScale, 0.20f), jerseyMat);
+                CreatePart(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.78f * hScale, 0.02f), new Vector3(0.20f, 0.22f, 0.20f), skinMat);
+            }
 
             crowd.Add(new CrowdMember
             {
@@ -318,6 +365,76 @@ namespace AiBA.Presentation
                 amp = 0.85f + (phase % 0.35f)
             });
         }
+
+        private void RedrawJumbotronTexture(int level, int score, int secondsLeft)
+        {
+            if (jumbotronTex == null) return;
+            int w = jumbotronTex.width, h = jumbotronTex.height;
+            var bg = new Color32(10, 15, 26, 255);
+            var grid = new Color32(16, 24, 38, 255);
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    pixels[y * w + x] = (x % 4 == 0 || y % 4 == 0) ? bg : grid;
+            jumbotronTex.SetPixels32(pixels);
+
+            DrawLedText(jumbotronTex, 14, 40, $"AIBA ARENA  L{level}", 2, new Color32(120, 212, 255, 255));
+            DrawLedText(jumbotronTex, 14, 12, $"{score:D2} PTS", 3, new Color32(255, 208, 68, 255));
+            DrawLedText(jumbotronTex, 160, 12, $"{secondsLeft:D2}S", 3, new Color32(110, 244, 148, 255));
+            jumbotronTex.Apply(false);
+        }
+
+        private static void DrawLedText(Texture2D tex, int x, int y, string text, int scale, Color32 color)
+        {
+            int cursor = x;
+            for (int i = 0; i < text.Length; i++)
+            {
+                byte[] rows = LedGlyph(char.ToUpperInvariant(text[i]));
+                for (int r = 0; r < 7; r++)
+                {
+                    byte bits = rows[r];
+                    int py = y + (6 - r) * scale;
+                    for (int c = 0; c < 5; c++)
+                    {
+                        if ((bits & (1 << (4 - c))) == 0) continue;
+                        for (int dy = 0; dy < scale; dy++)
+                            for (int dx = 0; dx < scale; dx++)
+                            {
+                                int px = cursor + c * scale + dx;
+                                int qy = py + dy;
+                                if (px >= 0 && px < tex.width && qy >= 0 && qy < tex.height)
+                                    tex.SetPixel(px, qy, color);
+                            }
+                    }
+                }
+                cursor += 6 * scale;
+            }
+        }
+
+        private static byte[] LedGlyph(char ch) => ch switch
+        {
+            '0' => new byte[] { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
+            '1' => new byte[] { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
+            '2' => new byte[] { 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F },
+            '3' => new byte[] { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E },
+            '4' => new byte[] { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 },
+            '5' => new byte[] { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E },
+            '6' => new byte[] { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E },
+            '7' => new byte[] { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 },
+            '8' => new byte[] { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E },
+            '9' => new byte[] { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C },
+            'A' => new byte[] { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
+            'B' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
+            'E' => new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },
+            'I' => new byte[] { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
+            'L' => new byte[] { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
+            'N' => new byte[] { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
+            'P' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 },
+            'R' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 },
+            'S' => new byte[] { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
+            'T' => new byte[] { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
+            _ => new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
+        };
 
         private void BuildTeamBench(Vector3 pos, float yawDeg, Material woodMat, Material frameMat)
         {
