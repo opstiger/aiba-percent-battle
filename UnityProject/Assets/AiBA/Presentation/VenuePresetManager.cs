@@ -12,7 +12,8 @@ namespace AiBA.Presentation
         ShonanCoast = 4,
         BeachSunset = 5,
         LunarCrater = 6,
-        RainyCourt = 7
+        RainyCourt = 7,
+        ArcticSnow = 8
     }
 
     /// <summary>
@@ -42,6 +43,7 @@ namespace AiBA.Presentation
             VenuePresetKind.BeachSunset => "Vice Beach Sunset",
             VenuePresetKind.LunarCrater => "Lunar Crater",
             VenuePresetKind.RainyCourt => "Kyoto Rain Alley",
+            VenuePresetKind.ArcticSnow => "Arctic Aurora",
             _ => "Indoor Arena"
         };
 
@@ -66,6 +68,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.ShonanCoast => VenuePresetKind.BeachSunset,
                 VenuePresetKind.BeachSunset => VenuePresetKind.LunarCrater,
                 VenuePresetKind.LunarCrater => VenuePresetKind.RainyCourt,
+                VenuePresetKind.RainyCourt => VenuePresetKind.ArcticSnow,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -130,6 +133,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.RainyCourt:
                     BuildRainyCourtVenue();
+                    break;
+                case VenuePresetKind.ArcticSnow:
+                    BuildArcticSnowVenue();
                     break;
             }
         }
@@ -847,6 +853,356 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildArcticSnowVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1062-1067 + src/rendering/world-wonders.js arctic(s, b)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0x536c7c);
+            RenderSettings.fogStartDistance = 8f;
+            RenderSettings.fogEndDistance = 155f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x9fbcd5) * 0.58f;
+            RenderSettings.ambientEquatorColor = HexColor(0xb8d1e5) * 0.44f;
+            RenderSettings.ambientGroundColor = HexColor(0xc3d5da) * 0.58f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x081524);
+                mainCam.farClipPlane = 380f;
+            }
+
+            // Cool arctic moon/aurora key light (environments.js:1066, X negated)
+            Vector3 sunPos = new Vector3(14f, 20f, -4f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xb9cfe5);
+                    sun.intensity = 0.72f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.36f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x64d9a0);
+                    fill.intensity = 0.16f;
+                }
+            }
+
+            // Swept dark arctic slate court (#35464f) in deep snow
+            Texture2D courtTex = CourtTextureGenerator.GenerateArcticSnowCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0.04f, 0.24f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0xbecbd0), 0f, 0.14f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_ArcticSnow_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Deep Arctic Night Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/ArcticSky") ?? Shader.Find("AiBA/ArcticSky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "ArcticNightSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 320f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Dual Undulating Aurora Borealis Curtains (exact port of world-wonders.js:43-63)
+            Shader auroraShader = Resources.Load<Shader>("AiBA/Shaders/AuroraCurtain") ?? Shader.Find("AiBA/AuroraCurtain");
+            if (auroraShader != null)
+            {
+                Mesh ribbonMesh = BuildSubdividedRibbonMesh(123f, 22f, 64, 10);
+                venueMeshes.Add(ribbonMesh);
+                var auroraSpecs = new (Vector3 pos, float phase, Color tint)[]
+                {
+                    (new Vector3(7f, 20f, -61f), 0f, HexColor(0x64d9a0)),
+                    (new Vector3(-12f, 28f, -73f), 2.3f, HexColor(0x5689a0))
+                };
+                for (int i = 0; i < auroraSpecs.Length; i++)
+                {
+                    var sp = auroraSpecs[i];
+                    var go = new GameObject($"AuroraCurtain_{i}");
+                    go.transform.SetParent(customVenueRoot.transform, false);
+                    go.transform.position = sp.pos;
+                    go.AddComponent<MeshFilter>().sharedMesh = ribbonMesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    var mat = new Material(auroraShader);
+                    mat.SetColor("_Tint", sp.tint);
+                    mat.SetFloat("_Phase", sp.phase);
+                    venueMaterials.Add(mat);
+                    mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
+
+            // 3) Deep Snow Plain + Sculpted Snowbanks edging court + Frozen Ice Lake behind hoop
+            Material snowSheetMat = MakeMat(HexColor(0xbbcbd3), 0f, 0.14f);
+            Material snowLightMat = MakeMat(HexColor(0xc6d7df), 0f, 0.16f);
+            Material snowShadeMat = MakeMat(HexColor(0xa3bbc9), 0f, 0.14f);
+            Material iceLakeMat = MakeMat(HexColor(0x728f9d), 0.15f, 0.68f);
+            Material iceCrackMat = MakeMat(HexColor(0x8ba8b4), 0.10f, 0.72f);
+
+            CreateBox(customVenueRoot.transform, "ArcticSnowPlain", new Vector3(0f, -0.35f, 0f), new Vector3(220f, 0.25f, 210f), snowSheetMat);
+            CreateBox(customVenueRoot.transform, "FrozenLake", new Vector3(0f, -0.05f, -43f), new Vector3(110f, 0.08f, 46f), iceLakeMat);
+            var rng = new System.Random(202604);
+            for (int i = 0; i < 18; i++)
+            {
+                float ix = -36f + (float)rng.NextDouble() * 72f;
+                float iz = -24f - (float)rng.NextDouble() * 38f;
+                float iw = 4f + (float)rng.NextDouble() * 12f;
+                var streak = CreateBox(customVenueRoot.transform, $"IceStreak_{i}", new Vector3(ix, -0.005f, iz), new Vector3(iw, 0.015f, 0.12f), iceCrackMat);
+                streak.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f);
+            }
+
+            // Sculpted snowbanks framing left, right & baseline of court (world-wonders.js:15-18)
+            void PlaceSnowbank(string name, Vector3 pos, Vector3 scale, Material mat)
+            {
+                var bank = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                bank.name = name;
+                bank.transform.SetParent(customVenueRoot.transform, false);
+                bank.transform.position = pos;
+                bank.transform.localScale = scale;
+                DestroyCollider(bank);
+                bank.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+            foreach (float side in new[] { -1f, 1f })
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    float z = -15.5f + i * 2.5f;
+                    float x = side * (9.5f + (float)rng.NextDouble() * 2.2f);
+                    float w = 3.2f + (float)rng.NextDouble() * 2.2f;
+                    float h = 0.65f + (float)rng.NextDouble() * 0.75f;
+                    float d = 3.0f + (float)rng.NextDouble() * 1.8f;
+                    PlaceSnowbank($"SnowBank_{side}_{i}", new Vector3(x, h * 0.25f, z), new Vector3(w, h, d), (i % 2 == 0) ? snowLightMat : snowShadeMat);
+                }
+            }
+            for (int i = 0; i < 15; i++)
+            {
+                float x = -18f + i * 2.6f;
+                float z = -14.2f - (float)rng.NextDouble() * 2.6f;
+                float h = 0.75f + (float)rng.NextDouble() * 0.65f;
+                PlaceSnowbank($"BackSnowBank_{i}", new Vector3(x, h * 0.25f, z), new Vector3(4.2f, h, 3.2f), (i % 2 == 0) ? snowLightMat : snowShadeMat);
+            }
+
+            // 4) Snow-Capped Arctic Pine Treeline across Frozen Lake + Side Pines (world-wonders.js:22-36)
+            Material trunkMat = MakeMat(HexColor(0x494d4a), 0f, 0.08f);
+            Material pineDark = MakeMat(HexColor(0x293d3e), 0f, 0.12f);
+            Material pineMid = MakeMat(HexColor(0x354e4d), 0f, 0.12f);
+            Material snowCap = MakeMat(HexColor(0xb0c8d1), 0f, 0.16f);
+            Mesh coneMesh = BuildConeMesh(8);
+            venueMeshes.Add(coneMesh);
+
+            void PlaceArcticPine(string name, float x, float z, float h)
+            {
+                var p = new GameObject(name);
+                p.transform.SetParent(customVenueRoot.transform, false);
+                p.transform.position = new Vector3(x, 0f, z);
+                CreateBox(p.transform, "Trunk", new Vector3(0f, h * 0.35f, 0f), new Vector3(0.24f, h * 0.7f, 0.24f), trunkMat);
+                for (int k = 0; k < 4; k++)
+                {
+                    float r = h * (0.22f - k * 0.034f);
+                    float y = h * (0.24f + k * 0.17f);
+                    var tier = new GameObject($"Tier_{k}");
+                    tier.transform.SetParent(p.transform, false);
+                    tier.transform.localPosition = new Vector3(0f, y, 0f);
+                    tier.transform.localScale = new Vector3(r * 2f, h * 0.38f, r * 2f);
+                    tier.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                    var mr = tier.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = (k % 2 == 0) ? pineDark : pineMid;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                    if (k == 3)
+                    {
+                        var cap = new GameObject("SnowCap");
+                        cap.transform.SetParent(p.transform, false);
+                        cap.transform.localPosition = new Vector3(0f, y + h * 0.14f, 0f);
+                        cap.transform.localScale = new Vector3(r * 1.55f, h * 0.22f, r * 1.55f);
+                        cap.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+                        var cmr = cap.AddComponent<MeshRenderer>();
+                        cmr.sharedMaterial = snowCap;
+                        cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                }
+            }
+
+            for (int i = 0; i < 42; i++)
+            {
+                float px = -68f + i * 3.3f + (float)(rng.NextDouble() - 0.5) * 1.4f;
+                float pz = -66f - (float)rng.NextDouble() * 14f;
+                float ph = 3.8f + (float)rng.NextDouble() * 5.8f;
+                PlaceArcticPine($"FarPine_{i}", px, pz, ph);
+            }
+            foreach (float side in new[] { -1f, 1f })
+                for (int i = 0; i < 4; i++)
+                    PlaceArcticPine($"SidePine_{side}_{i}", side * (17f + (float)rng.NextDouble() * 6f), -12f + i * 11f, 4.5f + (float)rng.NextDouble() * 3.0f);
+
+            // 5) Warm Wooden Arctic Shelter on the side (-17, 0, 11) + Two Snow Spectators + Subtle Night Clouds
+            Material cabinWood = MakeMat(HexColor(0x67564b), 0f, 0.12f);
+            Material roofSlate = MakeMat(HexColor(0x58616a), 0.08f, 0.22f);
+            Material warmWin = MakeEmissiveMat(HexColor(0xe0b77b), HexColor(0xe0b77b) * 0.75f);
+            CreateBox(customVenueRoot.transform, "ArcticShelter", new Vector3(-17f, 1.5f, 11f), new Vector3(5f, 3f, 4f), cabinWood);
+            CreateBox(customVenueRoot.transform, "ShelterRoof", new Vector3(-17f, 3.25f, 11f), new Vector3(5.6f, 0.28f, 4.8f), roofSlate);
+            CreateBox(customVenueRoot.transform, "ShelterSnowRoof", new Vector3(-17f, 3.45f, 11f), new Vector3(5.7f, 0.22f, 4.9f), snowLightMat);
+            CreateBox(customVenueRoot.transform, "ShelterWarmWin", new Vector3(-14.45f, 1.85f, 12.2f), new Vector3(0.08f, 0.72f, 0.78f), warmWin);
+
+            // Two subtle dark arctic night clouds (world-places.js:1090)
+            Material cloudMat = MakeMat(HexColor(0x556a7a), 0f, 0.05f);
+            foreach (var cp in new[] { new Vector3(26f, 22f, -56f), new Vector3(-34f, 25f, -58f) })
+            {
+                var cl = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                cl.name = "ArcticCloud";
+                cl.transform.SetParent(customVenueRoot.transform, false);
+                cl.transform.position = cp;
+                cl.transform.localScale = new Vector3(7.5f, 2.2f, 2.4f);
+                DestroyCollider(cl);
+                cl.GetComponent<Renderer>().sharedMaterial = cloudMat;
+            }
+
+            // 6) Gentle Drifting Snowfall Particle System
+            BuildSnowfallParticleSystem(customVenueRoot.transform);
+        }
+
+        private static Mesh BuildSubdividedRibbonMesh(float width, float height, int segsX, int segsY)
+        {
+            int cols = segsX + 1;
+            int rows = segsY + 1;
+            var verts = new Vector3[cols * rows];
+            var uvs = new Vector2[cols * rows];
+            var tris = new int[segsX * segsY * 6];
+            for (int y = 0; y < rows; y++)
+            {
+                float v = y / (float)segsY;
+                for (int x = 0; x < cols; x++)
+                {
+                    float u = x / (float)segsX;
+                    int idx = y * cols + x;
+                    verts[idx] = new Vector3((u - 0.5f) * width, (v - 0.5f) * height, 0f);
+                    uvs[idx] = new Vector2(u, v);
+                }
+            }
+            int t = 0;
+            for (int y = 0; y < segsY; y++)
+            {
+                for (int x = 0; x < segsX; x++)
+                {
+                    int i0 = y * cols + x;
+                    int i1 = i0 + 1;
+                    int i2 = (y + 1) * cols + x;
+                    int i3 = i2 + 1;
+                    tris[t++] = i0; tris[t++] = i2; tris[t++] = i1;
+                    tris[t++] = i1; tris[t++] = i2; tris[t++] = i3;
+                }
+            }
+            var mesh = new Mesh { name = "AuroraRibbonMesh" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildConeMesh(int sides)
+        {
+            var verts = new Vector3[sides + 2];
+            var tris = new int[sides * 6];
+            verts[0] = new Vector3(0f, 1f, 0f);
+            verts[sides + 1] = Vector3.zero;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                verts[i + 1] = new Vector3(Mathf.Cos(a) * 0.5f, 0f, Mathf.Sin(a) * 0.5f);
+            }
+            int t = 0;
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                tris[t++] = 0; tris[t++] = next + 1; tris[t++] = i + 1;
+                tris[t++] = sides + 1; tris[t++] = i + 1; tris[t++] = next + 1;
+            }
+            var mesh = new Mesh { name = "ArcticPineCone" };
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        private void BuildSnowfallParticleSystem(Transform parent)
+        {
+            var go = new GameObject("ArcticSnowParticles");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(0f, 12f, -4f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = 6.5f;
+            main.startSpeed = 0f;
+            main.startSize = 0.065f;
+            main.startColor = new Color(0.84f, 0.91f, 0.95f, 0.48f);
+            main.maxParticles = 240;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 36f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(30f, 2f, 30f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = 0.35f;
+            vel.y = -1.65f;
+            vel.z = 0.15f;
+
+            var pr = go.GetComponent<ParticleSystemRenderer>();
+            Shader pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            var pMat = new Material(pShader);
+            pMat.color = new Color(0.86f, 0.92f, 0.96f, 0.52f);
+            venueMaterials.Add(pMat);
+            pr.sharedMaterial = pMat;
+
+            ps.Simulate(5.0f, true, true);
+            ps.Play();
         }
 
         private void BuildRainyCourtVenue()

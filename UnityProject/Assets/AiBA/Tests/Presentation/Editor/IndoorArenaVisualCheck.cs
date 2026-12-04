@@ -55,6 +55,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.RainyCourt, "unity_rainycourt");
         }
 
+        public static void CaptureArcticSnow1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.ArcticSnow, "unity_arcticsnow");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
