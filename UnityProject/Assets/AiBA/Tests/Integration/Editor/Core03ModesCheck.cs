@@ -30,9 +30,41 @@ namespace AiBA.Tests.Integration
             VerifyLastShot();
             VerifyCourtPhysicsModifiers(shot);
             VerifyCameraPresetsAndFirstPerson();
+            VerifyLegendAndCoverRoster();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 CourtPhysicsModifiers + SYS-08 Multi-Camera/FP + 5-spot scene sync");
+            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + SYS-11 + SYS-08 + AVA-P12 (17 legends + lefty h13) + AVA-P13 (5 cover stars)");
+        }
+
+        private static void VerifyLegendAndCoverRoster()
+        {
+            Require(LegendRosterCatalog.ClassicProcedural17.Length == 17, "AVA-P12 must contain all 17 Classic/WNBA procedural legends");
+            Require(LegendRosterCatalog.CoverStars5.Length == 5, "AVA-P13 must contain all 5 Cover Stars (k24/j23/a03/v15/t01)");
+
+            Require(LegendRosterCatalog.TryGet("h13", out var h13) && h13.IsLeftHanded && h13.RackSideSign == -1,
+                "h13 must be left-handed with mirrored rack side (-1)");
+            Require(LegendRosterCatalog.TryGet("curry", out var curry) && !curry.IsLeftHanded && Math.Abs(curry.ShotProfile.Speed - 1.13) < 0.001,
+                "curry must have exact 1.13 speed profile");
+            Require(LegendRosterCatalog.TryGet("k24", out var k24) && k24.IsCoverStar && Math.Abs(k24.ShotProfile.Arc - 1.06) < 0.001,
+                "k24 cover star profile must match frozen web");
+            Require(LegendRosterCatalog.TryGet("j23", out var j23) && j23.IsCoverStar && Math.Abs(j23.ShotProfile.Arc - 1.13) < 0.001,
+                "j23 cover star profile must match frozen web");
+            Require(LegendRosterCatalog.TryGet("ionescu", out var sabrina) && sabrina.IsFemale, "WNBA legends must mark IsFemale");
+
+            // Build left-handed h13 rig and verify mirrored X scale & exact 0.000m sole grounding
+            var rig = ProceduralLegendRigBuilder.BuildRig(h13);
+            try
+            {
+                Require(rig.transform.localScale.x < 0f, "Left-handed h13 rig must mirror X scale");
+                float minY = float.MaxValue;
+                foreach (var r in rig.GetComponentsInChildren<Renderer>())
+                    if (r.bounds.min.y < minY) minY = r.bounds.min.y;
+                Require(Math.Abs(minY) < 0.01f, $"Procedural legend soleMinY expected ~0.000m, got {minY:F4}m");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(rig);
+            }
         }
 
         private static void VerifyCameraPresetsAndFirstPerson()
