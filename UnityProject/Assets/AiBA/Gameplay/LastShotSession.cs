@@ -179,6 +179,65 @@ namespace AiBA.Gameplay
                 })
             });
 
+        public static readonly LastShotChallengeConfig CornerBuried = new LastShotChallengeConfig(
+            "ls-corner-buried", "CORNER BURIED", "客场绝境 · 最后 6 秒底角三分",
+            92, 92, 6.0, 3.6, 0, // Left Corner
+            new[]
+            {
+                new LastShotActorTrack("ally0", "handler", true, 0.96, new[]
+                {
+                    new LastShotWaypoint(0.0, 0.6, 2.6), new LastShotWaypoint(1.8, -0.8, -1.8),
+                    new LastShotWaypoint(3.6, -3.0, -4.6)
+                }),
+                new LastShotActorTrack("foe0", "onBall", false, 1.04, new[]
+                {
+                    new LastShotWaypoint(0.0, -5.6, -0.4), new LastShotWaypoint(3.6, -5.6, -2.8),
+                    new LastShotWaypoint(5.2, -5.5, -3.2)
+                }),
+                new LastShotActorTrack("foe2", "help", false, 1.08, new[]
+                {
+                    new LastShotWaypoint(0.0, -2.4, -5.8), new LastShotWaypoint(3.6, -4.1, -4.1)
+                })
+            });
+
+        public static readonly LastShotChallengeConfig TMac35s = new LastShotChallengeConfig(
+            "ls-tmac-35s", "T-MAC 35s · 13 PTS", "麦迪时刻 · 最后 35 秒 13 分（4 回合）",
+            68, 76, 39.0, 2.2, 1, // Left Wing / Top 3PT
+            new[]
+            {
+                new LastShotActorTrack("ally0", "big", true, 1.16, new[]
+                {
+                    new LastShotWaypoint(0.0, -1.2, -4.5), new LastShotWaypoint(2.2, -2.0, -3.2)
+                }),
+                new LastShotActorTrack("foe0", "onBall", false, 1.02, new[]
+                {
+                    new LastShotWaypoint(0.0, -4.8, -1.2), new LastShotWaypoint(2.2, -5.1, -2.0)
+                })
+            });
+
+        public static readonly LastShotChallengeConfig OffBall12s = new LastShotChallengeConfig(
+            "ls-offball", "弱侧的十二秒", "抢七 · 五对五无球跑位实战",
+            98, 100, 12.0, 4.2, 2, // Top of Key weakside cut
+            GameSeven.Actors);
+
+        public static readonly LastShotChallengeConfig[] AllChallenges =
+        {
+            Finals98, GameSeven, CornerBuried, TMac35s, OffBall12s
+        };
+
+        /// <summary>
+        /// Deterministic UTC daily challenge rotation across the 4 primary Last Shot challenges.
+        /// </summary>
+        public static LastShotChallengeConfig GetDailyChallenge(DateTime utcNow)
+        {
+            int dayIndex = (int)(utcNow.Date - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays;
+            int idx = ((dayIndex % 4) + 4) % 4;
+            return AllChallenges[idx];
+        }
+
+        public static int TMacStagePoints(int stageIndex) => stageIndex == 1 ? 4 : 3; // Stage 2 is 3+1!
+        public static int TMacTotalTargetPoints => 3 + 4 + 3 + 3; // 13 points in 35 seconds!
+
         public LastShotChallengeConfig Config { get; }
         public LastShotPhase Phase { get; private set; } = LastShotPhase.Idle;
         public double ElapsedSeconds { get; private set; }

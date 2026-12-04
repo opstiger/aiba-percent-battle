@@ -249,6 +249,22 @@ namespace AiBA.Tests.Integration
             for (int i = 0; i < 25; i++) g7.Advance(0.1);
             Require(g7.Phase == LastShotPhase.GameWinner && g7.HomeScore == 101 && g7.AwayScore == 100,
                 $"GameSeven expected GameWinner 101-100, got {g7.Phase} {g7.HomeScore}-{g7.AwayScore}");
+
+            // 4) CornerBuried, TMac35s (13 pts / 3+1), OffBall12s & UTC daily rotation
+            Require(LastShotSession.AllChallenges.Length == 5, "LastShot must provide all 5 challenges (Finals98/GameSeven/CornerBuried/TMac35s/OffBall12s)");
+            Require(LastShotSession.TMacTotalTargetPoints == 13 && LastShotSession.TMacStagePoints(1) == 4, "TMac35s must sum to 13 pts with 3+1 on stage 2");
+            var corner = new LastShotSession(LastShotSession.CornerBuried);
+            corner.Start();
+            for (int i = 0; i < 37; i++) corner.Advance(0.1);
+            Require(corner.Phase == LastShotPhase.CatchAndShoot && corner.BeginCharge(), "CornerBuried pass at 3.6s");
+            for (int i = 0; i < 78; i++) corner.Advance(0.01);
+            Require(corner.ReleaseShot(), "CornerBuried release");
+            for (int i = 0; i < 25; i++) corner.Advance(0.1);
+            Require(corner.Phase == LastShotPhase.GameWinner && corner.HomeScore == 95 && corner.AwayScore == 92,
+                $"CornerBuried expected 95-92 WIN, got {corner.Phase} {corner.HomeScore}-{corner.AwayScore}");
+            var d0 = LastShotSession.GetDailyChallenge(new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc));
+            var d1 = LastShotSession.GetDailyChallenge(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc));
+            Require(d0.ChallengeId != d1.ChallengeId, "UTC daily rotation must advance across consecutive UTC dates");
         }
 
         private static void VerifyPanoramic(RackRushShotSettings shot)

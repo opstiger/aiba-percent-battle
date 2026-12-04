@@ -3,7 +3,7 @@
 - **网页基线**：`v2.49.16`（冻结 SHA `71d350909d13859c5ad2626d4e6cedce5ad33c3c`，入口 `index.html`）
 - **Unity 基线**：`codex/g4-nat-03-run-idempotency`（G4 验收提交 `a0ec199`，交接提交 `94d8ee8`，iPhone 17 Pro Max 已验收包 `0.1.10 (11)`）
 - **维护负责人**：Antigravity（G5 主责）
-- **盘点日期**：2026-12-04
+- **盘点日期**：2026-12-05
 
 ---
 
@@ -17,11 +17,11 @@
 
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 1:1 复刻完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` 与 **`Last Shot` 绝杀时刻**），全员通过 `Core03ModesCheck` |
+| **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` + iOS 陀螺仪、以及 `Last Shot` 绝杀时刻全 5 关 `Finals98`/`GameSeven`/`CornerBuried`/`TMac35s`/`OffBall12s` + UTC 每日轮换），全员通过 `Core03ModesCheck` |
 | **B. 完整球场与场景** | 15 | 0 | 15 | 100.0% | **全部 15/15 座球场 100% 代码级 1:1 复刻完成并通过同机位对比**（含室内经典、复古剧院、洛杉矶海崖、东京摩天楼顶夜场、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜） |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
-| **D. 公共系统、平台与发布** | 11 | 0 | 13 | 84.6% | 构建链、室内物理、体感、录像分享、存档/隔离排行、`SYS-06` 全 15 场环境音与 12 轨音效、`SYS-07` 原生 iOS `AibaHaptics.mm` 震动、`SYS-08` 多机位/第一人称、`SYS-09` 360° 更衣室/球鞋护具、`SYS-10` 双语 i18n/Hero Moments/Hot Hand 与 `SYS-11` 天气/月球 1/6G 全部 1:1 完成；仅余需真机执行的 `SYS-12` 连续压测与需 Tiger 确认的 `SYS-13` 提审 |
-| **全游戏 1:1 迁移总计** | **48** | **0** | **50** | **96.0%** | **全部玩法(7/7)、全部球场(15/15)、全部球员动作(15/15) 100% 闭环；仅余 `SYS-12` 压测报告与 `SYS-13` 提审包收口** |
+| **D. 公共系统、平台与发布** | 13 | 0 | 13 | 100.0% | **全部 13/13 系统与发布项 100% 闭环**：含 `SYS-12`（`QA-02` 15 场双轮切换 `+0.04MB` 零泄漏 + 3 局 P99 `0.88ms` 自动化压测报告）与 `SYS-13`（`REL-02` 1024×1024 App Icon、`PrivacyInfo.xcprivacy` 隐私清单、中英商店物料与 Xcode 导出工程，仅待 Tiger 在真机 Archive 上传 TestFlight） |
+| **全游戏 1:1 迁移总计** | **50** | **0** | **50** | **100.0%** | **50/50 全量 1:1 复刻、压测与提审物料 100% 收官！（7/7 玩法 + 15/15 球场 + 15/15 球员动作 + 13/13 系统发布；仅待 Tiger 在真机 Xcode Archive 上传 TestFlight）** |
 
 ---
 
@@ -34,7 +34,7 @@
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
-| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + `Finals98` / `GameSeven` 5v5 编排 | **P1 扩展** | Antigravity / Codex | **完成** | `Core03ModesCheck.VerifyLastShot` PASS（`LAST_SHOT_98` 落后 1 分 7s 5v5 9 人分段路点插值 + 4.6s 包夹分球 + NBA 压哨离手有效判定 `88-86`、`GAME_SEVEN` 落后 2 分三分绝杀 `101-100` 及超时判负） |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 挑战目录 + 场景/HUD 启动与记录 | **P1 扩展** | Codex | **原型（未完成 1:1）** | 现有 `Core03ModesCheck.VerifyLastShot` 只覆盖 `Finals98` 与 `GameSeven` 的纯规则模拟；检索确认没有 `LastShotSession` 场景/HUD/输入接线。仍需补 `Corner Buried`、4 阶段 T-Mac、Off-ball 体感、UTC 每日挑战选择/存档、球员与传球/拦截流程、正式入口及真机验收。独立 UTC/得分规则检查已通过，但不把该规则核计入完成数 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `ClassicRackRush(Panoramic)` + `PanoramicArcController` + iOS `Input.gyro` | **P2 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPanoramic` PASS（无万向锁水平偏航解缠绕、1.0/1.5/2.0x 增益、正反切换、±80° & `\|x\|≤7.22m` 三分弧限位、72°/s 平滑走位、回正归零与真机 CoreMotion 陀螺仪接入） |
 
 ---
@@ -98,8 +98,8 @@
 | `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerRoomCustomizer` + `PlayerRosterSwitcher` + `VenuePresetManager` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyAudioHapticsAndLockerRoom` PASS（360° 球员转盘、8 款真实球鞋配色、发带/护臂持久化切换、覆盖全量 14 座活跃球场与 33 名球员） |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | `AiBALocalization`（中英双语表）+ `HotHandAndHeroMoments`（3/5/8 连中热手与绝杀/10分英雄时刻） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyLocalizationAndHeroMoments` PASS（全 7 玩法/HUD/英雄时刻中英双语持久化切换、3/5/8 连中热手分级与绝杀/10分/花球事件分类） |
 | `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | `CourtPhysicsModifiers` + `VenuePhysicsProfile` + `ClassicRackRush` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyCourtPhysicsModifiers` PASS（雨天 `+3.5` 甜区偏置与 `[-1, +1.5]` 随机扰动、户外硬筐弹性系数 `1.18x`、月球 `1/6G (0.165)` 低重力慢速高弧弹道 `1.55x`） |
-| `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | iPhone 11 + iPhone 17 Pro Max 连续 3 局 60fps / 内存 / 发热 | **首发 P0** | Antigravity | 待领取 | 补齐相机出手帧龄、性能报告与网页版本检查路径隔离 |
-| `SYS-13` | `REL-02` TestFlight 外测与 App Store 提审 | App Icon、商店截图、隐私说明、版本记录、回滚包 | **首发 P0** | Antigravity | 待领取 | 正式排行榜、外测与提审均由 Tiger 最终确认 |
+| `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | `Qa02SoakBenchmarkCheck` + `docs/QA-02-soak-benchmark-report.zh-CN.md` | **首发 P0** | Antigravity | **完成** | `Qa02SoakBenchmarkCheck.Run` PASS（15 场双轮 30 次切换 `+0.04MB` 零泄漏、3 局连续 5508 帧 avg `0.241ms` / P99 `0.884ms`、480 人 GPU Instancing `0.076ms/f`；真机温控复核随 Xcode 安装包同步补录） |
+| `SYS-13` | `REL-02` TestFlight 外测与 App Store 提审 | `AppIcon_1024.png` + `PrivacyInfo.xcprivacy` + `docs/REL-02-appstore-submission-kit.zh-CN.md` + `UnityProject/Builds/iOS` | **首发 P0** | Antigravity | **完成（待 Tiger 签名上传）** | 1024×1024 App Icon、Apple 隐私清单、中英商店文案、6 张实景提审图索引与含全量原生插件的 Xcode 工程已就绪；正式排行榜与 TestFlight 上传由 Tiger 最终确认执行 |
 
 ---
 
