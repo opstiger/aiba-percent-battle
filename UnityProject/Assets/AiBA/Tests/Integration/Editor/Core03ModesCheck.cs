@@ -122,14 +122,18 @@ namespace AiBA.Tests.Integration
         private static void VerifyMotionPackLibrary()
         {
             Require(MotionPackLibrary.LoadAllCount() == 7, "AVA-P15 must load all 7 frozen web motion JSON packs from Resources/AiBA/Motions/");
-            Require(MotionPackLibrary.TryLoad(MotionPackId.CommonRun, out var run) && run.FrameCount == 25 && run.Bones.Length == 22,
-                $"common_run expected 25 frames & 22 Mixamo bones, got {run?.FrameCount}/{run?.Bones?.Length}");
-            Require(MotionPackLibrary.TryLoad(MotionPackId.CommonBackstep, out var back) && back.FrameCount > 0 && back.Bones.Length >= 20,
-                "common_backstep must parse cleanly");
-            Require(MotionPackLibrary.TryLoad(MotionPackId.PregameDunkAj, out var dunk) && dunk.RawByteLength > 4000,
-                "pregame_dunk_aj must load cleanly");
-            Require(MotionPackLibrary.TryLoad(MotionPackId.Dances, out var dances) && dances.RawByteLength > 500000,
-                "dances.json pack must load cleanly");
+            foreach (MotionPackId id in Enum.GetValues(typeof(MotionPackId)))
+            {
+                Require(MotionPackLibrary.TryLoad(id, out var clip) && clip.HasSkeletalFrames && clip.ParsedFrameCount >= 10 && clip.Bones.Length >= 20,
+                    $"Motion pack {id} must parse full skeletal quaternion frames (got frames={clip?.ParsedFrameCount}, bones={clip?.Bones?.Length})");
+                Quaternion sample = clip.SampleBone(0, 0.35f, loop: true);
+                float len = Mathf.Sqrt(sample.x * sample.x + sample.y * sample.y + sample.z * sample.z + sample.w * sample.w);
+                Require(Mathf.Abs(len - 1f) < 0.01f, $"Motion pack {id} sampled quaternion must be unit length, got {len:F4}");
+            }
+            Require(MotionPackLibrary.TryLoad(MotionPackId.CommonRun, out var run) && run.ParsedFrameCount == 25 && run.Bones.Length == 22,
+                $"common_run expected 25 parsed frames & 22 Mixamo bones, got {run?.ParsedFrameCount}/{run?.Bones?.Length}");
+            Require(MotionPackLibrary.TryLoad(MotionPackId.Dances, out var dances) && dances.ParsedFrameCount >= 100 && dances.RawByteLength > 500000,
+                $"dances.json pack must parse >=100 frames, got {dances?.ParsedFrameCount}");
         }
 
         private static void VerifyLegendAndCoverRoster()
@@ -260,11 +264,12 @@ namespace AiBA.Tests.Integration
             for (int i = 0; i < 78; i++) corner.Advance(0.01);
             Require(corner.ReleaseShot(), "CornerBuried release");
             for (int i = 0; i < 25; i++) corner.Advance(0.1);
-            Require(corner.Phase == LastShotPhase.GameWinner && corner.HomeScore == 95 && corner.AwayScore == 92,
-                $"CornerBuried expected 95-92 WIN, got {corner.Phase} {corner.HomeScore}-{corner.AwayScore}");
+            Require(corner.Phase == LastShotPhase.GameWinner && corner.HomeScore == 107 && corner.AwayScore == 104,
+                $"CornerBuried expected 107-104 WIN, got {corner.Phase} {corner.HomeScore}-{corner.AwayScore}");
             var d0 = LastShotSession.GetDailyChallenge(new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc));
             var d1 = LastShotSession.GetDailyChallenge(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc));
             Require(d0.ChallengeId != d1.ChallengeId, "UTC daily rotation must advance across consecutive UTC dates");
+            LastShotRulesCheck.Run();
         }
 
         private static void VerifyPanoramic(RackRushShotSettings shot)

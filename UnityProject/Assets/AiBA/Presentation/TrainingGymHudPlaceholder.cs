@@ -27,17 +27,7 @@ namespace AiBA.Presentation
         };
         internal static bool Button(Rect area, string label, GUIStyle style, bool primary = false)
         {
-            Color fill = primary ? Gold : new Color(0.15f, 0.21f, 0.28f);
-            if (GUIUtility.hotControl != 0 && area.Contains(Event.current.mousePosition)) fill *= 0.85f;
-            Fill(area, fill);
-            var lettering = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = style.fontSize, fontStyle = style.fontStyle,
-                alignment = TextAnchor.MiddleCenter, padding = new RectOffset(),
-                normal = { textColor = primary ? Panel : Color.white }
-            };
-            GUI.Label(area, label, lettering);
-            return GUI.Button(area, GUIContent.none, GUIStyle.none);
+            return AiBAGlassUiKit.DrawGlassButton(area, label, style.fontSize, primary: primary, active: false);
         }
     }
 
@@ -60,6 +50,7 @@ namespace AiBA.Presentation
         private PlayerRosterSwitcher rosterSwitcher;
         private LastShotLiveController lastShotController;
         private float panoSimAngleDeg;
+        private bool showVenuePicker;
 
         private void EnsureLastShotController()
         {
@@ -81,6 +72,8 @@ namespace AiBA.Presentation
             audioHaptics = FindFirstObjectByType<TrainingGymAudioHaptics>() ?? gameObject.AddComponent<TrainingGymAudioHaptics>();
             venueManager = FindFirstObjectByType<VenuePresetManager>() ?? gameObject.AddComponent<VenuePresetManager>();
             rosterSwitcher = FindFirstObjectByType<PlayerRosterSwitcher>() ?? gameObject.AddComponent<PlayerRosterSwitcher>();
+            if (FindFirstObjectByType<MotionPackPlaybackDriver>() == null)
+                gameObject.AddComponent<MotionPackPlaybackDriver>();
             if (FindFirstObjectByType<TrainingGymSpotSynchronizer>() == null)
                 gameObject.AddComponent<TrainingGymSpotSynchronizer>();
         }
@@ -373,16 +366,17 @@ namespace AiBA.Presentation
                 if (profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null)
                     menuBody += $"\nPending scores: {profile.pendingRetryCount}";
 
-                DrawStartMenuCard(safeGui, scale, menuTitle, menuBody, activeMode, liveDriver.SelectMode, btnStyle,
-                    venueManager != null ? $"Court ({(int)venueManager.ActiveVenue + 1}/15): {venueManager.ActiveVenueLabel}" : null,
-                    () =>
-                    {
-                        venueManager?.CycleVenue();
-                        if (venueManager != null && liveDriver.Session != null)
-                            liveDriver.Session.SetPhysicsProfile(venueManager.GetActivePhysicsProfile());
-                    },
-                    rosterSwitcher != null ? $"Player: {rosterSwitcher.ActivePlayerName}" : null,
-                    () => rosterSwitcher?.CycleNextPlayer(),
+                if (showVenuePicker && venueManager != null)
+                {
+                    DrawVenuePickerModal(safeGui, scale, venueManager, liveDriver, () => showVenuePicker = false);
+                }
+                else
+                {
+                    DrawStartMenuCard(safeGui, scale, menuTitle, menuBody, activeMode, liveDriver.SelectMode, btnStyle,
+                        venueManager != null ? $"Court ({(int)venueManager.ActiveVenue + 1}/15): {venueManager.ActiveVenueLabel} ▾" : null,
+                        () => showVenuePicker = true,
+                        rosterSwitcher != null ? $"Player: {rosterSwitcher.ActivePlayerName}" : null,
+                        () => rosterSwitcher?.CycleNextPlayer(),
                     startLabel,
                     () =>
                     {
@@ -398,7 +392,9 @@ namespace AiBA.Presentation
                         }
                         liveDriver.StartInteractiveRun();
                     },
-                    profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null ? liveDriver.RetryScoreSync : null);
+                    profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null
+                        ? new System.Action(liveDriver.RetryScoreSync) : null);
+                }
             }
             // Pause Overlay
             else if (isPaused && liveDriver != null && commandAdapter != null)
@@ -499,8 +495,8 @@ namespace AiBA.Presentation
             float tabsH = 196f * scale;
             float h = (92f + 52f * extraBtns) * scale + bodyH + tabsH;
             var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
-            PhoneMenu.Fill(card, PhoneMenu.Panel);
-            PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhoneMenu.Gold);
+            AiBAGlassUiKit.DrawGlassPanel(card);
+            PhoneMenu.Fill(new Rect(card.x + 18f * scale, card.y + 1f, card.width - 36f * scale, 2.5f * scale), PhoneMenu.Gold);
 
             float x = card.x + inset, width = w - 2 * inset;
             GUI.Label(new Rect(x, card.y + 12f * scale, width, 36f * scale), title, titleStyle);
@@ -571,8 +567,8 @@ namespace AiBA.Presentation
             float bodyH = bodyStyle.CalcHeight(new GUIContent(body), w - 2 * inset);
             float h = (100f + 58f * buttons.Length) * scale + bodyH;
             var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
-            PhoneMenu.Fill(card, PhoneMenu.Panel);
-            PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhoneMenu.Gold);
+            AiBAGlassUiKit.DrawGlassPanel(card);
+            PhoneMenu.Fill(new Rect(card.x + 18f * scale, card.y + 1f, card.width - 36f * scale, 2.5f * scale), PhoneMenu.Gold);
             float x = card.x + inset, width = w - 2 * inset;
             GUI.Label(new Rect(x, card.y + 14f * scale, width, 40f * scale), title, titleStyle);
             GUI.Label(new Rect(x, card.y + 58f * scale, width, bodyH), body, bodyStyle);
@@ -584,5 +580,98 @@ namespace AiBA.Presentation
                 y += 58f * scale;
             }
         }
+
+        private static void DrawVenuePickerModal(
+            Rect safeGui,
+            float scale,
+            VenuePresetManager venueManager,
+            TrainingGymRackRushDriver liveDriver,
+            System.Action onClose)
+        {
+            float w = Mathf.Min(safeGui.width - 24f * scale, 372f * scale);
+            float h = Mathf.Min(safeGui.height - 48f * scale, 520f * scale);
+            var card = new Rect(safeGui.center.x - w * 0.5f, safeGui.center.y - h * 0.5f, w, h);
+            AiBAGlassUiKit.DrawGlassPanel(card);
+            PhoneMenu.Fill(new Rect(card.x + 18f * scale, card.y + 1f, card.width - 36f * scale, 2.5f * scale), PhoneMenu.Gold);
+
+            float inset = 14f * scale;
+            var titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(20f * scale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = PhoneMenu.Gold }
+            };
+            GUI.Label(new Rect(card.x + inset, card.y + 10f * scale, w - inset * 2f - 64f * scale, 30f * scale),
+                "Select Court (15 Venues)", titleStyle);
+            if (AiBAGlassUiKit.DrawGlassButton(new Rect(card.xMax - inset - 58f * scale, card.y + 10f * scale, 58f * scale, 30f * scale),
+                "Done", Mathf.RoundToInt(13f * scale), primary: true))
+            {
+                onClose?.Invoke();
+                return;
+            }
+
+            VenuePresetKind[] all = (VenuePresetKind[])System.Enum.GetValues(typeof(VenuePresetKind));
+            int cols = 3;
+            int rows = Mathf.CeilToInt(all.Length / (float)cols);
+            float gap = 8f * scale;
+            float gridTop = card.y + 48f * scale;
+            float gridH = h - 62f * scale;
+            float cellW = (w - inset * 2f - gap * (cols - 1)) / cols;
+            float cellH = Mathf.Min(82f * scale, (gridH - gap * (rows - 1)) / rows);
+
+            var labelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(10.5f * scale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.LowerCenter,
+                wordWrap = true,
+                padding = new RectOffset(3, 3, 2, 4),
+                normal = { textColor = Color.white }
+            };
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                VenuePresetKind kind = all[i];
+                int r = i / cols;
+                int c = i % cols;
+                var cell = new Rect(card.x + inset + c * (cellW + gap), gridTop + r * (cellH + gap), cellW, cellH);
+                bool selected = venueManager.ActiveVenue == kind;
+                if (selected)
+                {
+                    PhoneMenu.Fill(new Rect(cell.x - 2f, cell.y - 2f, cell.width + 4f, cell.height + 4f), PhoneMenu.Gold);
+                }
+                GUI.DrawTexture(cell, AiBAGlassUiKit.GetVenueThumbnail(kind), ScaleMode.StretchToFill);
+                GUI.Label(cell, ShortVenueName(kind), labelStyle);
+                if (GUI.Button(cell, GUIContent.none, GUIStyle.none))
+                {
+                    venueManager.ApplyVenue(kind);
+                    if (liveDriver != null && liveDriver.Session != null)
+                        liveDriver.Session.SetPhysicsProfile(venueManager.GetActivePhysicsProfile());
+                    onClose?.Invoke();
+                    return;
+                }
+            }
+        }
+
+        private static string ShortVenueName(VenuePresetKind kind) => kind switch
+        {
+            VenuePresetKind.Indoor => "Indoor Arena",
+            VenuePresetKind.Theater90s => "90s Theater",
+            VenuePresetKind.MedCliff => "LA Cliff",
+            VenuePresetKind.TokyoRooftop => "Tokyo Roof",
+            VenuePresetKind.ShonanCoast => "Shonan",
+            VenuePresetKind.BeachSunset => "Vice Beach",
+            VenuePresetKind.LunarCrater => "Lunar 1/6G",
+            VenuePresetKind.RainyCourt => "Kyoto Rain",
+            VenuePresetKind.ArcticSnow => "Aurora Snow",
+            VenuePresetKind.SpanishQuarter => "Spain Clay",
+            VenuePresetKind.ViceStreet => "Vice Street",
+            VenuePresetKind.FlowerCourt => "Tianshan",
+            VenuePresetKind.WalkingCastle => "Sky Castle",
+            VenuePresetKind.Rainforest => "Rainforest",
+            VenuePresetKind.ChristmasEve => "Xmas Eve",
+            _ => kind.ToString()
+        };
     }
 }
