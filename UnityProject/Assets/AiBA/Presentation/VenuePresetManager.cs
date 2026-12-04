@@ -16,7 +16,8 @@ namespace AiBA.Presentation
         ArcticSnow = 8,
         SpanishQuarter = 9,
         ViceStreet = 10,
-        FlowerCourt = 11
+        FlowerCourt = 11,
+        WalkingCastle = 12
     }
 
     /// <summary>
@@ -50,6 +51,7 @@ namespace AiBA.Presentation
             VenuePresetKind.SpanishQuarter => "Spanish Old Quarter",
             VenuePresetKind.ViceStreet => "Vice City Street",
             VenuePresetKind.FlowerCourt => "Tianshan Meadow",
+            VenuePresetKind.WalkingCastle => "Walking Castle",
             _ => "Indoor Arena"
         };
 
@@ -78,6 +80,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.ArcticSnow => VenuePresetKind.SpanishQuarter,
                 VenuePresetKind.SpanishQuarter => VenuePresetKind.ViceStreet,
                 VenuePresetKind.ViceStreet => VenuePresetKind.FlowerCourt,
+                VenuePresetKind.FlowerCourt => VenuePresetKind.WalkingCastle,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -154,6 +157,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.FlowerCourt:
                     BuildFlowerCourtVenue();
+                    break;
+                case VenuePresetKind.WalkingCastle:
+                    BuildWalkingCastleVenue();
                     break;
             }
         }
@@ -873,6 +879,232 @@ namespace AiBA.Presentation
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
         }
 
+        private void BuildWalkingCastleVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1026-1039 + src/rendering/walking-castle.js
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0xa8b5b6);
+            RenderSettings.fogStartDistance = 13f;
+            RenderSettings.fogEndDistance = 420f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xa3bde3) * 0.45f;
+            RenderSettings.ambientEquatorColor = HexColor(0xc1d4eb) * 0.30f;
+            RenderSettings.ambientGroundColor = HexColor(0x687155) * 0.42f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x90bed0);
+                mainCam.farClipPlane = 520f;
+            }
+
+            // Warm sunlit high-altitude afternoon sun (environments.js:1031, X negated)
+            Vector3 sunPos = new Vector3(58f, 37f, 19f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xffdeb7);
+                    sun.intensity = 1.27f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.46f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xa3bde3);
+                    fill.intensity = 0.18f;
+                }
+            }
+
+            // Weathered wooden sky-ship plank deck with chalk lines
+            Texture2D courtTex = CourtTextureGenerator.GenerateWalkingCastleDeckTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.12f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x7c654a), 0f, 0.12f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_WalkingCastle_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Ghibli High-Altitude Cumulus Cloud Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/WalkingCastleSky") ?? Shader.Find("AiBA/WalkingCastleSky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "WalkingCastleSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 440f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Vast Cloud-Sea Alpine Mountain Panorama far below the floating castle deck
+            BuildCloudSeaPanorama(customVenueRoot.transform);
+
+            // 3) Handcrafted Timber Deck Edge Railings, Sagging Ropes, Laundry & Bunting Flags
+            Material timberMat = MakeMat(HexColor(0x6e563e), 0f, 0.12f);
+            Material ropeMat = MakeMat(HexColor(0x9a886c), 0f, 0.08f);
+            Material ironMat = MakeMat(HexColor(0x4b4642), 0.55f, 0.30f);
+            Material rustMat = MakeMat(HexColor(0x7c4a32), 0.40f, 0.22f);
+            Material warmLantern = MakeEmissiveMat(HexColor(0xffd27a), HexColor(0xffb84d) * 0.90f);
+            Material[] flagMats =
+            {
+                MakeMat(HexColor(0xb84a39), 0f, 0.10f),
+                MakeMat(HexColor(0xd8c8a8), 0f, 0.10f),
+                MakeMat(HexColor(0x4f788a), 0f, 0.10f),
+                MakeMat(HexColor(0xc89a4a), 0f, 0.10f)
+            };
+
+            // Back & side wooden posts + catenary ropes + fluttering cloths
+            Vector3[] deckPosts =
+            {
+                new Vector3(11.2f, 0f, 4f), new Vector3(11.2f, 0f, -3f), new Vector3(11.2f, 0f, -10f),
+                new Vector3(10.6f, 0f, -14.2f), new Vector3(5.2f, 0f, -14.2f), new Vector3(0f, 0f, -14.2f),
+                new Vector3(-5.2f, 0f, -14.2f), new Vector3(-10.6f, 0f, -14.2f),
+                new Vector3(-11.2f, 0f, -10f), new Vector3(-11.2f, 0f, -3f), new Vector3(-11.2f, 0f, 4f)
+            };
+            for (int i = 0; i < deckPosts.Length; i++)
+            {
+                Vector3 p = deckPosts[i];
+                float ph = (i == 2 || i == 8) ? 2.5f : 1.35f;
+                CreateBox(customVenueRoot.transform, $"DeckPost_{i}", p + Vector3.up * (ph * 0.5f), new Vector3(0.18f, ph, 0.18f), timberMat);
+                if (i + 1 < deckPosts.Length)
+                {
+                    Vector3 a = p + Vector3.up * 1.15f;
+                    Vector3 b = deckPosts[i + 1] + Vector3.up * 1.15f;
+                    BuildCatenaryCable(customVenueRoot.transform, $"DeckRope_{i}", a, b, 0.22f, 0.035f, ropeMat);
+                    for (int k = 1; k <= 3; k++)
+                    {
+                        float t = k / 4f;
+                        Vector3 fp = Vector3.Lerp(a, b, t) - Vector3.up * (0.22f * 4f * t * (1f - t) + 0.28f);
+                        CreateBox(customVenueRoot.transform, $"Bunting_{i}_{k}", fp, new Vector3(0.42f, 0.52f, 0.05f), flagMats[(i + k) % flagMats.Length]);
+                    }
+                }
+            }
+
+            // 4) Warm Deck Lanterns, Potted Round Cacti & Riveted Iron Castle Smokestack on Right
+            Material potMat = MakeMat(HexColor(0xa65c3e), 0f, 0.12f);
+            Material cactusMat = MakeMat(HexColor(0x4c7c48), 0f, 0.16f);
+            foreach (float sx in new[] { 9.6f, -9.6f })
+            {
+                CreateBox(customVenueRoot.transform, $"CastleLampPost_{sx}", new Vector3(sx, 0.95f, -13.4f), new Vector3(0.12f, 1.9f, 0.12f), timberMat);
+                CreateBox(customVenueRoot.transform, $"CastleLampGlow_{sx}", new Vector3(sx, 2.02f, -13.4f), new Vector3(0.32f, 0.42f, 0.32f), warmLantern);
+                CreateBox(customVenueRoot.transform, $"CactusPot_{sx}", new Vector3(sx - Mathf.Sign(sx) * 1.1f, 0.28f, -13.1f), new Vector3(0.95f, 0.48f, 0.85f), potMat);
+                var cac = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                cac.name = $"Cactus_{sx}";
+                cac.transform.SetParent(customVenueRoot.transform, false);
+                cac.transform.position = new Vector3(sx - Mathf.Sign(sx) * 1.1f, 0.78f, -13.1f);
+                cac.transform.localScale = new Vector3(0.75f, 0.82f, 0.75f);
+                DestroyCollider(cac);
+                cac.GetComponent<Renderer>().sharedMaterial = cactusMat;
+            }
+
+            // Tilted riveted iron castle smokestack on far right edge (-12.8, 0, -11.2)
+            var stack = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            stack.name = "CastleSmokestack";
+            stack.transform.SetParent(customVenueRoot.transform, false);
+            stack.transform.position = new Vector3(-12.6f, 1.2f, -11.2f);
+            stack.transform.rotation = Quaternion.Euler(0f, 0f, -12f);
+            stack.transform.localScale = new Vector3(1.5f, 2.6f, 1.5f);
+            DestroyCollider(stack);
+            stack.GetComponent<Renderer>().sharedMaterial = ironMat;
+            var stackBand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            stackBand.name = "CastleSmokestackBand";
+            stackBand.transform.SetParent(customVenueRoot.transform, false);
+            stackBand.transform.position = new Vector3(-12.85f, 2.2f, -11.2f);
+            stackBand.transform.rotation = Quaternion.Euler(0f, 0f, -12f);
+            stackBand.transform.localScale = new Vector3(1.65f, 0.35f, 1.65f);
+            DestroyCollider(stackBand);
+            stackBand.GetComponent<Renderer>().sharedMaterial = rustMat;
+        }
+
+        private void BuildCloudSeaPanorama(Transform parent)
+        {
+            const int segs = 96;
+            const int rows = 10;
+            var verts = new List<Vector3>((segs + 1) * (rows + 1));
+            var cols = new List<Color>((segs + 1) * (rows + 1));
+            var tris = new List<int>(segs * rows * 6);
+
+            for (int r = 0; r <= rows; r++)
+            {
+                float rt = r / (float)rows;
+                float z = Mathf.Lerp(-55f, -240f, rt);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float st = s / (float)segs;
+                    float x = Mathf.Lerp(-240f, 240f, st);
+                    float ridge = Mathf.Abs(Mathf.Sin(st * 16f + rt * 3.1f)) * 16f
+                                + Mathf.Abs(Mathf.Cos(st * 31f - rt * 4.5f)) * 8.5f;
+                    float h = -18f + ridge * (0.4f + 0.6f * rt);
+                    verts.Add(new Vector3(x, h, z));
+                    float snowT = Mathf.InverseLerp(-4f, 4f, h);
+                    Color valley = new Color(0.28f, 0.44f, 0.56f, 1f);
+                    Color snow = new Color(0.86f, 0.90f, 0.94f, 1f);
+                    cols.Add(Color.Lerp(valley, snow, snowT));
+                }
+            }
+
+            int stride = segs + 1;
+            for (int r = 0; r < rows; r++)
+                for (int s = 0; s < segs; s++)
+                {
+                    int i0 = r * stride + s;
+                    int i1 = i0 + 1;
+                    int i2 = (r + 1) * stride + s;
+                    int i3 = i2 + 1;
+                    tris.Add(i0); tris.Add(i1); tris.Add(i2);
+                    tris.Add(i1); tris.Add(i3); tris.Add(i2);
+                }
+
+            var mesh = new Mesh { name = "WalkingCastleMountainsMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            venueMeshes.Add(mesh);
+
+            var go = new GameObject("WalkingCastleMountainSea");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            Shader terrainShader = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("Standard");
+            var mat = new Material(terrainShader);
+            venueMaterials.Add(mat);
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
         /// <summary>
         /// Updates Tianshan Meadow progression ("拨开云雾见日照金山" — clearing alpine mist into golden alpenglow).
         /// </summary>
@@ -1099,8 +1331,8 @@ namespace AiBA.Presentation
                     int i1 = i0 + 1;
                     int i2 = (r + 1) * stride + s;
                     int i3 = i2 + 1;
-                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
-                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                    tris.Add(i0); tris.Add(i1); tris.Add(i2);
+                    tris.Add(i1); tris.Add(i3); tris.Add(i2);
                 }
 
             var mesh = new Mesh { name = "TianshanMountainsMesh" };

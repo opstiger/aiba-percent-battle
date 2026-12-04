@@ -457,6 +457,84 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/walking-castle.js deck court:
+        /// Weathered sky-ship timber planks (#8a7256 / #786248 / #988062) with caulked plank seams,
+        /// subtle grain & worn chalk court lines (#ebe5d4).
+        /// </summary>
+        public static Texture2D GenerateWalkingCastleDeckTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x6c42a819u);
+
+            const int plankCount = 34;
+            float plankW = TexW / (float)plankCount;
+            var plankTones = new Color32[]
+            {
+                new Color32(138, 114, 86, 255),
+                new Color32(124, 102, 76, 255),
+                new Color32(148, 124, 94, 255),
+                new Color32(114, 93, 70, 255),
+                new Color32(132, 110, 82, 255)
+            };
+
+            for (int x = 0; x < TexW; x++)
+            {
+                int pIdx = Mathf.Min(plankCount - 1, Mathf.FloorToInt(x / plankW));
+                float localU = (x - pIdx * plankW) / plankW;
+                bool isSeam = localU < 0.06f || localU > 0.94f;
+                Color32 baseC = plankTones[(pIdx * 7 + 3) % plankTones.Length];
+                for (int y = 0; y < TexH; y++)
+                {
+                    float wave = Mathf.Sin(y * 0.045f + pIdx * 1.9f) * 6f + Mathf.Sin(x * 0.7f + y * 0.02f) * 4f;
+                    int r = Mathf.Clamp(baseC.r + (int)wave, 0, 255);
+                    int g = Mathf.Clamp(baseC.g + (int)(wave * 0.85f), 0, 255);
+                    int b = Mathf.Clamp(baseC.b + (int)(wave * 0.70f), 0, 255);
+                    if (isSeam) { r = (int)(r * 0.45f); g = (int)(g * 0.45f); b = (int)(b * 0.45f); }
+                    buf[y * TexW + x] = new Color32((byte)r, (byte)g, (byte)b, 255);
+                }
+            }
+
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Worn hand-painted chalk court lines (#ebe5d4)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 235, 229, 212, 0.80f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 235, 229, 212, 0.76f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 235, 229, 212, 0.76f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 235, 229, 212, 0.80f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 235, 229, 212, 0.80f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 235, 229, 212, 0.62f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 235, 229, 212, 0.76f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 235, 229, 212, 0.80f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 235, 229, 212, 0.80f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 235, 229, 212, 0.80f, false);
+
+            for (int i = 0; i < 20000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.5f;
+                BlendPixel(buf, px, py, light ? (byte)176 : (byte)58, light ? (byte)154 : (byte)46, light ? (byte)124 : (byte)34, 0.08f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/meadow-court.js flowerCourt (Tianshan Alpine Meadow):
         /// Lush alpine meadow turf (#5a7838) with natural grass mottling, worn dirt paths,
         /// and soft chalk court markings (#d8dcc8) painted directly onto the grass.
