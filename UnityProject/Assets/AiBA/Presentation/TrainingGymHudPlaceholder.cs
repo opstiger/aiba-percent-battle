@@ -56,6 +56,8 @@ namespace AiBA.Presentation
         private TrainingGymLiveReplayBridge replayBridge;
         private IndoorArenaAtmosphere arenaAtmosphere;
         private TrainingGymAudioHaptics audioHaptics;
+        private VenuePresetManager venueManager;
+        private PlayerRosterSwitcher rosterSwitcher;
 
         private void Awake()
         {
@@ -69,6 +71,8 @@ namespace AiBA.Presentation
             replayBridge.Initialize(liveDriver, visionGuide);
             arenaAtmosphere = FindFirstObjectByType<IndoorArenaAtmosphere>() ?? gameObject.AddComponent<IndoorArenaAtmosphere>();
             audioHaptics = FindFirstObjectByType<TrainingGymAudioHaptics>() ?? gameObject.AddComponent<TrainingGymAudioHaptics>();
+            venueManager = FindFirstObjectByType<VenuePresetManager>() ?? gameObject.AddComponent<VenuePresetManager>();
+            rosterSwitcher = FindFirstObjectByType<PlayerRosterSwitcher>() ?? gameObject.AddComponent<PlayerRosterSwitcher>();
         }
 
         private void OnGUI()
@@ -289,6 +293,10 @@ namespace AiBA.Presentation
                     menuBody += $"\nPending scores: {profile.pendingRetryCount}";
 
                 DrawStartMenuCard(safeGui, scale, menuTitle, menuBody, activeMode, liveDriver.SelectMode, btnStyle,
+                    venueManager != null ? $"Court: {venueManager.ActiveVenueLabel}" : null,
+                    () => venueManager?.CycleVenue(),
+                    rosterSwitcher != null ? $"Player: {rosterSwitcher.ActivePlayerName}" : null,
+                    () => rosterSwitcher?.CycleNextPlayer(),
                     startLabel, liveDriver.StartInteractiveRun,
                     profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null ? liveDriver.RetryScoreSync : null);
             }
@@ -353,6 +361,10 @@ namespace AiBA.Presentation
             GameModeKind activeMode,
             System.Action<GameModeKind> onSelectMode,
             GUIStyle btnStyle,
+            string courtLabel,
+            System.Action onCycleCourt,
+            string playerLabel,
+            System.Action onCyclePlayer,
             string startLabel,
             System.Action onStart,
             System.Action onRetrySync)
@@ -371,22 +383,22 @@ namespace AiBA.Presentation
             };
             var tabStyle = new GUIStyle(btnStyle) { fontSize = Mathf.RoundToInt(14.5f * scale) };
             float bodyH = bodyStyle.CalcHeight(new GUIContent(body), w - 2 * inset);
-            int extraBtns = onRetrySync != null ? 2 : 1;
-            float tabsH = 104f * scale;
-            float h = (96f + 58f * extraBtns) * scale + bodyH + tabsH;
+            int extraBtns = 1 + (onRetrySync != null ? 1 : 0) + (!string.IsNullOrEmpty(courtLabel) ? 1 : 0) + (!string.IsNullOrEmpty(playerLabel) ? 1 : 0);
+            float tabsH = 100f * scale;
+            float h = (92f + 52f * extraBtns) * scale + bodyH + tabsH;
             var card = new Rect(safeGui.center.x - w / 2, safeGui.center.y - h / 2, w, h);
             PhoneMenu.Fill(card, PhoneMenu.Panel);
             PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhoneMenu.Gold);
 
             float x = card.x + inset, width = w - 2 * inset;
             GUI.Label(new Rect(x, card.y + 12f * scale, width, 36f * scale), title, titleStyle);
-            GUI.Label(new Rect(x, card.y + 52f * scale, width, bodyH), body, bodyStyle);
+            GUI.Label(new Rect(x, card.y + 50f * scale, width, bodyH), body, bodyStyle);
 
             // 2x2 Mode Selector Grid
-            float y = card.y + 64f * scale + bodyH;
+            float y = card.y + 60f * scale + bodyH;
             float gap = 8f * scale;
             float halfW = (width - gap) * 0.5f;
-            float tabH = 44f * scale;
+            float tabH = 42f * scale;
             var modes = new (GameModeKind kind, string label)[]
             {
                 (GameModeKind.RackRushClassic, "Classic"),
@@ -402,13 +414,25 @@ namespace AiBA.Presentation
                     onSelectMode?.Invoke(modes[i].kind);
             }
 
-            y += tabsH + 6f * scale;
+            y += tabsH + 4f * scale;
+            if (!string.IsNullOrEmpty(courtLabel))
+            {
+                if (PhoneMenu.Button(new Rect(x, y, width, 44f * scale), courtLabel, tabStyle))
+                    onCycleCourt?.Invoke();
+                y += 50f * scale;
+            }
+            if (!string.IsNullOrEmpty(playerLabel))
+            {
+                if (PhoneMenu.Button(new Rect(x, y, width, 44f * scale), playerLabel, tabStyle))
+                    onCyclePlayer?.Invoke();
+                y += 50f * scale;
+            }
             if (PhoneMenu.Button(new Rect(x, y, width, 50f * scale), startLabel, btnStyle, true))
                 onStart?.Invoke();
             if (onRetrySync != null)
             {
-                y += 58f * scale;
-                if (PhoneMenu.Button(new Rect(x, y, width, 50f * scale), "Retry Score Sync", btnStyle))
+                y += 56f * scale;
+                if (PhoneMenu.Button(new Rect(x, y, width, 46f * scale), "Retry Score Sync", tabStyle))
                     onRetrySync.Invoke();
             }
         }

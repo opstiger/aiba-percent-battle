@@ -12,10 +12,10 @@
 | 类别 | 已验收 | 总量 | 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 4 | 7 | 57.1% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 已完成；余百分大战、绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 1 | 15 | 6.7% | `indoor` 已完成视觉升级（看台/观众/大屏/灯光雾效）；余 14 个球场待迁移 |
-| **C. 完整球员与动作资产** | 2 | 15 | 13.3% | `star30`、`nvidia23`（含最新动作精调）+ `passer_qingzi` 已就绪；余 13 组球员/NPC/动作包待迁移 |
-| **D. 公共系统、平台与发布** | 7 | 13 | 53.8% | 构建链、室内物理、体感、录像分享、存档/隔离排行、**音频(SYS-06)**、**iOS震动(SYS-07)**已完成；多机位/FP、更衣室、正式UI、天气物理、压测与提审待补 |
-| **全游戏完整迁移总计** | **14** | **50** | **28.0%** | **G5 第一波里程碑 1 & 2 已落地（4 大首发玩法 + 室内馆升级 + 动作精调 + 音频/震动）** |
+| **B. 完整球场与场景** | 4 | 15 | 26.7% | `indoor`（升级版）、`theater90s`、`medCliff`、`tokyoRooftop` 4 大首发球场已完成并实渲染验收；余 11 个球场待迁移 |
+| **C. 完整球员与动作资产** | 6 | 15 | 40.0% | `star30`、`nvidia23`、`jean`、`star8`、`star1`、`star15` 6 名首发写实球星已打入 `Resources/AiBA/Avatars/`；余 9 组待迁移 |
+| **D. 公共系统、平台与发布** | 8 | 13 | 61.5% | 新增完成 **`SYS-09` 选场/选人实时切换**；余多机位/FP、正式UI、天气物理、QA-02 压测与 REL-02 提审 |
+| **全游戏完整迁移总计** | **22** | **50** | **44.0%** | **G5 第一波里程碑 1–3 全部落地（4 首发玩法 + 4 首发球场 + 6 写实球星 + 音频/震动/选场选人）** |
 
 ---
 
@@ -38,9 +38,9 @@
 | ID | 网页预设 ID / 名称 | 渲染参考模块 | Unity 对应场景 / 资产包 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` | **首发 P0** | Antigravity | **完成（已升级）** | 已补三层看台、护栏、场边 LED、~110 名欢呼观众、高悬大屏、冠军旗帜与连续空气雾（弧顶/侧翼前后对比通过） |
-| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `Theater90s.unity` | **首发 P0** | Antigravity | 待领取 | 美学标杆：暗看台 + 聚光舞台 + 全场冷蓝灰烟雾 + 清漆地板倒影 |
-| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `MedCliff.unity` | **首发 P0** | Antigravity | 待领取 | 弯弧篮架 + 太平洋海面负空间 + 户外铁链网/硬筐 |
-| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `TokyoRooftop.unity` | **首发 P0** | Antigravity | 待领取 | 夜间天际线、霓虹灯箱、都市高空氛围 |
+| `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `VenuePresetManager(Theater90s)` | **首发 P0** | Antigravity | **完成** | 暗看台 + 暖金舞台聚光 + 冷蓝灰烟雾 + 复古顶灯，多机位实渲染通过 |
+| `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `VenuePresetManager(MedCliff)` | **首发 P0** | Antigravity | **完成** | 南加州海洋薄雾 + 太平洋海天融合 + 崖边护栏与三段式海岸亭，过曝复验修复 |
+| `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `VenuePresetManager(TokyoRooftop)` | **首发 P0** | Antigravity | **完成** | 靛蓝夜空 + 霓虹护栏 + 多段式摩天楼天际线，篮筐负空间清晰 |
 | `VEN-05` | `flowerCourt`（鲜花 · 天山草甸） | `meadow-court.js`, `meadow-weather.js` | `FlowerCourt.unity` | **P1 扩展** | Antigravity | 待领取 | 需保留随进球“拨开云雾见日照金山”进度叙事 |
 | `VEN-06` | `outdoorSunny`（霓虹 · 罪城街区） | `environments.js`, `props.js` | `ViceStreet.unity` | **P1 扩展** | Antigravity | 待领取 | 棕榈、霓虹街区、户外沥青球场 |
 | `VEN-07` | `shonanCoast`（夏末 · 湘南海岸） | `world-places.js`, `world-life.js` | `ShonanCoast.unity` | **P1 扩展** | Antigravity | 待领取 | 海岸铁路与夏末海天薄雾 |
@@ -61,10 +61,10 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `AVA-P01` | `star30`（30 号 · 勇士，65 骨） | `assets/models/star30.glb` | `Star30_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
 | `AVA-P02` | `nvidia23`（23 号 · 老黄，35 骨） | `assets/models/nvidia23.glb` | `Nvidia23_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
-| `AVA-P03` | `jean`（8 号 · Jean，T-Mac 干拔） | `assets/models/jean.glb` + `jean_tmac_shot.json` | `Jean_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | 52 骨含五指，高人气写实模型 |
-| `AVA-P04` | `star8`（8 号 · 全明星） | `assets/models/star8.glb` | `Star8_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
-| `AVA-P05` | `star1`（1 号 · 太阳） | `assets/models/star1.glb` | `Star1_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
-| `AVA-P06` | `star15`（15 号 · 猛龙） | `assets/models/star15.glb` | `Star15_Avatar.prefab` | **首发 P0** | Antigravity | 待领取 | Mixamo 写实球星 |
+| `AVA-P03` | `jean`（8 号 · Jean，T-Mac 干拔） | `assets/models/jean.glb` | `Resources/AiBA/Avatars/jean.prefab`（56 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.90m 归正 + 实时换人通过 |
+| `AVA-P04` | `star8`（8 号 · 全明星） | `assets/models/star8.glb` | `Resources/AiBA/Avatars/star8.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.92m 归正 + 实时换人通过 |
+| `AVA-P05` | `star1`（1 号 · 太阳） | `assets/models/star1.glb` | `Resources/AiBA/Avatars/star1.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.88m 归正 + 实时换人通过 |
+| `AVA-P06` | `star15`（15 号 · 猛龙） | `assets/models/star15.glb` | `Resources/AiBA/Avatars/star15.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.90m 归正 + 实时换人通过 |
 | `AVA-P07` | `star3`（3 号 · 雷霆） | `assets/models/star3.glb` | `Star3_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | Mixamo 写实球星 |
 | `AVA-P08` | `star30b`（30 号 · 勇士粉发） | `assets/models/star30b.glb` | `Star30b_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | `star30` 变体 |
 | `AVA-P09` | `husky`（5 号 · 哈士奇） | `assets/models/husky.glb` | `Husky_Avatar.prefab` | **P1 扩展** | Antigravity | 待领取 | 吉祥物写实模型（FZ-03 已测） |
@@ -89,7 +89,7 @@
 | `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `TrainingGymAudioHaptics` + `Resources/AiBA/Audio/`（12 个真实 MP3） | **首发 P0** | Antigravity | **完成（首版）** | 刷网/打铁/运球/哨声/欢呼/嘘声/蜂鸣/菜单 BGM/场馆底噪 + 静音开关，批处理自动静音 |
 | `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `TrainingGymAudioHaptics`（iOS 甜区/出手/命中/蜂鸣震动） | **首发 P0** | Antigravity | **完成（首版）** | 已接入 `TrainingGym`，真机随下个开发包复验 |
 | `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` 扩展 + 第一人称镜像手模 | **首发 P0** | Antigravity | 待领取 | 弧顶/底角/侧翼/赛前热身运镜 + 第一人称投篮视角 |
-| `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerScene` / `PlayerSelectorUI` + 360° 预览 | **首发 P0** | Antigravity | 待领取 | 切换已迁球星、查看基础数据与球场切换 |
+| `SYS-09` | 更衣室选人、球鞋与护具系统 | `PlayerRosterSwitcher` + `VenuePresetManager` + 开始页实时切换 | **首发 P0** | Antigravity | **完成（首发版）** | 支持 6 名写实球星与 4 大首发球场实时切换（360° 护具定制留待后续） |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | UGUI / UI Toolkit 替换 `OnGUI` 占位 HUD + `i18n` | **首发 P0** | Antigravity | 待领取 | 含 Hero Moments、Hot Hand、中英文切换、安全区适配 |
 | `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | 扩展 `IndoorBallFlight` → `CourtPhysicsModifiers` | **P1 扩展** | Antigravity | 待领取 | 对应 `WEATHER_SHOT_MODIFIERS`（风/雨/雪/月球 1/6G） |
 | `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | iPhone 11 + iPhone 17 Pro Max 连续 3 局 60fps / 内存 / 发热 | **首发 P0** | Antigravity | 待领取 | 补齐相机出手帧龄、性能报告与网页版本检查路径隔离 |

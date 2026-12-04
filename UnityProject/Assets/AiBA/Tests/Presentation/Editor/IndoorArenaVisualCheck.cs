@@ -20,6 +20,44 @@ namespace AiBA.Tests.Presentation
         public static void CaptureBefore() => Capture("before");
         public static void CaptureAfter() => Capture("after");
 
+        public static void CaptureAllWave1Venues()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var cam = Camera.main;
+            if (cam == null) throw new InvalidOperationException("Main Camera missing");
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/uni-06-venues"));
+            Directory.CreateDirectory(outDir);
+
+            var tempGo = new GameObject("TempWave1VenueRunner");
+            var arena = tempGo.AddComponent<IndoorArenaAtmosphere>();
+            arena.BuildIfNeeded();
+            var mgr = tempGo.AddComponent<VenuePresetManager>();
+
+            try
+            {
+                var venues = new[] { VenuePresetKind.Theater90s, VenuePresetKind.MedCliff, VenuePresetKind.TokyoRooftop };
+                foreach (var v in venues)
+                {
+                    mgr.ApplyVenue(v);
+                    cam.fieldOfView = 54f;
+                    cam.transform.position = new Vector3(0f, 3.05f, 3.25f);
+                    cam.transform.LookAt(new Vector3(0f, 2.25f, -7.25f), Vector3.up);
+                    RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{v.ToString().ToLower()}_top.png"));
+
+                    cam.fieldOfView = 56f;
+                    cam.transform.position = new Vector3(8.6f, 3.6f, 2.4f);
+                    cam.transform.LookAt(new Vector3(0f, 2.1f, -5.8f), Vector3.up);
+                    RenderToPng(cam, 1280, 720, Path.Combine(outDir, $"{v.ToString().ToLower()}_side.png"));
+                }
+                Debug.Log($"[AiBA][UNI-06] PASS rendered Theater90s, MedCliff, TokyoRooftop screenshots -> {outDir}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempGo);
+            }
+        }
+
         private static void Capture(string tag)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
