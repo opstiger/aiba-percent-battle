@@ -13,7 +13,8 @@ namespace AiBA.Presentation
         BeachSunset = 5,
         LunarCrater = 6,
         RainyCourt = 7,
-        ArcticSnow = 8
+        ArcticSnow = 8,
+        SpanishQuarter = 9
     }
 
     /// <summary>
@@ -44,6 +45,7 @@ namespace AiBA.Presentation
             VenuePresetKind.LunarCrater => "Lunar Crater",
             VenuePresetKind.RainyCourt => "Kyoto Rain Alley",
             VenuePresetKind.ArcticSnow => "Arctic Aurora",
+            VenuePresetKind.SpanishQuarter => "Spanish Old Quarter",
             _ => "Indoor Arena"
         };
 
@@ -69,6 +71,7 @@ namespace AiBA.Presentation
                 VenuePresetKind.BeachSunset => VenuePresetKind.LunarCrater,
                 VenuePresetKind.LunarCrater => VenuePresetKind.RainyCourt,
                 VenuePresetKind.RainyCourt => VenuePresetKind.ArcticSnow,
+                VenuePresetKind.ArcticSnow => VenuePresetKind.SpanishQuarter,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -136,6 +139,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.ArcticSnow:
                     BuildArcticSnowVenue();
+                    break;
+                case VenuePresetKind.SpanishQuarter:
+                    BuildSpanishQuarterVenue();
                     break;
             }
         }
@@ -853,6 +859,258 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildSpanishQuarterVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1103-1108 + src/rendering/world-wonders.js spanish(s, b)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = HexColor(0xcdbb9e);
+            RenderSettings.fogStartDistance = 8f;
+            RenderSettings.fogEndDistance = 125f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0xb8ced8) * 0.52f;
+            RenderSettings.ambientEquatorColor = HexColor(0xd5dce0) * 0.36f;
+            RenderSettings.ambientGroundColor = HexColor(0x886e51) * 0.50f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x6093af);
+                mainCam.farClipPlane = 300f;
+            }
+
+            // Warm golden Spanish afternoon sun (environments.js:1107, X negated)
+            Vector3 sunPos = new Vector3(22f, 24f, 9f);
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xffe0aa);
+                    sun.intensity = 1.35f;
+                    sun.shadows = LightShadows.Soft;
+                    sun.shadowStrength = 0.44f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xb8ced8);
+                    fill.intensity = 0.22f;
+                }
+            }
+
+            // Terracotta red-clay court (#ad6248) + warm limestone apron (#a6947b)
+            Texture2D courtTex = CourtTextureGenerator.GenerateSpanishQuarterCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.10f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0xa6947b), 0f, 0.10f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_SpanishQuarter_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Mediterranean Blue-to-Warm-Sand Sky Dome
+            Shader skyShader = Resources.Load<Shader>("AiBA/Shaders/RainySky") ?? Shader.Find("AiBA/RainySky");
+            if (skyShader != null)
+            {
+                var skyMat = new Material(skyShader);
+                skyMat.SetColor("_ZenithColor", HexColor(0x1f4968));
+                skyMat.SetColor("_MidColor", HexColor(0x6093af));
+                skyMat.SetColor("_HorizonColor", HexColor(0xcdbb9e));
+                venueMaterials.Add(skyMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "SpanishSky";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 260f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = skyMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // ES Palette (world-wonders.js:76-83)
+            Material[] esWall =
+            {
+                MakeMat(HexColor(0xcbb083), 0f, 0.08f),
+                MakeMat(HexColor(0xd9cbaf), 0f, 0.08f),
+                MakeMat(HexColor(0xb28362), 0f, 0.08f),
+                MakeMat(HexColor(0xe2d7bb), 0f, 0.08f),
+                MakeMat(HexColor(0xbe9a70), 0f, 0.08f),
+                MakeMat(HexColor(0xc7a878), 0f, 0.08f)
+            };
+            Material[] esTile =
+            {
+                MakeMat(HexColor(0xb0563a), 0f, 0.16f),
+                MakeMat(HexColor(0x9c4a34), 0f, 0.16f),
+                MakeMat(HexColor(0xc06a45), 0f, 0.16f)
+            };
+            Material[] esShut =
+            {
+                MakeMat(HexColor(0x4d6659), 0f, 0.14f),
+                MakeMat(HexColor(0x6b5236), 0f, 0.14f),
+                MakeMat(HexColor(0x59493a), 0f, 0.14f),
+                MakeMat(HexColor(0x4a5b66), 0f, 0.14f)
+            };
+            Material esIron = MakeMat(HexColor(0x39403c), 0.45f, 0.30f);
+            Material esPlinth = MakeMat(HexColor(0x9b8b72), 0f, 0.10f);
+            Material esDark = MakeMat(HexColor(0x2f2b26), 0f, 0.14f);
+            Material flowerGreen = MakeMat(HexColor(0x537154), 0f, 0.12f);
+            Material flowerPink = MakeMat(HexColor(0xc4667a), 0f, 0.12f);
+            Material flowerTerracotta = MakeMat(HexColor(0xa5613f), 0f, 0.12f);
+            Material warmGlow = MakeEmissiveMat(HexColor(0xc99a5e), HexColor(0xc99a5e) * 0.65f);
+
+            // 2) Warm Limestone Ground, Side Curbs & Raised Sidewalks
+            CreateBox(customVenueRoot.transform, "EarthBase", new Vector3(0f, -0.35f, 2f), new Vector3(130f, 0.15f, 138f), MakeMat(HexColor(0x8d7d66), 0f, 0.08f));
+            foreach (float side in new[] { -1f, 1f })
+            {
+                CreateBox(customVenueRoot.transform, $"EsCurb_{side}", new Vector3(side * 11.05f, 0.03f, 5.4f), new Vector3(0.5f, 0.24f, 44f), MakeMat(HexColor(0x8f8067), 0f, 0.10f));
+                CreateBox(customVenueRoot.transform, $"EsWalk_{side}", new Vector3(side * 12.3f, 0.06f, 5.4f), new Vector3(2.0f, 0.26f, 44f), MakeMat(HexColor(0xb5a58a), 0f, 0.10f));
+            }
+
+            // Helper to build a Spanish Casa townhouse unit (world-wonders.js:86-129)
+            void BuildCasa(Vector3 origin, float yawDeg, float lx, float w, int idx, int floors)
+            {
+                var unit = new GameObject($"Casa_{idx}");
+                unit.transform.SetParent(customVenueRoot.transform, false);
+                unit.transform.position = origin;
+                unit.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+                const float D = 7.4f, g = 3.25f, f = 2.6f;
+                float wallH = g + floors * f;
+                Material wall = esWall[idx % esWall.Length];
+                Material tile = esTile[idx % esTile.Length];
+                Material shut = esShut[idx % esShut.Length];
+
+                CreateBox(unit.transform, "Wall", new Vector3(lx, wallH * 0.5f, -D * 0.5f), new Vector3(w, wallH, D), wall);
+                CreateBox(unit.transform, "Plinth", new Vector3(lx, 0.42f, 0.09f), new Vector3(w, 0.84f, 0.20f), esPlinth);
+                CreateBox(unit.transform, "Door", new Vector3(lx - w * 0.18f, 1.28f, 0.08f), new Vector3(1.18f, 2.52f, 0.14f), esDark);
+                CreateBox(unit.transform, "DoorLeaf", new Vector3(lx - w * 0.18f, 1.20f, 0.14f), new Vector3(1.02f, 2.38f, 0.07f), esShut[(idx + 1) % esShut.Length]);
+                if (w > 3.5f)
+                {
+                    CreateBox(unit.transform, "GroundWin", new Vector3(lx + w * 0.24f, 1.72f, 0.08f), new Vector3(1.14f, 1.30f, 0.12f), esDark);
+                    for (int k = 0; k < 4; k++)
+                        CreateBox(unit.transform, $"Grille_{k}", new Vector3(lx + w * 0.24f - 0.45f + k * 0.30f, 1.72f, 0.15f), new Vector3(0.045f, 1.26f, 0.05f), esIron);
+                }
+                CreateBox(unit.transform, "CorniceG", new Vector3(lx, g - 0.08f, 0.10f), new Vector3(w, 0.18f, 0.24f), esPlinth);
+
+                for (int fl = 0; fl < floors; fl++)
+                {
+                    float y = g + fl * f + f * 0.5f;
+                    CreateBox(unit.transform, $"Win_{fl}", new Vector3(lx, y, 0.08f), new Vector3(w * 0.42f, 1.62f, 0.12f), esDark);
+                    foreach (float sd in new[] { -1f, 1f })
+                        CreateBox(unit.transform, $"Shutter_{fl}_{sd}", new Vector3(lx + sd * w * 0.26f, y, 0.16f), new Vector3(w * 0.14f, 1.58f, 0.10f), shut);
+                    // Wrought-iron balcony + terracotta planter
+                    if (fl == 0 || ((idx + fl) % 2 == 0))
+                    {
+                        CreateBox(unit.transform, $"BalcSlab_{fl}", new Vector3(lx, y - 0.86f, 0.48f), new Vector3(w * 0.66f, 0.16f, 1.0f), esPlinth);
+                        CreateBox(unit.transform, $"BalcRail_{fl}", new Vector3(lx, y - 0.05f, 0.94f), new Vector3(w * 0.56f, 0.06f, 0.06f), esIron);
+                        for (int k = 0; k < 6; k++)
+                            CreateBox(unit.transform, $"BalcBar_{fl}_{k}", new Vector3(lx - w * 0.24f + k * (w * 0.48f / 5f), y - 0.44f, 0.94f), new Vector3(0.045f, 0.78f, 0.05f), esIron);
+                        CreateBox(unit.transform, $"Pot_{fl}", new Vector3(lx + w * 0.15f, y - 0.62f, 0.62f), new Vector3(0.28f, 0.26f, 0.28f), flowerTerracotta);
+                        CreateBox(unit.transform, $"Bush_{fl}", new Vector3(lx + w * 0.15f, y - 0.40f, 0.62f), new Vector3(0.38f, 0.24f, 0.30f), flowerGreen);
+                        CreateBox(unit.transform, $"Bloom_{fl}", new Vector3(lx + w * 0.15f, y - 0.26f, 0.62f), new Vector3(0.22f, 0.14f, 0.20f), flowerPink);
+                    }
+                }
+                // Terracotta roof eaves
+                CreateBox(unit.transform, "TopCornice", new Vector3(lx, wallH + 0.10f, 0.16f), new Vector3(w + 0.16f, 0.20f, 0.38f), esPlinth);
+                var roof = CreateBox(unit.transform, "TerracottaRoof", new Vector3(lx, wallH + 0.44f, -D * 0.28f), new Vector3(w + 0.34f, 0.22f, D * 0.60f + 1.2f), tile);
+                roof.transform.localRotation = Quaternion.Euler(11f, 0f, 0f);
+            }
+
+            // 3) Back Spanish Quarter Street (z = -16.6) + Corner Café + Stepped Stone Alleyway
+            float[] backPos = { 17.5f, 13.0f, 8.6f, 4.4f };
+            for (int i = 0; i < backPos.Length; i++) BuildCasa(new Vector3(0f, 0f, -16.6f), 0f, backPos[i], 4.4f, i, (i % 2 == 0) ? 1 : 2);
+            float[] backRight = { -7.8f, -12.4f, -17.0f };
+            for (int i = 0; i < backRight.Length; i++) BuildCasa(new Vector3(0f, 0f, -16.6f), 0f, backRight[i], 4.5f, i + 11, 1);
+
+            // Corner Café right behind hoop (cx = -1.05, z = -16.6)
+            const float cafeX = 0.8f, cafeZ = -16.6f, cafeW = 3.2f;
+            CreateBox(customVenueRoot.transform, "CafeBody", new Vector3(cafeX, 2.9f, cafeZ - 3.7f), new Vector3(cafeW, 5.85f, 7.4f), esWall[1]);
+            CreateBox(customVenueRoot.transform, "CafeOpen", new Vector3(cafeX, 1.5f, cafeZ + 0.08f), new Vector3(cafeW - 0.55f, 3.0f, 0.14f), esDark);
+            CreateBox(customVenueRoot.transform, "CafeWarm", new Vector3(cafeX, 2.1f, cafeZ + 0.16f), new Vector3(cafeW - 0.80f, 1.5f, 0.06f), warmGlow);
+            var awning = CreateBox(customVenueRoot.transform, "CafeAwning", new Vector3(cafeX, 3.36f, cafeZ + 1.15f), new Vector3(cafeW + 0.3f, 0.16f, 2.5f), esTile[0]);
+            awning.transform.rotation = Quaternion.Euler(12f, 0f, 0f);
+            // Outdoor bistro tables & green chairs
+            foreach (float tx in new[] { 2.0f, -0.8f })
+            {
+                CreateBox(customVenueRoot.transform, $"TableTop_{tx}", new Vector3(tx, 0.72f, -13.6f), new Vector3(0.86f, 0.08f, 0.86f), esShut[1]);
+                CreateBox(customVenueRoot.transform, $"TableLeg_{tx}", new Vector3(tx, 0.36f, -13.6f), new Vector3(0.12f, 0.72f, 0.12f), esShut[1]);
+                CreateBox(customVenueRoot.transform, $"ChairL_{tx}", new Vector3(tx + 0.72f, 0.55f, -13.6f), new Vector3(0.42f, 0.65f, 0.42f), esShut[0]);
+                CreateBox(customVenueRoot.transform, $"ChairR_{tx}", new Vector3(tx - 0.72f, 0.55f, -13.6f), new Vector3(0.42f, 0.65f, 0.42f), esShut[0]);
+            }
+
+            // Stepped Stone Alleyway rising behind hoop (x = -3.8, z = -17.4..-27.4)
+            for (int k = 0; k < 10; k++)
+                CreateBox(customVenueRoot.transform, $"AlleyStep_{k}", new Vector3(-3.8f, 0.05f + k * 0.16f, -17.4f - k * 1.0f), new Vector3(2.8f, 0.32f + k * 0.32f, 1.04f), (k % 2 == 0) ? esPlinth : MakeMat(HexColor(0x8b7f69), 0f, 0.10f));
+            foreach (float wx in new[] { -2.2f, -5.4f })
+            {
+                CreateBox(customVenueRoot.transform, $"AlleyWall_{wx}", new Vector3(wx, 4.6f, -22f), new Vector3(0.5f, 9.2f, 11.4f), esWall[0]);
+                CreateBox(customVenueRoot.transform, $"AlleyTile_{wx}", new Vector3(wx, 9.35f, -22f), new Vector3(1.3f, 0.22f, 11.6f), esTile[1]);
+            }
+            CreateBox(customVenueRoot.transform, "AlleyEndArch", new Vector3(-3.8f, 4.5f, -27.4f), new Vector3(2.4f, 4.4f, 1.2f), esDark);
+            CreateBox(customVenueRoot.transform, "AlleyEndWarm", new Vector3(-3.8f, 3.6f, -26.7f), new Vector3(1.1f, 2.0f, 0.08f), warmGlow);
+
+            // 4) Left & Right Courtyard Spanish Casas (x = ±13.2)
+            float[] sideZs = { -13.2f, -8.8f, -4.4f, 0.0f, 4.4f, 8.8f };
+            for (int i = 0; i < sideZs.Length; i++)
+            {
+                BuildCasa(new Vector3(13.2f, 0f, 0f), -90f, -sideZs[i], 4.4f, i + 17, 1);
+                BuildCasa(new Vector3(-13.2f, 0f, 0f), 90f, sideZs[i], 4.4f, i + 35, 1);
+            }
+
+            // 5) Second-Tier Taller Spanish Townhouse Silhouettes rising behind courtyard
+            var midSpecs = new (float cx, float w, float h)[]
+            {
+                (16f, 8.2f, 11.4f), (8.2f, 7.8f, 13.4f), (1.2f, 7.2f, 10.6f), (-9.6f, 7.6f, 12.6f), (-16.8f, 7.4f, 10.8f)
+            };
+            for (int i = 0; i < midSpecs.Length; i++)
+            {
+                var ms = midSpecs[i];
+                CreateBox(customVenueRoot.transform, $"EsMid_{i}", new Vector3(ms.cx, ms.h * 0.5f, -29.5f), new Vector3(ms.w, ms.h, 9.2f), esWall[i % esWall.Length]);
+                CreateBox(customVenueRoot.transform, $"EsMidTile_{i}", new Vector3(ms.cx, ms.h + 0.35f, -29.5f), new Vector3(ms.w + 0.4f, 0.30f, 9.6f), esTile[i % esTile.Length]);
+            }
+
+            // 6) Signature Colorful Mosaic Rainbow Arch on Right Plaza (-8.2, 0, -14.8, matching web_spanishquarter.png!)
+            Material[] mosaicMats =
+            {
+                MakeMat(HexColor(0xd9534f), 0f, 0.20f),
+                MakeMat(HexColor(0xe69f38), 0f, 0.20f),
+                MakeMat(HexColor(0xe8d58b), 0f, 0.20f),
+                MakeMat(HexColor(0x3f888f), 0f, 0.20f),
+                MakeMat(HexColor(0x2f5a75), 0f, 0.20f)
+            };
+            Vector3 archCenter = new Vector3(-7.6f, 0.1f, -13.6f);
+            for (int k = 0; k < 11; k++)
+            {
+                float a = (k / 10f) * Mathf.PI;
+                Vector3 p = archCenter + new Vector3(Mathf.Cos(a) * 1.75f, Mathf.Sin(a) * 1.75f + 0.15f, 0f);
+                var seg = CreateBox(customVenueRoot.transform, $"MosaicArch_{k}", p, new Vector3(0.58f, 0.42f, 0.32f), mosaicMats[k % mosaicMats.Length]);
+                seg.transform.rotation = Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg + 90f);
+            }
         }
 
         private void BuildArcticSnowVenue()

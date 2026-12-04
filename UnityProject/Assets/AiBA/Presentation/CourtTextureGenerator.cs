@@ -457,6 +457,74 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-wonders.js spanishQuarter court:
+        /// Terracotta red-clay field (#ad6248), deeper clay key (#944c39), warm cream lines (#e9d9af),
+        /// organic terracotta dust mottling & sunlit mineral grain.
+        /// </summary>
+        public static Texture2D GenerateSpanishQuarterCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0xd4619b37u);
+
+            var fieldCol = new Color32(173, 98, 72, 255); // #ad6248
+            for (int i = 0; i < buf.Length; i++) buf[i] = fieldCol;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Deeper burnt-terracotta key (#944c39)
+            BlendRect(buf, Mathf.RoundToInt(U(-2.45f)), Mathf.RoundToInt(V(nearBase)),
+                Mathf.RoundToInt(U(2.45f)), Mathf.RoundToInt(V(nearFT)), 148, 76, 57, 0.96f);
+
+            // Organic clay dust & sunlit ochre mottling
+            for (int i = 0; i < 70; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (1.1f + rng.Next() * 3.0f) * pxPerMeterX;
+                bool light = rng.Next() < 0.55f;
+                BlendRadial(buf, cx, cy, rad, light ? (byte)202 : (byte)132, light ? (byte)138 : (byte)68, light ? (byte)106 : (byte)50, 0.08f + rng.Next() * 0.07f);
+            }
+
+            // Warm Andalusian cream court lines (#e9d9af)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.2f, 233, 217, 175, 0.92f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 3.0f, 233, 217, 175, 0.88f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 3.0f, 233, 217, 175, 0.88f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 3.0f, 233, 217, 175, 0.92f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 3.0f, 233, 217, 175, 0.92f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.8f, 233, 217, 175, 0.72f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.8f, 233, 217, 175, 0.88f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.2f, 233, 217, 175, 0.92f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.2f, 233, 217, 175, 0.92f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.2f, 233, 217, 175, 0.92f, false);
+
+            for (int i = 0; i < 24000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.50f;
+                BlendPixel(buf, px, py, light ? (byte)216 : (byte)112, light ? (byte)158 : (byte)54, light ? (byte)124 : (byte)38, 0.08f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-wonders.js arcticSnow court:
         /// Swept dark arctic slate (#35464f), deeper slate key (#2a3945), crisp frost-white lines (#dddeda),
         /// subtle frost powder mottling along court borders.

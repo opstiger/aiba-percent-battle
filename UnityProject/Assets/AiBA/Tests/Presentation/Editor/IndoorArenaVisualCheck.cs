@@ -60,6 +60,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.ArcticSnow, "unity_arcticsnow");
         }
 
+        public static void CaptureSpanishQuarter1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.SpanishQuarter, "unity_spanishquarter");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
