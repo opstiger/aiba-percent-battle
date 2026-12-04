@@ -6,7 +6,7 @@ namespace AiBA.Runtime
     /// <summary>
     /// Bridges live RackRushScenePresenter state into AvatarShotMotionController so
     /// the shooter in TrainingGym animates smoothly through Catch -> Charge -> Release ->
-    /// FollowThrough -> Land in sync with real shots without altering ball physics or HUD.
+    /// FollowThrough -> Land with continuous bone slerp blending (no phase pops).
     /// </summary>
     [RequireComponent(typeof(AvatarShotMotionController))]
     public sealed class TrainingGymShooterAnimator : MonoBehaviour
@@ -21,7 +21,9 @@ namespace AiBA.Runtime
         private long lastRunId;
         private int lastReleaseCount;
         private float postReleaseElapsed = 10f;
+        private float releasePendingElapsed;
         private float chargeElapsed;
+        private float idleClock;
 
         private void Awake()
         {
@@ -41,9 +43,11 @@ namespace AiBA.Runtime
                 anchorCaptured = true;
             }
 
+            float rawDt = Mathf.Max(0f, elapsedSeconds);
             if (presenter == null || !presenter.HasSnapshot)
             {
-                motion.EvaluatePhase(AvatarShotPhase.Catch, 0.5f, anchorPos, anchorRot, false);
+                idleClock = (idleClock + rawDt * 0.35f) % 1f;
+                motion.EvaluatePhase(AvatarShotPhase.Catch, idleClock, anchorPos, anchorRot, false, 1f);
                 return;
             }
 
@@ -52,41 +56,54 @@ namespace AiBA.Runtime
                 lastRunId = presenter.ActiveRunId;
                 lastReleaseCount = 0;
                 postReleaseElapsed = 10f;
+                releasePendingElapsed = 0f;
                 chargeElapsed = 0f;
+                motion.ResetPoseBlend();
             }
 
             if (presenter.BallReleasedTriggerCount > lastReleaseCount)
             {
                 lastReleaseCount = presenter.BallReleasedTriggerCount;
                 postReleaseElapsed = 0f;
+                releasePendingElapsed = 0f;
                 chargeElapsed = 0f;
             }
 
-            float dt = presenter.CurrentSnapshot.paused ? 0f : elapsedSeconds;
+            float dt = presenter.CurrentSnapshot.paused ? 0f : rawDt;
             postReleaseElapsed += dt;
+            idleClock = (idleClock + dt * 0.35f) % 1f;
+
+            // Smooth exponential slerp rate so phase transitions never snap
+            float blend = dt > 0f ? 1f - Mathf.Exp(-18f * dt) : 1f;
 
             RackRushPhase p = presenter.Phase;
             if (presenter.CurrentSnapshot.releasePending)
             {
-                motion.EvaluatePhase(AvatarShotPhase.Release, 0.7f, anchorPos, anchorRot, false);
+                releasePendingElapsed += dt;
+                float relT = Mathf.Clamp01(0.25f + releasePendingElapsed / 0.11f * 0.75f);
+                motion.EvaluatePhase(AvatarShotPhase.Release, relT, anchorPos, anchorRot, false, Mathf.Max(blend, 0.45f));
             }
             else if (p == RackRushPhase.Charging)
             {
+                releasePendingElapsed = 0f;
                 chargeElapsed = Mathf.Min(1f, chargeElapsed + dt * 1.45f);
-                motion.EvaluatePhase(AvatarShotPhase.Charge, chargeElapsed, anchorPos, anchorRot, false);
+                motion.EvaluatePhase(AvatarShotPhase.Charge, chargeElapsed, anchorPos, anchorRot, false, blend);
             }
-            else if (postReleaseElapsed < 0.25f)
+            else if (postReleaseElapsed < 0.28f)
             {
-                motion.EvaluatePhase(AvatarShotPhase.FollowThrough, postReleaseElapsed / 0.25f, anchorPos, anchorRot, false);
+                releasePendingElapsed = 0f;
+                motion.EvaluatePhase(AvatarShotPhase.FollowThrough, postReleaseElapsed / 0.28f, anchorPos, anchorRot, false, blend);
             }
-            else if (postReleaseElapsed < 0.58f)
+            else if (postReleaseElapsed < 0.68f)
             {
-                motion.EvaluatePhase(AvatarShotPhase.Land, (postReleaseElapsed - 0.25f) / 0.33f, anchorPos, anchorRot, false);
+                releasePendingElapsed = 0f;
+                motion.EvaluatePhase(AvatarShotPhase.Land, (postReleaseElapsed - 0.28f) / 0.40f, anchorPos, anchorRot, false, blend);
             }
             else
             {
+                releasePendingElapsed = 0f;
                 chargeElapsed = 0f;
-                motion.EvaluatePhase(AvatarShotPhase.Catch, 0.5f, anchorPos, anchorRot, false);
+                motion.EvaluatePhase(AvatarShotPhase.Catch, idleClock, anchorPos, anchorRot, false, blend);
             }
         }
     }
