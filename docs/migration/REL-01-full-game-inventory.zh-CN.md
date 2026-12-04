@@ -14,8 +14,8 @@
 | **A. 完整游戏玩法** | 1 | 7 | 14.3% | `Rack Rush Classic` 训练馆弧顶已验收；余 6 项玩法待迁移 |
 | **B. 完整球场与场景** | 1 | 15 | 6.7% | `indoor` 训练馆样板已验收（待补看台/观众席/大屏）；余 14 个球场待迁移 |
 | **C. 完整球员与动作资产** | 2 | 15 | 13.3% | `star30`、`nvidia23`（及 `passer_qingzi` 助理）已验收；余 13 组球员/NPC/动作包待迁移 |
-| **D. 公共系统、平台与发布** | 5 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、本机存档/隔离排行已完成；音频/震动/更衣室/UI/压测/提审待补 |
-| **全游戏完整迁移总计** | **9** | **50** | **18.0%** | **MVP 样板阶段门槛 G0–G4（20/20）已 100% 真机验收** |
+| **D. 公共系统、平台与发布** | 7 | 13 | 53.8% | 构建链、室内物理、体感、录像分享、存档/隔离排行、**音频(SYS-06)**、**iOS震动(SYS-07)**已完成；多机位/FP、更衣室、正式UI、天气物理、压测与提审待补 |
+| **全游戏完整迁移总计** | **11** | **50** | **22.0%** | **MVP 样板阶段门槛 G0–G4（20/20）已 100% 真机验收；G5 第一波里程碑 1 已落地** |
 
 ---
 
@@ -37,7 +37,7 @@
 
 | ID | 网页预设 ID / 名称 | 渲染参考模块 | Unity 对应场景 / 资产包 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` | **首发 P0** | Antigravity | **完成（样板）** | G1–G4 已验收；待补观众席、大屏、灯光与大气层次（`UNI-06` 首包升级） |
+| `VEN-01` | `indoor`（室内经典） | `court.js`, `arena.js`, `spectators.js` | `TrainingGym.unity` + `IndoorArenaAtmosphere` | **首发 P0** | Antigravity | **完成（已升级）** | 已补三层看台、护栏、场边 LED、~110 名欢呼观众、高悬大屏、冠军旗帜与连续空气雾（弧顶/侧翼前后对比通过） |
 | `VEN-02` | `theater90s`（复古剧院 · 90s 转播） | `arena.js`, `floor-reflect.js`, `grade.js` | `Theater90s.unity` | **首发 P0** | Antigravity | 待领取 | 美学标杆：暗看台 + 聚光舞台 + 全场冷蓝灰烟雾 + 清漆地板倒影 |
 | `VEN-03` | `medCliff`（午后 · 洛杉矶海崖） | `world-places.js`, `environments.js` | `MedCliff.unity` | **首发 P0** | Antigravity | 待领取 | 弯弧篮架 + 太平洋海面负空间 + 户外铁链网/硬筐 |
 | `VEN-04` | `tokyoRooftop`（东京 · 摩天楼顶夜场） | `world-places.js`, `environments.js` | `TokyoRooftop.unity` | **首发 P0** | Antigravity | 待领取 | 夜间天际线、霓虹灯箱、都市高空氛围 |
@@ -86,8 +86,8 @@
 | `SYS-03` | iOS 相机体感 + UNI-04 引导/权限/回退 | `IosMotionInput` + `AibaPoseCamera.mm` + `VisionGuideController` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机全路径验收 |
 | `SYS-04` | UNI-05 回放合成 + NAT-02 原生导出与分享 | `ReplayOverlayCompositor` + `IosReplayExportSink` + `AibaReplayWriter.mm` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机验收 |
 | `SYS-05` | NAT-03 存档、幂等去重与隔离排行 | `IosScoreOutbox` + `PersistenceLeaderboardContract` | **首发 P0** | Codex / Antigravity | **完成** | G4 `a0ec199` 真机断网/重装留存验收（正式榜上线待 Tiger 确认） |
-| `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `AiBA.Audio`（导入 `assets/aiba-audio/`） | **首发 P0** | Antigravity | 待领取 | 刷网、打铁、运球、哨声、观众欢呼、BGM 静音开关 |
-| `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `IosHapticsBridge`（CoreHaptics / UIImpactFeedbackGenerator） | **首发 P0** | Antigravity | 待领取 | 蓄力甜区、离手、空心、打铁、蜂鸣震动反馈 |
+| `SYS-06` | 音频系统（BGM / SFX / 场馆环境音 / 解说） | `TrainingGymAudioHaptics` + `Resources/AiBA/Audio/`（12 个真实 MP3） | **首发 P0** | Antigravity | **完成（首版）** | 刷网/打铁/运球/哨声/欢呼/嘘声/蜂鸣/菜单 BGM/场馆底噪 + 静音开关，批处理自动静音 |
+| `SYS-07` | iOS 触觉震动（`src/haptics.js`） | `TrainingGymAudioHaptics`（iOS 甜区/出手/命中/蜂鸣震动） | **首发 P0** | Antigravity | **完成（首版）** | 已接入 `TrainingGym`，真机随下个开发包复验 |
 | `SYS-08` | 多机位相机与第一人称视角 | `TrainingGymCameraRig` 扩展 + 第一人称镜像手模 | **首发 P0** | Antigravity | 待领取 | 弧顶/底角/侧翼/赛前热身运镜 + 第一人称投篮视角 |
 | `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerScene` / `PlayerSelectorUI` + 360° 预览 | **首发 P0** | Antigravity | 待领取 | 切换已迁球星、查看基础数据与球场切换 |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | UGUI / UI Toolkit 替换 `OnGUI` 占位 HUD + `i18n` | **首发 P0** | Antigravity | 待领取 | 含 Hero Moments、Hot Hand、中英文切换、安全区适配 |

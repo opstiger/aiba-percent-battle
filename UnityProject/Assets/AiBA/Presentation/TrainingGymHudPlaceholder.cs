@@ -53,6 +53,8 @@ namespace AiBA.Presentation
         [SerializeField] private BallRackStockVisual rackStockVisual;
         private VisionGuideController visionGuide;
         private TrainingGymLiveReplayBridge replayBridge;
+        private IndoorArenaAtmosphere arenaAtmosphere;
+        private TrainingGymAudioHaptics audioHaptics;
 
         private void Awake()
         {
@@ -64,6 +66,8 @@ namespace AiBA.Presentation
             visionGuide = GetComponent<VisionGuideController>() ?? gameObject.AddComponent<VisionGuideController>();
             replayBridge = GetComponent<TrainingGymLiveReplayBridge>() ?? gameObject.AddComponent<TrainingGymLiveReplayBridge>();
             replayBridge.Initialize(liveDriver, visionGuide);
+            arenaAtmosphere = FindFirstObjectByType<IndoorArenaAtmosphere>() ?? gameObject.AddComponent<IndoorArenaAtmosphere>();
+            audioHaptics = FindFirstObjectByType<TrainingGymAudioHaptics>() ?? gameObject.AddComponent<TrainingGymAudioHaptics>();
         }
 
         private void OnGUI()
@@ -136,12 +140,24 @@ namespace AiBA.Presentation
                     }
                 }
 
+                float btnY = topY + 56 * scale;
+                float leftX = safeGui.x + pad;
                 if (cameraRig != null)
                 {
-                    float btnY = topY + 56 * scale;
-                    if (PhoneMenu.Button(new Rect(safeGui.x + pad, btnY, 146 * scale, 48 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 134 * scale, 48 * scale), $"Cam: {cameraRig.ActivePreset}", btnStyle))
                         cameraRig.CycleCameraPreset();
+                    leftX += 142 * scale;
                 }
+                if (audioHaptics != null)
+                {
+                    if (PhoneMenu.Button(new Rect(leftX, btnY, 96 * scale, 48 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
+                        audioHaptics.ToggleMute();
+                }
+            }
+            else if (inMenu && audioHaptics != null)
+            {
+                if (PhoneMenu.Button(new Rect(safeGui.x + pad, safeGui.y + 14f * scale, 108 * scale, 48 * scale), audioHaptics.IsMuted ? "Muted" : "Sound", btnStyle))
+                    audioHaptics.ToggleMute();
             }
 
             // Event banner (SWISH! +2 PTS / MISS)

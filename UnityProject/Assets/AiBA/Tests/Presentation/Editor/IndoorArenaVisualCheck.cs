@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using AiBA.Presentation;
+using AiBA.Runtime;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace AiBA.Tests.Presentation
+{
+    /// <summary>
+    /// Captures muted Metal screenshots of TrainingGym from Top-of-Key and Corner/Side viewpoints
+    /// for before/after visual verification of VEN-01 Indoor Arena upgrades.
+    /// Entry: -executeMethod AiBA.Tests.Presentation.IndoorArenaVisualCheck.CaptureBefore
+    ///        -executeMethod AiBA.Tests.Presentation.IndoorArenaVisualCheck.CaptureAfter
+    /// </summary>
+    public static class IndoorArenaVisualCheck
+    {
+        private const string ScenePath = "Assets/AiBA/Content/Scenes/TrainingGym.unity";
+
+        public static void CaptureBefore() => Capture("before");
+        public static void CaptureAfter() => Capture("after");
+
+        private static void Capture(string tag)
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+
+            // If IndoorArenaAtmosphere exists in Presentation, instantiate & build it for "after" preview in Edit Mode
+            GameObject tempArena = null;
+            if (tag == "after")
+            {
+                var arenaType = Type.GetType("AiBA.Presentation.IndoorArenaAtmosphere, AiBA.Presentation");
+                if (arenaType != null && UnityEngine.Object.FindFirstObjectByType(arenaType) == null)
+                {
+                    tempArena = new GameObject("TempIndoorArenaPreview");
+                    var comp = tempArena.AddComponent(arenaType);
+                    var buildMethod = arenaType.GetMethod("BuildIfNeeded");
+                    buildMethod?.Invoke(comp, null);
+                }
+            }
+
+            var cam = Camera.main;
+            if (cam == null) throw new InvalidOperationException("Main Camera missing in TrainingGym.unity");
+
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../artifacts/ven-01-indoor", tag));
+            Directory.CreateDirectory(outDir);
+
+            Vector3 prevPos = cam.transform.position;
+            Quaternion prevRot = cam.transform.rotation;
+            float prevFov = cam.fieldOfView;
+
+            try
+            {
+                // View 1: Top-of-Key Match Camera (standard gameplay framing)
+                cam.fieldOfView = 54f;
+                cam.transform.position = new Vector3(0f, 3.05f, 3.25f);
+                cam.transform.LookAt(new Vector3(0f, 2.25f, -7.25f), Vector3.up);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "top_of_key.png"));
+
+                // View 2: Corner / Side 3/4 View (checks bleachers, lighting rigs, depth, and negative space)
+                cam.fieldOfView = 56f;
+                cam.transform.position = new Vector3(8.6f, 3.6f, 2.4f);
+                cam.transform.LookAt(new Vector3(0f, 2.1f, -5.8f), Vector3.up);
+                RenderToPng(cam, 1280, 720, Path.Combine(outDir, "corner_side.png"));
+
+                Debug.Log($"[AiBA][VEN-01] Captured {tag} arena shots -> {outDir}");
+            }
+            finally
+            {
+                cam.transform.SetPositionAndRotation(prevPos, prevRot);
+                cam.fieldOfView = prevFov;
+                if (tempArena != null) UnityEngine.Object.DestroyImmediate(tempArena);
+            }
+        }
+
+        private static void RenderToPng(Camera cam, int w, int h, string path)
+        {
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            var prevTarget = cam.targetTexture;
+            var prevActive = RenderTexture.active;
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+            }
+        }
+    }
+}
