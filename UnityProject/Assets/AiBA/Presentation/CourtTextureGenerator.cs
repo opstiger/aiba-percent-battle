@@ -393,6 +393,70 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
+        /// Exact 1:1 port of src/rendering/world-wonders.js lunarCrater regolith court:
+        /// Dusty Apollo lunar basalt (#717479) with micro-craters and chalky #cfd3d9 court lines.
+        /// </summary>
+        public static Texture2D GenerateLunarRegolithCourtTexture()
+        {
+            var buf = new Color32[TexW * TexH];
+            var rng = new WoodRng(0x19690720u);
+
+            var regolith = new Color32(113, 116, 121, 255); // #717479
+            for (int i = 0; i < buf.Length; i++) buf[i] = regolith;
+
+            float pxPerMeterX = TexW / TrainingGymConfig.CourtWidth;
+            float nearBase = TrainingGymConfig.NearBaselineZ;
+            float farBase = TrainingGymConfig.FarBaselineZ;
+            float midZ = TrainingGymConfig.CourtCenterZ;
+            float hoopZ = TrainingGymConfig.HoopCenter.z;
+            float nearFT = nearBase + 5.79f;
+
+            // Lunar dust mottling & subtle micro-craters
+            for (int i = 0; i < 85; i++)
+            {
+                float cx = rng.Next() * TexW;
+                float cy = rng.Next() * TexH;
+                float rad = (0.8f + rng.Next() * 3.2f) * pxPerMeterX;
+                bool dark = rng.Next() < 0.55f;
+                BlendRadial(buf, cx, cy, rad, dark ? (byte)64 : (byte)158, dark ? (byte)66 : (byte)160, dark ? (byte)70 : (byte)166, 0.08f + rng.Next() * 0.08f);
+            }
+
+            // Chalky regolith court lines (#cfd3d9)
+            DrawRectOutline(buf, U(-7.62f) + 2f, V(nearBase) + 2f, U(7.62f) - 2f, V(farBase) - 2f, 3.0f, 207, 211, 217, 0.78f);
+            DrawLine(buf, U(-7.62f), V(midZ), U(7.62f), V(midZ), 2.8f, 207, 211, 217, 0.72f);
+            DrawArcWorld(buf, 0f, midZ, 1.8f, 0f, Mathf.PI * 2f, 64, 2.8f, 207, 211, 217, 0.72f, false);
+            DrawRectOutline(buf, U(-2.45f), V(nearBase), U(2.45f), V(nearFT), 2.8f, 207, 211, 217, 0.78f);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, 0f, Mathf.PI, 48, 2.8f, 207, 211, 217, 0.78f, false);
+            DrawArcWorld(buf, 0f, nearFT, 1.8f, Mathf.PI, Mathf.PI * 2f, 48, 2.6f, 207, 211, 217, 0.65f, true);
+            DrawArcWorld(buf, 0f, hoopZ, 1.22f, 0f, Mathf.PI, 36, 2.6f, 207, 211, 217, 0.75f, false);
+
+            const float arcR = 7.24f, sideX = 6.71f;
+            float zJoin = hoopZ + Mathf.Sqrt(arcR * arcR - sideX * sideX);
+            DrawLine(buf, U(-sideX), V(nearBase), U(-sideX), V(zJoin), 3.0f, 207, 211, 217, 0.78f);
+            DrawLine(buf, U(sideX), V(nearBase), U(sideX), V(zJoin), 3.0f, 207, 211, 217, 0.78f);
+            DrawArcWorld(buf, 0f, hoopZ, arcR, Mathf.Atan2(zJoin - hoopZ, sideX), Mathf.Atan2(zJoin - hoopZ, -sideX), 84, 3.0f, 207, 211, 217, 0.78f, false);
+
+            // Fine regolith powder grain over lines
+            for (int i = 0; i < 36000; i++)
+            {
+                int px = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexW), 0, TexW - 1);
+                int py = Mathf.Clamp(Mathf.FloorToInt(rng.Next() * TexH), 0, TexH - 1);
+                bool light = rng.Next() > 0.5f;
+                BlendPixel(buf, px, py, light ? (byte)176 : (byte)42, light ? (byte)178 : (byte)44, light ? (byte)184 : (byte)48, 0.11f);
+            }
+
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            tex.SetPixels32(buf);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>
         /// Exact 1:1 port of src/rendering/world-places.js beachSunset court:
         /// Vice Beach teal-slate field (#294152), hot flamingo-coral key (#db5478),
         /// Caribbean turquoise FT circle (#38929c), warm cream lines (#faf0dc) + asphalt grain.

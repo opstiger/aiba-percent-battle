@@ -18,10 +18,10 @@
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | **A. 完整游戏玩法** | 5 | 0 | 7 | 71.4% | `Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice` 与 **`Percent Battle`（百分大战 vs AI 先到 100 分 + 8 点位 3/5/10 分 + 10 分节点中场球）** 均已完成 1:1 复刻并通过 `Core03ModesCheck`；余绝杀时刻、全景投篮 |
-| **B. 完整球场与场景** | 5 | 1 | 15 | 33.3% | `indoor`（室内经典）、`theater90s`（复古剧院）、`medCliff`（洛杉矶海崖）、`shonanCoast`（湘南海岸）与 **`beachSunset`（夕阳·罪城海滩）** 均已完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 暂跳过；余 9 球场待迁 |
+| **B. 完整球场与场景** | 6 | 1 | 15 | 40.0% | `indoor`、`theater90s`、`medCliff`、`shonanCoast`、`beachSunset` 与 **`lunarCrater`（静海·月球陨石坑）** 均已完成代码级 1:1 复刻并通过同机位对比；`tokyoRooftop` 暂跳过；余 8 球场待迁 |
 | **C. 完整球员与动作资产** | 11 | 0 | 15 | 73.3% | **全部 11/11 名写实球星与吉祥物**（`star30`/`nvidia23`/`jean`/`star8`/`star1`/`star15`/`star3`/`star30b`/`husky`/`cat1`/`mushroom`）+ 晴子已全部通过 0mm 接地与实景图目视 1:1 验收；余程序化经典 17 人、封面传奇包、观众席/NPC 与公共舞蹈动作包 |
 | **D. 公共系统、平台与发布** | 5 | 3 | 13 | 38.5% | 构建链、室内物理、体感、录像分享、存档/隔离排行已验收；音频(`SYS-06` 缺解说/户外音)、震动(`SYS-07` 待 CoreHaptics 细调)、选场选人(`SYS-09` 缺 360° 更衣室/球鞋护具) 为首版待补全 |
-| **全游戏 1:1 迁移总计** | **26** | **4** | **50** | **52.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
+| **全游戏 1:1 迁移总计** | **27** | **4** | **50** | **54.0%** | **另 4 项已完成骨架/首版推进中（不混算进 1:1 完成率）；G0–G4 MVP 底座 20/20 已验收** |
 
 ---
 
@@ -57,7 +57,7 @@
 | `VEN-12` | `christmasEve`（圣诞 · 雪松平安夜） | `christmas-court.js`, `christmas-westie.js` | `ChristmasEve.unity` | **P2 扩展** | Antigravity | 待领取 | 飘雪、圣诞树灯串与西高地犬互动 |
 | `VEN-13` | `arcticSnow`（极光 · 雪原冰湖） | `environments.js` | `ArcticSnow.unity` | **P2 扩展** | Antigravity | 待领取 | 极光天空盒、冰面反光与冷雾 |
 | `VEN-14` | `spanishQuarter`（红土 · 西班牙老街） | `world-wonders.js` | `SpanishQuarter.unity` | **P2 扩展** | Antigravity | 待领取 | 欧式石砌立面与红土球场 |
-| `VEN-15` | `lunarCrater`（静海 · 月球陨石坑） | `lunar-hare.js`, `environments.js` | `LunarCrater.unity` | **P2 扩展** | Antigravity | 待领取 | 真空无雾 + 1/6 月球低重力物理 + 玉兔彩蛋 |
+| `VEN-15` | `lunarCrater`（静海 · 月球陨石坑） | `world-wonders.js`, `environments.js` | `VenuePresetManager(LunarCrater)` + `LunarStarfield`/`LunarEarth` Shader | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植真空无雾环境、`#717479` 阿波罗月壤球场与锐利长影、针尖星空与低仰角日冕 Shader、半明暗蓝白地球 Shader、连续陨石坑山脊地形网格、金箔阿波罗登月舱/发射架、轨道空间站 LED 计分板、月球车/天线与玄武岩结晶；正/侧视图与 `web_lunarcrater.png` 对比通过 |
 
 ---
 

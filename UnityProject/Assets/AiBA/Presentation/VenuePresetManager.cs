@@ -10,7 +10,8 @@ namespace AiBA.Presentation
         MedCliff = 2,
         TokyoRooftop = 3,
         ShonanCoast = 4,
-        BeachSunset = 5
+        BeachSunset = 5,
+        LunarCrater = 6
     }
 
     /// <summary>
@@ -38,6 +39,7 @@ namespace AiBA.Presentation
             VenuePresetKind.TokyoRooftop => "Tokyo Night",
             VenuePresetKind.ShonanCoast => "Shonan Coast",
             VenuePresetKind.BeachSunset => "Vice Beach Sunset",
+            VenuePresetKind.LunarCrater => "Lunar Crater",
             _ => "Indoor Arena"
         };
 
@@ -53,13 +55,14 @@ namespace AiBA.Presentation
 
         public void CycleVenue()
         {
-            // Cycle all 5 code-level 1:1 venues (skipping TokyoRooftop blockout)
+            // Cycle all 6 code-level 1:1 venues (skipping TokyoRooftop blockout)
             VenuePresetKind next = ActiveVenue switch
             {
                 VenuePresetKind.Indoor => VenuePresetKind.Theater90s,
                 VenuePresetKind.Theater90s => VenuePresetKind.MedCliff,
                 VenuePresetKind.MedCliff => VenuePresetKind.ShonanCoast,
                 VenuePresetKind.ShonanCoast => VenuePresetKind.BeachSunset,
+                VenuePresetKind.BeachSunset => VenuePresetKind.LunarCrater,
                 _ => VenuePresetKind.Indoor
             };
             ApplyVenue(next);
@@ -118,6 +121,9 @@ namespace AiBA.Presentation
                     break;
                 case VenuePresetKind.BeachSunset:
                     BuildBeachSunsetVenue();
+                    break;
+                case VenuePresetKind.LunarCrater:
+                    BuildLunarCraterVenue();
                     break;
             }
         }
@@ -835,6 +841,415 @@ namespace AiBA.Presentation
             Material vendGlow = MakeEmissiveMat(HexColor(0xdda765), HexColor(0xdda765) * 0.75f);
             CreateBox(customVenueRoot.transform, "ShonanVendingBody", new Vector3(8.4f, 0.95f, WalkZ + 0.2f), new Vector3(0.74f, 1.9f, 0.66f), vendBody);
             CreateBox(customVenueRoot.transform, "ShonanVendingFront", new Vector3(8.4f, 1.1f, WalkZ + 0.55f), new Vector3(0.54f, 1.3f, 0.06f), vendGlow);
+        }
+
+        private void BuildLunarCraterVenue()
+        {
+            // Exact code-level 1:1 port of frozen web v2.49.16:
+            // src/rendering/environments.js:1068-1085 + src/rendering/world-wonders.js lunarCrater
+            RenderSettings.fog = false; // Vacuum of space — zero atmospheric haze!
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x6890d2) * 0.16f;
+            RenderSettings.ambientEquatorColor = HexColor(0x6b7c9c) * 0.10f;
+            RenderSettings.ambientGroundColor = HexColor(0x1e222a) * 0.14f;
+
+            if (mainCam != null)
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = HexColor(0x010103);
+                mainCam.farClipPlane = 520f;
+            }
+
+            // Crisp low-angle Apollo white sunlight casting razor-sharp lunar shadows
+            Vector3 sunPos = new Vector3(22f, 10f, -4f); // X negated for Unity left-handed
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
+                    sun.color = HexColor(0xfffef8);
+                    sun.intensity = 1.95f;
+                    sun.shadows = LightShadows.Hard;
+                    sun.shadowStrength = 0.78f;
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0x6890d2);
+                    fill.intensity = 0.12f;
+                }
+            }
+
+            // Dusty Apollo lunar regolith court (#717479)
+            Texture2D courtTex = CourtTextureGenerator.GenerateLunarRegolithCourtTexture();
+            venueTextures.Add(courtTex);
+            Material courtMat = MakeMat(Color.white, 0f, 0.04f);
+            if (courtMat.HasProperty("_BaseMap")) courtMat.SetTexture("_BaseMap", courtTex);
+            if (courtMat.HasProperty("_MainTex")) courtMat.SetTexture("_MainTex", courtTex);
+            var floor = GameObject.Find("MapleCourtFloor");
+            if (floor != null)
+            {
+                var r = floor.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = courtMat; r.receiveShadows = true; }
+            }
+            var apron = GameObject.Find("GymApronFloor");
+            if (apron != null)
+            {
+                Material apronMat = MakeMat(HexColor(0x717479), 0f, 0.04f);
+                var r = apron.GetComponent<Renderer>();
+                if (r != null) { r.sharedMaterial = apronMat; r.receiveShadows = true; }
+            }
+
+            customVenueRoot = new GameObject("Venue_LunarCrater_1To1");
+            customVenueRoot.transform.SetParent(transform, false);
+
+            // 1) Vacuum Starfield & Low-Angle Sun Corona Sky Dome
+            Shader starShader = Resources.Load<Shader>("AiBA/Shaders/LunarStarfield") ?? Shader.Find("AiBA/LunarStarfield");
+            if (starShader != null)
+            {
+                var starMat = new Material(starShader);
+                starMat.SetVector("_SunDir", new Vector4(0.24f, 0.13f, -0.96f, 0f));
+                venueMaterials.Add(starMat);
+                var skyGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                skyGo.name = "LunarVacuumStarfield";
+                skyGo.transform.SetParent(customVenueRoot.transform, false);
+                skyGo.transform.position = Vector3.zero;
+                skyGo.transform.localScale = Vector3.one * 420f;
+                DestroyCollider(skyGo);
+                var mr = skyGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = starMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 2) Half-Lit Blue Earthrise in Upper-Right Sky (world-wonders.js:665-667, X negated)
+            Shader earthShader = Resources.Load<Shader>("AiBA/Shaders/LunarEarth") ?? Shader.Find("AiBA/LunarEarth");
+            if (earthShader != null)
+            {
+                var earthMat = new Material(earthShader);
+                venueMaterials.Add(earthMat);
+                var earthGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                earthGo.name = "LunarEarthrise";
+                earthGo.transform.SetParent(customVenueRoot.transform, false);
+                earthGo.transform.position = new Vector3(-9.5f, 13.8f, -72f);
+                earthGo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                earthGo.transform.localScale = new Vector3(14.5f, 14.5f, 1f);
+                DestroyCollider(earthGo);
+                var mr = earthGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = earthMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            // 3) Seamless Lunar Regolith Plain + Procedural Displaced Crater Rim Terrain Ring
+            Material regolithPlainMat = MakeMat(HexColor(0x696c72), 0f, 0.04f);
+            CreateBox(customVenueRoot.transform, "LunarRegolithPlain", new Vector3(0f, -0.14f, -15f), new Vector3(180f, 0.2f, 180f), regolithPlainMat);
+            BuildLunarCraterRimTerrain(customVenueRoot.transform);
+
+            Material rockDarkMat = MakeMat(HexColor(0x464a52), 0.04f, 0.08f);
+            Material rockLightMat = MakeMat(HexColor(0x7c8088), 0.02f, 0.06f);
+
+            // 4) Apollo Gold-Foil Lunar Module (left, +13.2, 0, -17.5) + White Lattice Gantry Tower (+7.8, 0, -19.2)
+            Material goldFoil = MakeMat(HexColor(0xb68816), 0.65f, 0.52f);
+            Material cabinWhite = MakeMat(HexColor(0xc8ccd2), 0.15f, 0.26f);
+            Material cabinSilver = MakeMat(HexColor(0x9ea4ae), 0.35f, 0.32f);
+            Material darkMetal = MakeMat(HexColor(0x232730), 0.55f, 0.40f);
+            Material glassDark = MakeMat(HexColor(0x0b1018), 0.45f, 0.85f);
+            Vector3 lp = new Vector3(13.2f, 0f, -17.5f);
+            // Octagonal descent stage (two crossed rotated boxes)
+            var d1 = CreateBox(customVenueRoot.transform, "LanderDescentA", lp + Vector3.up * 2.15f, new Vector3(3.3f, 2.1f, 3.3f), goldFoil);
+            var d2 = CreateBox(customVenueRoot.transform, "LanderDescentB", lp + Vector3.up * 2.15f, new Vector3(3.3f, 2.1f, 3.3f), goldFoil);
+            d2.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
+            // Engine nozzle bell
+            var bell = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            bell.name = "LanderEngineBell";
+            bell.transform.SetParent(customVenueRoot.transform, false);
+            bell.transform.position = lp + Vector3.up * 0.75f;
+            bell.transform.localScale = new Vector3(1.55f, 0.65f, 1.55f);
+            DestroyCollider(bell);
+            bell.GetComponent<Renderer>().sharedMaterial = darkMetal;
+            // Ascent cabin + angled front visor + triangular dark windows + top radar dishes
+            CreateBox(customVenueRoot.transform, "LanderAscentMain", lp + Vector3.up * 4.05f, new Vector3(2.8f, 1.55f, 2.6f), cabinWhite);
+            CreateBox(customVenueRoot.transform, "LanderAscentCrown", lp + Vector3.up * 4.95f, new Vector3(2.1f, 0.48f, 2.0f), cabinSilver);
+            CreateBox(customVenueRoot.transform, "LanderWinL", lp + new Vector3(0.58f, 4.25f, 1.32f), new Vector3(0.52f, 0.44f, 0.08f), glassDark);
+            CreateBox(customVenueRoot.transform, "LanderWinR", lp + new Vector3(-0.58f, 4.25f, 1.32f), new Vector3(0.52f, 0.44f, 0.08f), glassDark);
+            CreateBox(customVenueRoot.transform, "LanderDishMast1", lp + new Vector3(0.55f, 5.55f, 0.2f), new Vector3(0.10f, 0.85f, 0.10f), darkMetal);
+            var dish1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            dish1.name = "LanderDish1";
+            dish1.transform.SetParent(customVenueRoot.transform, false);
+            dish1.transform.position = lp + new Vector3(0.55f, 6.0f, 0.2f);
+            dish1.transform.rotation = Quaternion.Euler(35f, 0f, -20f);
+            dish1.transform.localScale = new Vector3(0.85f, 0.08f, 0.85f);
+            DestroyCollider(dish1);
+            dish1.GetComponent<Renderer>().sharedMaterial = cabinSilver;
+            CreateBox(customVenueRoot.transform, "LanderDishMast2", lp + new Vector3(-0.65f, 5.50f, -0.1f), new Vector3(0.10f, 0.75f, 0.10f), darkMetal);
+            // 4 splayed landing legs + circular footpads + front ladder
+            foreach (var leg in new[] { new Vector3(-2.35f, 1.05f, -2.05f), new Vector3(2.35f, 1.05f, -2.05f), new Vector3(-2.35f, 1.05f, 2.05f), new Vector3(2.35f, 1.05f, 2.05f) })
+            {
+                Vector3 foot = lp + new Vector3(leg.x * 1.15f, 0.06f, leg.z * 1.15f);
+                Vector3 hip = lp + new Vector3(leg.x * 0.55f, 2.45f, leg.z * 0.55f);
+                Vector3 mid = (foot + hip) * 0.5f;
+                Vector3 dir = hip - foot;
+                var strut = CreateBox(customVenueRoot.transform, "LanderLeg", mid, new Vector3(0.14f, 0.14f, dir.magnitude), darkMetal);
+                strut.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                var pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pad.name = "LanderPad";
+                pad.transform.SetParent(customVenueRoot.transform, false);
+                pad.transform.position = foot;
+                pad.transform.localScale = new Vector3(0.95f, 0.08f, 0.95f);
+                DestroyCollider(pad);
+                pad.GetComponent<Renderer>().sharedMaterial = goldFoil;
+            }
+
+            // White Lattice Gantry Tower beside Lander (+7.8, 0, -19.2)
+            Vector3 gp = new Vector3(7.8f, 0f, -19.2f);
+            CreateBox(customVenueRoot.transform, "GantryBase", gp + Vector3.up * 0.18f, new Vector3(1.5f, 0.36f, 1.5f), cabinSilver);
+            foreach (float gx in new[] { -0.52f, 0.52f })
+                foreach (float gz in new[] { -0.45f, 0.45f })
+                    CreateBox(customVenueRoot.transform, $"GantryCol_{gx}_{gz}", gp + new Vector3(gx, 3.3f, gz), new Vector3(0.10f, 6.4f, 0.10f), cabinWhite);
+            for (int r = 0; r < 5; r++)
+                CreateBox(customVenueRoot.transform, $"GantryRung_{r}", gp + new Vector3(0f, 1.1f + r * 1.2f, 0f), new Vector3(1.12f, 0.09f, 0.96f), cabinSilver);
+            CreateBox(customVenueRoot.transform, "GantryArm", gp + new Vector3(-1.35f, 6.15f, 0f), new Vector3(3.1f, 0.24f, 0.36f), cabinWhite);
+
+            // 5) Floating Orbital Space Station Scoreboard in Upper-Right Sky (-14.5, 10.6, -34)
+            Material solarBlue = MakeMat(HexColor(0x1f497d), 0.45f, 0.60f);
+            Vector3 sp = new Vector3(-14.5f, 10.6f, -34f);
+            var hull = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            hull.name = "OrbitalHull";
+            hull.transform.SetParent(customVenueRoot.transform, false);
+            hull.transform.position = sp + Vector3.up * 1.95f;
+            hull.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            hull.transform.localScale = new Vector3(1.15f, 3.0f, 1.15f);
+            DestroyCollider(hull);
+            hull.GetComponent<Renderer>().sharedMaterial = cabinSilver;
+            var node = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            node.name = "OrbitalDockNode";
+            node.transform.SetParent(customVenueRoot.transform, false);
+            node.transform.position = sp + new Vector3(0.2f, 2.55f, 0f);
+            node.transform.localScale = new Vector3(0.85f, 0.75f, 0.85f);
+            DestroyCollider(node);
+            node.GetComponent<Renderer>().sharedMaterial = cabinWhite;
+            CreateBox(customVenueRoot.transform, "OrbitalSolarL", sp + new Vector3(4.6f, 2.0f, 0f), new Vector3(3.1f, 1.85f, 0.08f), solarBlue);
+            CreateBox(customVenueRoot.transform, "OrbitalSolarR", sp + new Vector3(-4.6f, 2.0f, 0f), new Vector3(3.1f, 1.85f, 0.08f), solarBlue);
+            CreateBox(customVenueRoot.transform, "OrbitalBoardFrame", sp, new Vector3(7.4f, 2.75f, 0.28f), darkMetal);
+            Texture2D ledTex = GenerateOrbitalScoreboardTexture();
+            venueTextures.Add(ledTex);
+            Shader unlitShader = Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
+            Material ledMat = new Material(unlitShader);
+            ledMat.mainTexture = ledTex;
+            venueMaterials.Add(ledMat);
+            var ledQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            ledQuad.name = "OrbitalBoardLED";
+            ledQuad.transform.SetParent(customVenueRoot.transform, false);
+            ledQuad.transform.position = sp + new Vector3(0f, 0f, 0.16f);
+            ledQuad.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            ledQuad.transform.localScale = new Vector3(7.0f, 2.4f, 1f);
+            DestroyCollider(ledQuad);
+            ledQuad.GetComponent<Renderer>().sharedMaterial = ledMat;
+
+            // 6) Solar Comms Dish on Right (-11.2, 0, -18.5) + Lunar Rover (-4.2, 0, -15.2)
+            CreateBox(customVenueRoot.transform, "CommsBase", new Vector3(-11.2f, 0.42f, -18.5f), new Vector3(1.6f, 0.84f, 1.6f), cabinWhite);
+            CreateBox(customVenueRoot.transform, "CommsPanel", new Vector3(-11.2f, 1.02f, -18.5f), new Vector3(3.2f, 0.08f, 1.6f), solarBlue);
+            CreateBox(customVenueRoot.transform, "CommsMast", new Vector3(-11.2f, 1.55f, -18.5f), new Vector3(0.14f, 1.15f, 0.14f), cabinSilver);
+            var commsDish = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            commsDish.name = "CommsDish";
+            commsDish.transform.SetParent(customVenueRoot.transform, false);
+            commsDish.transform.position = new Vector3(-11.2f, 2.15f, -18.5f);
+            commsDish.transform.rotation = Quaternion.Euler(32f, 15f, -25f);
+            commsDish.transform.localScale = new Vector3(1.4f, 0.10f, 1.4f);
+            DestroyCollider(commsDish);
+            commsDish.GetComponent<Renderer>().sharedMaterial = cabinWhite;
+
+            // Lunar Rover behind hoop right
+            Vector3 rp = new Vector3(-4.2f, 0f, -15.2f);
+            CreateBox(customVenueRoot.transform, "RoverChassis", rp + Vector3.up * 0.55f, new Vector3(1.6f, 0.28f, 0.95f), goldFoil);
+            foreach (float wx in new[] { -0.62f, 0.62f })
+                foreach (float wz in new[] { -0.52f, 0.52f })
+                    CreateBox(customVenueRoot.transform, $"RoverWheel_{wx}_{wz}", rp + new Vector3(wx, 0.28f, wz), new Vector3(0.42f, 0.42f, 0.22f), darkMetal);
+
+            // 7) Natural Faceted Basalt Boulders & Subtle Lunar Crystal Shards around perimeter
+            Material[] crystalMats =
+            {
+                MakeEmissiveMat(HexColor(0x96eeff), HexColor(0x2da6dc) * 0.40f),
+                MakeEmissiveMat(HexColor(0xffe4aa), HexColor(0xd48e28) * 0.35f),
+                MakeEmissiveMat(HexColor(0xdff8f0), HexColor(0x4cc4a6) * 0.40f)
+            };
+            var boulderSpots = new (float x, float z, float s, bool hasCrystal)[]
+            {
+                (11.2f, -9.8f, 1.35f, true), (-11.0f, -9.2f, 1.25f, true),
+                (12.8f, -3.4f, 1.15f, false), (-12.4f, -2.8f, 1.10f, false),
+                (10.8f, 4.4f, 1.20f, true), (-11.6f, 4.8f, 1.30f, true),
+                (6.4f, -14.8f, 0.95f, false), (-6.8f, -14.0f, 1.05f, false),
+                (16.0f, -13.2f, 1.45f, true), (-15.5f, -12.4f, 1.35f, false),
+                (8.6f, -12.0f, 0.85f, true), (-8.8f, -11.5f, 0.95f, true)
+            };
+            for (int i = 0; i < boulderSpots.Length; i++)
+            {
+                var bs = boulderSpots[i];
+                var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                rock.name = $"BasaltBoulder_{i}";
+                rock.transform.SetParent(customVenueRoot.transform, false);
+                rock.transform.position = new Vector3(bs.x, bs.s * 0.24f, bs.z);
+                rock.transform.rotation = Quaternion.Euler(14f * i, 37f * i, 11f * i);
+                rock.transform.localScale = new Vector3(bs.s * 1.1f, bs.s * 0.62f, bs.s * 0.88f);
+                DestroyCollider(rock);
+                rock.GetComponent<Renderer>().sharedMaterial = (i % 2 == 0) ? rockDarkMat : rockLightMat;
+
+                if (bs.hasCrystal)
+                {
+                    Material cm = crystalMats[i % crystalMats.Length];
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float a = k * 2.4f + i;
+                        var shard = CreateBox(customVenueRoot.transform, $"LunarCrystal_{i}_{k}",
+                            new Vector3(bs.x + Mathf.Cos(a) * 0.35f, 0.42f + k * 0.14f, bs.z + Mathf.Sin(a) * 0.35f),
+                            new Vector3(0.16f, 0.72f + k * 0.28f, 0.16f), cm);
+                        shard.transform.rotation = Quaternion.Euler((k - 0.5f) * 18f, a * 57f, (k - 0.5f) * 14f);
+                    }
+                }
+            }
+        }
+
+        private void BuildLunarCraterRimTerrain(Transform parent)
+        {
+            const int segs = 72;
+            const int rings = 14;
+            float rMin = 24f;
+            float rMax = 155f;
+
+            var verts = new List<Vector3>((segs + 1) * (rings + 1));
+            var cols = new List<Color>((segs + 1) * (rings + 1));
+            var tris = new List<int>(segs * rings * 6);
+
+            for (int r = 0; r <= rings; r++)
+            {
+                float rt = r / (float)rings;
+                float rad = Mathf.Lerp(rMin, rMax, rt * rt * 0.65f + rt * 0.35f);
+                // Smoothly rise from 0 at court plain up to rugged crater rim at mid-far distance
+                float rimEnv = Mathf.Sin(rt * Mathf.PI) * Mathf.Pow(rt, 0.75f);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float a = (s / (float)segs) * Mathf.PI * 2f;
+                    float x = Mathf.Cos(a) * rad;
+                    float z = Mathf.Sin(a) * rad - 10f;
+                    float n1 = Mathf.Sin(a * 3f + 0.6f) * 0.45f + Mathf.Cos(a * 5f - 1.2f) * 0.30f;
+                    float n2 = Mathf.Sin(a * 11f + rt * 4.5f) * 0.18f + Mathf.Cos(a * 17f - rt * 6.0f) * 0.12f;
+                    float h = Mathf.Max(0f, (8.5f + 5.2f * n1 + 2.8f * n2) * rimEnv) - 0.15f;
+                    verts.Add(new Vector3(x, h, z));
+
+                    // Apollo sunlit ridge contrast (bright regolith on sunlit slopes, deep charcoal in shadowed folds)
+                    float shade = Mathf.Clamp01(0.46f + 0.18f * n1 + 0.14f * n2 + (h / 16f) * 0.18f);
+                    cols.Add(new Color(shade, shade * 1.01f, shade * 1.04f, 1f));
+                }
+            }
+
+            int stride = segs + 1;
+            for (int r = 0; r < rings; r++)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    int i0 = r * stride + s;
+                    int i1 = i0 + 1;
+                    int i2 = (r + 1) * stride + s;
+                    int i3 = i2 + 1;
+                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                }
+            }
+
+            var mesh = new Mesh { name = "LunarCraterRimMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            venueMeshes.Add(mesh);
+
+            var go = new GameObject("LunarCraterRimTerrain");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            Shader terrainShader = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("Standard");
+            var mat = new Material(terrainShader);
+            venueMaterials.Add(mat);
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+        }
+
+        private static Texture2D GenerateOrbitalScoreboardTexture()
+        {
+            const int w = 512, h = 192;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            Color bg = new Color(0.05f, 0.08f, 0.12f, 1f);
+            Color cyan = new Color(0.40f, 0.78f, 0.92f, 1f);
+            Color amber = new Color(0.95f, 0.68f, 0.24f, 1f);
+            Color darkBox = new Color(0.09f, 0.13f, 0.19f, 1f);
+
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = bg;
+                    // Hazard stripes on top and bottom border
+                    if (y < 14 || y >= h - 14)
+                    {
+                        bool stripe = ((x + y) / 14) % 2 == 0;
+                        c = stripe ? amber * 0.82f : new Color(0.10f, 0.11f, 0.14f, 1f);
+                    }
+                    else if (x < 6 || x >= w - 6)
+                    {
+                        c = cyan * 0.75f;
+                    }
+                    else if (y > h - 42 && y < h - 22 && x > 18 && x < w - 18)
+                    {
+                        c = darkBox;
+                    }
+                    else if (y > 22 && y < h - 50)
+                    {
+                        // 3 telemetry panels: YOU | SHOT CLOCK | STREAK
+                        bool inLeft = x > 18 && x < 162;
+                        bool inMid = x > 176 && x < 336;
+                        bool inRight = x > 350 && x < w - 18;
+                        if (inLeft || inMid || inRight)
+                        {
+                            c = darkBox;
+                            // Bright cyan panel frame
+                            bool border = (y <= 25 || y >= h - 53) ||
+                                (inLeft && (x <= 21 || x >= 159)) ||
+                                (inMid && (x <= 179 || x >= 333)) ||
+                                (inRight && (x <= 353 || x >= w - 21));
+                            if (border) c = cyan;
+                            // Simulated crisp LED 7-segment digits inside each box
+                            if (y > 42 && y < 104)
+                            {
+                                int lx = inLeft ? (x - 42) : (inMid ? (x - 196) : (x - 374));
+                                int ly = y - 42;
+                                if (lx >= 0 && lx < 110)
+                                {
+                                    int digitIdx = lx / 36;
+                                    int dx = lx % 36;
+                                    if (dx < 26 && (inMid ? digitIdx < 3 : digitIdx < 2))
+                                    {
+                                        bool seg = (ly < 8 || ly > 54 || (dx < 7) || (dx > 18));
+                                        if (seg) c = inMid ? amber : new Color(0.75f, 0.92f, 1.0f, 1f);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            return tex;
         }
 
         private void BuildBeachSunsetVenue()

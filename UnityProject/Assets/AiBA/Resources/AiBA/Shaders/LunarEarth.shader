@@ -1,0 +1,93 @@
+Shader "AiBA/LunarEarth"
+{
+    Properties
+    {
+        _SunDir ("Sun Direction", Vector) = (0.88, 0.31, -0.17, 0)
+    }
+    SubShader
+    {
+        Tags { "Queue" = "Transparent+1" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Fog { Mode Off }
+
+        Pass
+        {
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
+            Cull Off
+
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            float4 _SunDir;
+
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+
+            float eHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            float eNoise(float2 p)
+            {
+                float2 i = floor(p), f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(eHash(i), eHash(i + float2(1, 0)), f.x),
+                            lerp(eHash(i + float2(0, 1)), eHash(i + float2(1, 1)), f.x), f.y);
+            }
+            float eFbm(float2 p)
+            {
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 4; i++) { v += a * eNoise(p); p = p * 2.05 + float2(3.1, 1.7); a *= 0.5; }
+                return v;
+            }
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = v.uv;
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                // Exact 1:1 concept of world-wonders.js lines 607-660 (half-lit blue Earthrise + atmospheric halo)
+                float2 p = (i.uv * 2.0 - 1.0) / 0.62;
+                float r2 = dot(p, p);
+                float r = sqrt(r2);
+                float3 L = normalize(float3(-0.88, 0.30, 0.35));
+
+                if (r > 1.0)
+                {
+                    float outerDist = r - 1.0;
+                    float blueHalo = exp(-outerDist * 7.2) * smoothstep(1.55, 1.0, r);
+                    float sunSide = smoothstep(-0.45, 0.55, dot(normalize(float3(p, 0.0)), L));
+                    float3 dayCol = float3(0.24, 0.62, 1.0) * blueHalo * (0.08 + 0.78 * sunSide);
+                    return fixed4(dayCol, saturate(blueHalo * (0.10 + 0.72 * sunSide)));
+                }
+
+                float3 N = float3(p, sqrt(max(0.0, 1.0 - r2)));
+                float ndl = dot(N, L);
+                float lit = smoothstep(-0.18, 0.34, ndl);
+
+                float lon = atan2(N.x, N.z) / 6.2831853 + 0.5 + _Time.y * 0.003;
+                float lat = asin(clamp(N.y, -0.999, 0.999)) / 3.14159265 + 0.5;
+                float2 sphUv = float2(lon * 4.5, lat * 3.0);
+                float land = smoothstep(0.52, 0.62, eFbm(sphUv));
+                float clouds = smoothstep(0.48, 0.72, eFbm(sphUv * 1.8 + float2(2.4, -1.1)));
+
+                float3 oceanCol = float3(0.08, 0.30, 0.62);
+                float3 landCol = float3(0.26, 0.44, 0.24);
+                float3 albedo = lerp(oceanCol, landCol, land);
+                albedo = lerp(albedo, float3(0.92, 0.95, 0.98), clouds * 0.78);
+
+                float3 H = normalize(L + float3(0.0, 0.0, 1.0));
+                float spec = pow(max(dot(N, H), 0.0), 28.0) * 0.22 * lit * (1.0 - land);
+                float3 blueAtmo = float3(0.24, 0.64, 1.0) * pow(1.0 - N.z, 3.4) * (0.06 + 0.94 * lit) * 1.15;
+                float3 surface = albedo * (0.015 + 1.25 * lit) + float3(0.75, 0.88, 1.0) * spec + blueAtmo;
+                float edgeFade = smoothstep(1.0, 0.96, r);
+                return fixed4(surface, edgeFade);
+            }
+            ENDCG
+        }
+    }
+}

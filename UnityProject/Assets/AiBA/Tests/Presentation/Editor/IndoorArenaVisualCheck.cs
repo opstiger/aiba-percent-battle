@@ -45,6 +45,11 @@ namespace AiBA.Tests.Presentation
             CaptureOutdoorVenue1To1(VenuePresetKind.BeachSunset, "unity_beachsunset");
         }
 
+        public static void CaptureLunarCrater1To1()
+        {
+            CaptureOutdoorVenue1To1(VenuePresetKind.LunarCrater, "unity_lunarcrater");
+        }
+
         private static void CaptureOutdoorVenue1To1(VenuePresetKind preset, string prefix)
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
