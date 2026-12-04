@@ -14,6 +14,7 @@ namespace AiBA.Tests.Integration
     public static class TrainingGymLivePlayModeCheck
     {
         private const string Armed = "AiBA.TrainingGymLiveCheck.Armed";
+        private const string CheckVideo = "AiBA.TrainingGymLiveCheck.CheckVideo";
         private const string CheckAssistant = "AiBA.TrainingGymLiveCheck.CheckAssistant";
         private const string ScenePath = "Assets/AiBA/Content/Scenes/TrainingGym.unity";
         private static bool started;
@@ -42,7 +43,9 @@ namespace AiBA.Tests.Integration
 
         public static void RunG3WiredScene() => RunSavedScene(true);
 
-        private static void RunSavedScene(bool checkAssistant)
+        public static void RunReplayResultScene() => RunSavedScene(true, checkVideo: true);
+
+        private static void RunSavedScene(bool checkAssistant, bool checkVideo = false)
         {
             EditorSceneManager.OpenScene(ScenePath);
             var drivers = UnityEngine.Object.FindObjectsByType<TrainingGymRackRushDriver>(FindObjectsSortMode.None);
@@ -65,6 +68,7 @@ namespace AiBA.Tests.Integration
                     "G3 TrainingGym needs the saved shooter animator");
             }
             SessionState.SetBool(CheckAssistant, checkAssistant);
+            SessionState.SetBool(CheckVideo, checkVideo);
             EnterPlayMode();
         }
 
@@ -209,6 +213,7 @@ namespace AiBA.Tests.Integration
             Step(1800);
             Require(driver.IsResultVisible && session.LevelResults.Count == 1 && !session.LevelResults[0].Passed,
                 "timeout must show the real round result");
+            if (SessionState.GetBool(CheckVideo, false)) VerifyVideoResult(presenter);
             driver.RetryInteractiveRun();
             Require(!driver.IsResultVisible && session.Current.runId == 2 && session.Current.remainingTicks == 1800 &&
                 session.Attempts == 0 && session.Makes == 0 && session.RackStock == 4, "retry must open a clean run");
@@ -227,6 +232,49 @@ namespace AiBA.Tests.Integration
             driver.QuitToMenu();
             Require(driver.IsInMenu && !session.AcceptsInput && !held.activeSelf &&
                 !presenter.FlightBallTransform.gameObject.activeSelf, "leaving must stop gameplay and clear visual objects");
+        }
+
+        private static void VerifyVideoResult(RackRushScenePresenter presenter)
+        {
+            var replay = UnityEngine.Object.FindFirstObjectByType<TrainingGymLiveReplayBridge>();
+            Require(replay != null && replay.Buffer.Frames.Count > 0, "the saved scene must record the live run");
+            var sink = new ResultVideoProbe();
+            TrainingGymLiveReplayBridge.RegisterExportSink(() => sink);
+            try
+            {
+                Require(replay.ShowReplayAction && replay.ReplayActionLabel == "Export Video",
+                    "the live result page must expose the video action before the encoder is created");
+                replay.ReplayAction(Camera.main, presenter.FlightBallTransform);
+                replay.SendMessage("Update");
+                Require(sink.ReceivedFrame && replay.ReplayActionLabel == "Cancel Export",
+                    "the result action must send a composed frame to the registered writer");
+                replay.CancelExport();
+                Require(sink.Canceled && replay.ReplayActionLabel == "Export Video",
+                    "canceling must return the result control to its initial state");
+                Debug.Log("[AiBA][NAT-02] PASS live result action, composed frame and cancellation");
+            }
+            finally
+            {
+                replay.CancelExport();
+                TrainingGymLiveReplayBridge.RegisterExportSink(null);
+            }
+        }
+
+        private sealed class ResultVideoProbe : IReplayFileExportSink
+        {
+            public bool ReceivedFrame { get; private set; }
+            public bool Canceled { get; private set; }
+
+            public bool BeginExport(ExportSessionSpec spec) => spec.width == 432 && spec.height == 768;
+            public bool SubmitVideoFrame(int index, double pts, Texture2D frame, bool pip, bool skeleton)
+                => ReceivedFrame = index == 0 && frame != null && !pip;
+            public bool SubmitAudioSamples(float[] pcm, int frames, double pts) => frames > 0;
+            public ExportResult EndExport() => throw new NotSupportedException();
+            public bool BeginFinishing() => throw new NotSupportedException();
+            public bool TryGetResult(out ExportResult result) => throw new NotSupportedException();
+            public void CancelExport() => Canceled = true;
+            public bool ShareFile(string path) => throw new NotSupportedException();
+            public int ShareState => 0;
         }
 
         private static void VerifyAssistant(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands)
@@ -385,6 +433,7 @@ namespace AiBA.Tests.Integration
             var label = SessionState.GetBool(CheckAssistant, false) ? "[AiBA][QA-01]" : "[AiBA][INT-01]";
             SessionState.EraseBool(Armed);
             SessionState.EraseBool(CheckAssistant);
+            SessionState.EraseBool(CheckVideo);
             if (passed) Debug.Log(label + " PASS " + result);
             else Debug.LogError(label + " " + result);
             EditorApplication.Exit(passed ? 0 : 1);

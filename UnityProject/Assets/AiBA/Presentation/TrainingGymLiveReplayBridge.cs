@@ -11,18 +11,23 @@ namespace AiBA.Presentation
     {
         private const int ExportFps = 30;
         private const int ClipSeconds = 4;
+        private static Func<IReplayFileExportSink> createExportSink;
         private TrainingGymRackRushDriver driver;
         private VisionGuideController guide;
         private ReplayOverlayCompositor compositor;
         private IEnumerator export;
+        private IReplayFileExportSink nativeExportSink;
         private string readyPath;
         private bool subscribed, sharing, pendingMake;
 
         public ReplayRecordingBuffer Buffer { get; } = new ReplayRecordingBuffer();
         public string LastExportStatus { get; private set; } = string.Empty;
-        public IReplayFileExportSink NativeExportSink { get; set; }
+        private IReplayFileExportSink NativeExportSink => nativeExportSink ??= createExportSink?.Invoke();
+        public bool ShowReplayAction => Application.platform == RuntimePlatform.IPhonePlayer || createExportSink != null;
+
+        public static void RegisterExportSink(Func<IReplayFileExportSink> factory) => createExportSink = factory;
         public string ReplayActionLabel => export != null ? "Cancel Export" :
-            string.IsNullOrEmpty(readyPath) ? "Export Replay" : "Share Replay";
+            string.IsNullOrEmpty(readyPath) ? "Export Video" : "Share Video";
 
         public void Initialize(TrainingGymRackRushDriver liveDriver, VisionGuideController visionGuide)
         {
@@ -80,10 +85,16 @@ namespace AiBA.Presentation
                 CancelExport();
                 return;
             }
-            if (NativeExportSink == null || sharing) return;
+            if (sharing) return;
+            var sink = NativeExportSink;
+            if (sink == null)
+            {
+                LastExportStatus = "Video export is unavailable.";
+                return;
+            }
             if (!string.IsNullOrEmpty(readyPath))
             {
-                sharing = NativeExportSink.ShareFile(readyPath);
+                sharing = sink.ShareFile(readyPath);
                 LastExportStatus = sharing ? "Opening share sheet…" : "Unable to share the replay.";
                 if (!sharing) readyPath = null;
                 return;
@@ -109,7 +120,7 @@ namespace AiBA.Presentation
                 makes = session.Makes,
                 attempts = session.Attempts
             };
-            export = compositor.ComposeReplay(camera, flightBall, highlight, spec, NativeExportSink, OnExportFinished);
+            export = compositor.ComposeReplay(camera, flightBall, highlight, spec, sink, OnExportFinished);
             LastExportStatus = "Preparing replay…";
         }
 
@@ -169,7 +180,7 @@ namespace AiBA.Presentation
         {
             if (export == null) return;
             DisposeExport();
-            NativeExportSink?.CancelExport();
+            nativeExportSink?.CancelExport();
             LastExportStatus = "Export canceled.";
         }
 

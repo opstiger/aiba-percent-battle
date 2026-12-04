@@ -27,11 +27,11 @@ namespace AiBA.Platform
         private ExportSessionSpec spec;
         private int videoFrames, audioFrames;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Connect()
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Register()
         {
-            var bridge = UnityEngine.Object.FindFirstObjectByType<TrainingGymLiveReplayBridge>();
-            if (bridge != null) bridge.NativeExportSink = new IosReplayExportSink();
+            TrainingGymLiveReplayBridge.RegisterExportSink(() => new IosReplayExportSink());
+            Debug.Log("[AiBA][NAT-02] Video export registered.");
         }
 
         public int ShareState => AibaReplayShareState();

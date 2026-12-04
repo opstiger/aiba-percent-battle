@@ -196,7 +196,7 @@ namespace AiBA.Presentation
                 string summary = $"Final Score: {totalScore} PTS (Target {levelTarget})\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){replayNote}";
                 var retry = ("Retry (New Run)", (System.Action)(() => { replayBridge?.CancelExport(); liveDriver.RetryInteractiveRun(); }));
                 var back = ("Back to Menu", (System.Action)(() => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
-                if (replayBridge?.NativeExportSink != null)
+                if (replayBridge != null && replayBridge.ShowReplayAction)
                     DrawModalCard(safeGui, scale, title, summary, btnStyle,
                         (replayBridge.ReplayActionLabel, () => replayBridge.ReplayAction(Camera.main, presenter?.FlightBallTransform)),
                         retry, back);
