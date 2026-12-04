@@ -566,9 +566,16 @@ namespace AiBA.Runtime
                 {
                     var skin = cachedSkins[i];
                     if (skin == null || !skin.gameObject.activeInHierarchy) continue;
+                    Transform st = skin.transform;
+                    float ls = Mathf.Abs(st.lossyScale.y);
+                    if (ls > 5f || ls < 0.1f)
+                    {
+                        float by = skin.bounds.min.y;
+                        if (by < minY) minY = by;
+                        continue;
+                    }
                     skin.BakeMesh(bakedSoleMesh);
                     bakedSoleMesh.GetVertices(bakedVerts);
-                    Transform st = skin.transform;
                     for (int v = 0; v < bakedVerts.Count; v++)
                     {
                         float wy = st.TransformPoint(bakedVerts[v]).y;

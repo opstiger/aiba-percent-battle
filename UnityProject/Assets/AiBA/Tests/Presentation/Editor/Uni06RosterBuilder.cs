@@ -20,21 +20,23 @@ namespace AiBA.Tests.Presentation
             public readonly string Id;
             public readonly float Height;
             public readonly float Radius;
+            public readonly float ScaleMul;
 
-            public StarSpec(string id, float height, float radius)
+            public StarSpec(string id, float height, float radius, float scaleMul = 1f)
             {
                 Id = id;
                 Height = height;
                 Radius = radius;
+                ScaleMul = scaleMul;
             }
         }
 
         private static readonly StarSpec[] NewStars =
         {
-            new StarSpec("jean", 1.90f, 0.36f),
-            new StarSpec("star8", 1.92f, 0.37f),
-            new StarSpec("star1", 1.88f, 0.35f),
-            new StarSpec("star15", 1.90f, 0.36f)
+            new StarSpec("jean", 1.90f, 0.36f, 1.00f),
+            new StarSpec("star8", 1.92f, 0.37f, 0.90f),
+            new StarSpec("star1", 1.88f, 0.35f, 1.00f),
+            new StarSpec("star15", 1.90f, 0.36f, 1.00f)
         };
 
         public static void BuildAll()
@@ -84,8 +86,16 @@ namespace AiBA.Tests.Presentation
                 if (mat.HasProperty("_BaseMap") && tex != null) mat.SetTexture("_BaseMap", tex);
                 if (mat.HasProperty("_MainTex") && tex != null) mat.SetTexture("_MainTex", tex);
                 if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.22f);
+                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.22f);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.02f);
                 EditorUtility.SetDirty(mat);
+
+                // Keep FBX globalScale = 1.0 (matches star30/nvidia23)
+                if (AssetImporter.GetAtPath(fbxPath) is ModelImporter mi && Mathf.Abs(mi.globalScale - 1f) > 0.001f)
+                {
+                    mi.globalScale = 1f;
+                    mi.SaveAndReimport();
+                }
 
                 var modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
                 if (modelAsset == null)
@@ -118,7 +128,7 @@ namespace AiBA.Tests.Presentation
                     var bounds = ComputeBounds(child);
                     if (bounds.size.y > 0.01f)
                     {
-                        float s = spec.Height / bounds.size.y;
+                        float s = (spec.Height / bounds.size.y) * spec.ScaleMul;
                         child.transform.localScale = Vector3.one * s;
                         bounds = ComputeBounds(child);
                         child.transform.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
