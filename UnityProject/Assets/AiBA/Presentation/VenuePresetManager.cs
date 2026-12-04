@@ -57,7 +57,7 @@ namespace AiBA.Presentation
             ClearCustomVenue();
 
             bool isIndoor = preset == VenuePresetKind.Indoor || preset == VenuePresetKind.Theater90s;
-            SetIndoorShellActive(isIndoor);
+            SetIndoorShellActive(false); // 1:1 curved stadium bowl & outdoor venues replace the small demo walls
 
             if (indoorArena == null) indoorArena = FindFirstObjectByType<IndoorArenaAtmosphere>();
             if (indoorArena != null)
@@ -72,10 +72,10 @@ namespace AiBA.Presentation
             switch (preset)
             {
                 case VenuePresetKind.Indoor:
-                    ApplyIndoorAtmosphere();
+                    indoorArena?.SetTheaterMode(false);
                     break;
                 case VenuePresetKind.Theater90s:
-                    ApplyTheater90sAtmosphere();
+                    indoorArena?.SetTheaterMode(true);
                     break;
                 case VenuePresetKind.MedCliff:
                     BuildMedCliffVenue();

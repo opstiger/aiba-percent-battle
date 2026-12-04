@@ -73,6 +73,8 @@ namespace AiBA.Presentation
             audioHaptics = FindFirstObjectByType<TrainingGymAudioHaptics>() ?? gameObject.AddComponent<TrainingGymAudioHaptics>();
             venueManager = FindFirstObjectByType<VenuePresetManager>() ?? gameObject.AddComponent<VenuePresetManager>();
             rosterSwitcher = FindFirstObjectByType<PlayerRosterSwitcher>() ?? gameObject.AddComponent<PlayerRosterSwitcher>();
+            if (FindFirstObjectByType<TrainingGymSpotSynchronizer>() == null)
+                gameObject.AddComponent<TrainingGymSpotSynchronizer>();
         }
 
         private void OnGUI()
