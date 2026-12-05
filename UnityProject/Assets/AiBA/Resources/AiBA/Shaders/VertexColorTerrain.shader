@@ -71,18 +71,20 @@ Shader "AiBA/VertexColorTerrain"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                // Finite-difference grayscale bump perturbation for lunar regolith / ground grain
+                // Soften high-contrast albedo craters so lunar dust matches Web's smooth powdery grain (world-wonders.js:443)
+                fixed3 softTex = lerp(fixed3(0.52, 0.53, 0.55), tex.rgb, 0.52);
+                // Subtle finite-difference grayscale bump perturbation (avoid overly dark crater rims)
                 float eps = 0.0025;
                 float hC = tex2D(_BumpMap, i.uv).r;
                 float hR = tex2D(_BumpMap, i.uv + float2(eps, 0.0)).r;
                 float hU = tex2D(_BumpMap, i.uv + float2(0.0, eps)).r;
-                float3 bumpDelta = float3((hC - hR) * _BumpScale * 3.5, 0.0, (hC - hU) * _BumpScale * 3.5);
+                float3 bumpDelta = float3((hC - hR) * _BumpScale * 1.05, 0.0, (hC - hU) * _BumpScale * 1.05);
                 float3 n = normalize(i.normalWS + bumpDelta);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 float ndotl = saturate(dot(n, l));
                 fixed shadow = SHADOW_ATTENUATION(i);
-                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.82 * shadow + 0.12);
-                fixed3 baseCol = tex.rgb * i.color.rgb * _Tint.rgb;
+                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.72 * shadow + 0.14);
+                fixed3 baseCol = softTex * i.color.rgb * _Tint.rgb;
 
                 if (_HasOverlay > 0.5)
                 {

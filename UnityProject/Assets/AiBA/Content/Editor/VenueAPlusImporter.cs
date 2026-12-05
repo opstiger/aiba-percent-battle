@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using AiBA.Presentation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -469,6 +470,10 @@ namespace AiBA.Content.Editor
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 800f;
             cam.allowHDR = true;
+            var grade = camGo.AddComponent<AiBAFilmicGrade>();
+            grade.exposure = 0.68f;
+            grade.saturation = 0.90f;
+            grade.vignette = 0.08f;
 
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
@@ -504,6 +509,14 @@ namespace AiBA.Content.Editor
             UnityEngine.Object.DestroyImmediate(camGo);
         }
 
+        private static Color ThreeLinearToUnityColor(float r, float g, float b, float a)
+        {
+            // Three.js r187 stores Material.color & vertex colors in Linear space; convert to sRGB when Unity uses Gamma color space
+            if (QualitySettings.activeColorSpace == ColorSpace.Gamma)
+                return new Color(Mathf.LinearToGammaSpace(r), Mathf.LinearToGammaSpace(g), Mathf.LinearToGammaSpace(b), a);
+            return new Color(r, g, b, a);
+        }
+
         private static Material CreateUnityMaterial(
             MatRec m,
             TexRec[] allTexRecs,
@@ -512,7 +525,7 @@ namespace AiBA.Content.Editor
             ref int shaderMappedCount)
         {
             Color albedo = m.color != null && m.color.Length == 3
-                ? new Color(m.color[0], m.color[1], m.color[2], Mathf.Clamp01(m.opacity))
+                ? ThreeLinearToUnityColor(m.color[0], m.color[1], m.color[2], Mathf.Clamp01(m.opacity))
                 : new Color(1f, 1f, 1f, Mathf.Clamp01(m.opacity));
 
             // Specialized ShaderMaterial mapping (no silent drop!)
@@ -535,9 +548,10 @@ namespace AiBA.Content.Editor
                     Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive") ?? Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Particles/Standard Unlit");
                     var am = new Material(addSh);
                     if (am.HasProperty("_MainTex")) am.SetTexture("_MainTex", radialGlowTex);
+                    // Tight crisp solar corona vs ultra-subtle translucent dust shafts (never wash out gantry/derrick!)
                     Color gc = owner.Contains("corona")
-                        ? new Color(1.0f, 0.96f, 0.90f, 0.90f)
-                        : (owner.Contains("horizon") ? new Color(0.18f, 0.34f, 0.62f, 0.14f) : new Color(0.32f, 0.48f, 0.76f, 0.16f));
+                        ? new Color(1.0f, 0.96f, 0.90f, 0.85f)
+                        : (owner.Contains("horizon") ? new Color(0.16f, 0.30f, 0.56f, 0.10f) : new Color(0.28f, 0.42f, 0.68f, 0.032f));
                     am.color = gc;
                     if (am.HasProperty("_TintColor")) am.SetColor("_TintColor", gc);
                     if (am.HasProperty("_Color")) am.SetColor("_Color", gc);
@@ -656,7 +670,7 @@ namespace AiBA.Content.Editor
                     norms[i] = n.sqrMagnitude > 1e-6f ? n.normalized : Vector3.up;
                 }
                 if (uvs != null) uvs[i] = new Vector2(uvF[i * 2], uvF[i * 2 + 1]);
-                if (cols != null) cols[i] = new Color(colF[i * 3], colF[i * 3 + 1], colF[i * 3 + 2], 1f);
+                if (cols != null) cols[i] = ThreeLinearToUnityColor(colF[i * 3], colF[i * 3 + 1], colF[i * 3 + 2], 1f);
             }
 
             int[] tris;
@@ -725,7 +739,7 @@ namespace AiBA.Content.Editor
             var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             if (existing != null) return existing;
 
-            const int S = 64;
+            const int S = 128;
             var tex = new Texture2D(S, S, TextureFormat.RGBA32, false);
             float c = (S - 1) * 0.5f;
             for (int y = 0; y < S; y++)
@@ -734,7 +748,10 @@ namespace AiBA.Content.Editor
                     float dx = (x - c) / c;
                     float dy = (y - c) / c;
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Pow(Mathf.Clamp01(1f - r), 2.4f);
+                    // Tight bright solar core + subtle soft outer corona (matches Web lunarSolarCorona)
+                    float core = Mathf.Pow(Mathf.Clamp01(1f - r * 2.2f), 3.6f);
+                    float halo = Mathf.Pow(Mathf.Clamp01(1f - r), 5.5f) * 0.28f;
+                    float a = Mathf.Clamp01(core + halo);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             tex.Apply();
