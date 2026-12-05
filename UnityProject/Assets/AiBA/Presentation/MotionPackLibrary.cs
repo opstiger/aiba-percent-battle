@@ -154,6 +154,53 @@ namespace AiBA.Presentation
             return loaded;
         }
 
+        public static Action<float> BindRunCycle(Transform rigRoot)
+        {
+            if (!TryLoad(MotionPackId.CommonRun, out var clip) || !clip.HasSkeletalFrames)
+                return null;
+
+            // common_run stores rotations relative to each bone's bind orientation
+            // in the avatar's space, rather than rotations local to its parent.
+            var bones = new Transform[clip.Bones.Length];
+            var bindRotations = new Quaternion[bones.Length];
+            foreach (var skin in rigRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (skin.sharedMesh == null) continue;
+                var skinBones = skin.bones;
+                var bindPoses = skin.sharedMesh.bindposes;
+                var skinToRig = rigRoot.worldToLocalMatrix * skin.localToWorldMatrix;
+                for (int i = 0; i < Math.Min(skinBones.Length, bindPoses.Length); i++)
+                {
+                    var bone = skinBones[i];
+                    if (bone == null || bone.parent == null) continue;
+                    int index = Array.IndexOf(clip.Bones, NormalizeMixamoBoneName(bone.name));
+                    if (index < 0 || bones[index] != null) continue;
+                    bones[index] = bone;
+                    bindRotations[index] = (skinToRig * bindPoses[i].inverse).rotation;
+                }
+            }
+
+            if (Array.Exists(bones, bone => bone == null)) return null;
+            float stride = clip.StrideMeters > 0.1f ? clip.StrideMeters : 1.6f;
+            int count = clip.ParsedFrameCount;
+            return distance =>
+            {
+                float frame = Mathf.Repeat(distance / stride, 1f) * count;
+                int from = Mathf.FloorToInt(frame) % count;
+                int to = (from + 1) % count;
+                float blend = frame - Mathf.Floor(frame);
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    var delta = Quaternion.Slerp(clip.FrameQuaternions[from * bones.Length + i],
+                        clip.FrameQuaternions[to * bones.Length + i], blend);
+                    // The clip lists parents before their children. Convert the
+                    // target orientation using the parent's newly sampled pose.
+                    var target = rigRoot.rotation * delta * bindRotations[i];
+                    bones[i].localRotation = Quaternion.Inverse(bones[i].parent.rotation) * target;
+                }
+            };
+        }
+
         /// <summary>
         /// Applies interpolated quaternion bone rotations from a loaded motion pack onto a Mixamo rig hierarchy.
         /// Keeps root transform grounded and blends smoothly via blendWeight in [0, 1].

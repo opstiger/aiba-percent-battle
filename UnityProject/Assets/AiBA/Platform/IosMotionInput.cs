@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.IO;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
+using AiBA.Gameplay;
 using AiBA.Presentation;
 using AiBA.Runtime;
 using UnityEngine;
@@ -23,6 +24,7 @@ namespace AiBA.Platform
         private readonly byte[] previewBytes = new byte[PreviewWidth * PreviewHeight * 4];
         private Texture2D previewTexture;
         private RackRushCommandAdapter commands;
+        private TrainingGymRackRushDriver driver;
         private VisionGuideController guide;
         private VisionSessionState state;
         private int lastFrame;
@@ -45,6 +47,7 @@ namespace AiBA.Platform
             if (driver == null) return;
             var controller = driver.gameObject.AddComponent<IosMotionInput>();
             controller.commands = driver.GetComponent<RackRushCommandAdapter>();
+            controller.driver = driver;
             controller.guide = FindFirstObjectByType<VisionGuideController>() ?? driver.gameObject.AddComponent<VisionGuideController>();
             controller.guide.MotionRequested += controller.RequestMotion;
             controller.guide.TouchRequested += controller.RequestTouch;
@@ -174,6 +177,7 @@ namespace AiBA.Platform
             {
                 if (OwnsCharge()) RecordMotionEvent("Tracking timeout canceled active charge");
                 CancelCharge();
+                driver?.LastShotController?.ApplyOffBallSample(new LastShotOffBallSample(0, false, false, false), now);
             }
 
             if (freshFrame)
@@ -184,6 +188,7 @@ namespace AiBA.Platform
                 if (captureAge >= 0 && captureAge <= MaximumPoseAge)
                 {
                     guide.SetHands(first, second);
+                    SendOffBallSample(now, first, second);
                     if (first.HasValue || second.HasValue)
                     {
                         lastPoseAt = now;
@@ -191,6 +196,7 @@ namespace AiBA.Platform
                         return true;
                     }
                 }
+                else SendOffBallSample(now, null, null);
                 pocketAt = 0;
             }
 
@@ -200,6 +206,26 @@ namespace AiBA.Platform
                 Publish(VisionSessionState.TrackingLost);
             }
             return false;
+        }
+
+        private void SendOffBallSample(double now, Vector2? first, Vector2? second)
+        {
+            if (driver?.LastShotController == null) return;
+            bool shouldersValid = Confidence(1) >= MinimumConfidence && Confidence(2) >= MinimumConfidence;
+            bool wristsValid = first.HasValue && second.HasValue;
+            if (!shouldersValid)
+            {
+                driver.LastShotController.ApplyOffBallSample(new LastShotOffBallSample(0, false, false, false), now);
+                return;
+            }
+
+            double shoulderCenterX = (1.0 - X(1) + 1.0 - X(2)) * 0.5;
+            double shoulderCenterY = (Y(1) + Y(2)) * 0.5;
+            double shoulderWidth = Math.Abs(X(1) - X(2));
+            bool handsRaised = wristsValid && Y(JointCount) > shoulderCenterY + Math.Max(0.035, shoulderWidth * 0.28) &&
+                Y(JointCount + 1) > shoulderCenterY + Math.Max(0.035, shoulderWidth * 0.28);
+            driver.LastShotController.ApplyOffBallSample(
+                new LastShotOffBallSample(shoulderCenterX, handsRaised, wristsValid), now);
         }
 
         private void ReadGesture(double now, Vector2? first, Vector2? second)
@@ -250,7 +276,7 @@ namespace AiBA.Platform
         private float Y(int index) => sample[index * 3 + 1];
         private float Confidence(int index) => sample[index * 3 + 2];
         private Vector2? PreviewWrist(int index) => Confidence(index) >= MinimumConfidence
-            ? new Vector2(1f - X(index), Y(index)) : null;
+            ? (Vector2?)new Vector2(1f - X(index), Y(index)) : null;
 
         private bool OwnsCharge() => chargeSequence != 0 && commands.IsHoldingCharge &&
             commands.CurrentRunId == runId && commands.LastCommandSequence == chargeSequence;
@@ -265,6 +291,8 @@ namespace AiBA.Platform
         private void StopTracking(VisionSessionState nextState)
         {
             CancelCharge();
+            driver?.LastShotController?.ApplyOffBallSample(
+                new LastShotOffBallSample(0, false, false, false), Time.realtimeSinceStartupAsDouble);
             releaseUntil = 0;
             guide.SetHands(null, null);
             guide.SetPreview(null);

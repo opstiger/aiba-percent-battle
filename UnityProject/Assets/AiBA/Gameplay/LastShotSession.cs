@@ -13,7 +13,12 @@ namespace AiBA.Gameplay
         GameWinner = 4,
         MissedShot = 5,
         BuzzerExpired = 6,
-        Interlude = 7
+        Interlude = 7,
+        PassInFlight = 8,
+        Overtime = 9,
+        FoulCall = 10,
+        FreeThrowReady = 11,
+        FreeThrowPause = 12
     }
 
     public readonly struct LastShotWaypoint
@@ -37,14 +42,32 @@ namespace AiBA.Gameplay
         public readonly bool IsAlly;
         public readonly double HeightScale;
         public readonly LastShotWaypoint[] Path;
+        public readonly string MarksActorId;
+        public readonly bool IsHelpDefender;
+        public readonly double MarkGapMeters;
 
-        public LastShotActorTrack(string id, string role, bool isAlly, double heightScale, LastShotWaypoint[] path)
+        public LastShotActorTrack(string id, string role, bool isAlly, double heightScale, LastShotWaypoint[] path,
+            string marksActorId = null, bool isHelpDefender = false, double markGapMeters = 1.15)
         {
             Id = id;
             Role = role;
             IsAlly = isAlly;
             HeightScale = heightScale;
             Path = path;
+            MarksActorId = marksActorId ?? DefaultMarkFor(id);
+            IsHelpDefender = isHelpDefender || id == "foe2";
+            MarkGapMeters = markGapMeters;
+        }
+
+        private static string DefaultMarkFor(string actorId)
+        {
+            switch (actorId)
+            {
+                case "foe1": return "ally0";
+                case "foe3": return "ally1";
+                case "foe4": return "ally3";
+                default: return null;
+            }
         }
 
         public CourtPoint SamplePosition(double t)
@@ -59,16 +82,89 @@ namespace AiBA.Gameplay
                 {
                     double span = Math.Max(1e-6, b.Time - a.Time);
                     double u = (t - a.Time) / span;
+                    // Match src/modes/last-shot/squad.js:samplePath exactly. The web actors
+                    // ease out of and into each authored waypoint instead of moving at a
+                    // constant speed through sharp direction changes.
+                    double eased = u * u * (3.0 - 2.0 * u);
                     return new CourtPoint
                     {
-                        x = a.X + (b.X - a.X) * u,
+                        x = a.X + (b.X - a.X) * eased,
                         y = 0,
-                        z = a.Z + (b.Z - a.Z) * u
+                        z = a.Z + (b.Z - a.Z) * eased
                     };
                 }
             }
             var last = Path[Path.Length - 1];
             return new CourtPoint { x = last.X, y = 0, z = last.Z };
+        }
+    }
+
+    /// <summary>Ports the web Last Shot squad's two-pass player/actor spacing relaxation.</summary>
+    public static class LastShotActorSpacing
+    {
+        public const double MinimumActorGapMeters = 0.98;
+        public const double MinimumPlayerGapMeters = 1.15;
+
+        public static void Separate(LastShotActorTrack[] actors,
+            Dictionary<string, CourtPoint> positions, CourtPoint playerPosition)
+        {
+            if (actors == null || positions == null) return;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < actors.Length; i++)
+                {
+                    var first = actors[i];
+                    if (!positions.TryGetValue(first.Id, out var a)) continue;
+                    for (int j = i + 1; j < actors.Length; j++)
+                    {
+                        var second = actors[j];
+                        if (!positions.TryGetValue(second.Id, out var b)) continue;
+                        double dx = b.x - a.x;
+                        double dz = b.z - a.z;
+                        double distance = Math.Sqrt(dx * dx + dz * dz);
+                        if (distance >= MinimumActorGapMeters) continue;
+                        if (distance < 1e-4)
+                        {
+                            dx = Math.Cos(i * 2.4);
+                            dz = Math.Sin(i * 2.4);
+                            double halfGap = MinimumActorGapMeters * 0.5;
+                            a.x -= dx * halfGap;
+                            a.z -= dz * halfGap;
+                            b.x += dx * halfGap;
+                            b.z += dz * halfGap;
+                            positions[first.Id] = a;
+                            positions[second.Id] = b;
+                            continue;
+                        }
+                        double push = (MinimumActorGapMeters - distance) / distance * 0.5;
+                        a.x -= dx * push;
+                        a.z -= dz * push;
+                        b.x += dx * push;
+                        b.z += dz * push;
+                        positions[first.Id] = a;
+                        positions[second.Id] = b;
+                    }
+                }
+
+                foreach (var actor in actors)
+                {
+                    if (!positions.TryGetValue(actor.Id, out var position)) continue;
+                    double dx = position.x - playerPosition.x;
+                    double dz = position.z - playerPosition.z;
+                    double distance = Math.Sqrt(dx * dx + dz * dz);
+                    if (distance >= MinimumPlayerGapMeters) continue;
+                    if (distance < 1e-4)
+                    {
+                        position.x += MinimumPlayerGapMeters;
+                        positions[actor.Id] = position;
+                        continue;
+                    }
+                    double push = (MinimumPlayerGapMeters - distance) / distance;
+                    position.x += dx * push;
+                    position.z += dz * push;
+                    positions[actor.Id] = position;
+                }
+            }
         }
     }
 
@@ -169,19 +265,43 @@ namespace AiBA.Gameplay
         public double FlightRemainingSeconds { get; private set; }
         public bool ShotReleasedBeforeBuzzer { get; private set; }
         public bool ShotWillMake { get; private set; }
+        public bool FieldGoalMade { get; private set; }
+        public bool ShootingFoul { get; private set; }
+        public bool FoulAndOne { get; private set; }
+        public bool IsFreeThrowFlight { get; private set; }
+        public int FreeThrowsRemaining { get; private set; }
+        public int FreeThrowsMade { get; private set; }
+        public int FreeThrowsTaken { get; private set; }
+        public bool PassWasIntercepted { get; private set; }
+        public LastShotPossessionResult Result { get; private set; }
+        public bool IsOffBallChallenge => Config.ChallengeId == OffBall12s.ChallengeId;
+        public BallFlight ShotFlight { get; private set; }
+        public double ShotFlightElapsedSeconds { get; private set; }
+        public double PassFlightRemainingSeconds { get; private set; }
+        public CourtPoint CurrentShotOrigin => shotOrigin;
+        public static CourtPoint FreeThrowOrigin => new CourtPoint { x = 0.0, y = 2.52, z = IndoorBallFlight.RimZ + 4.6 };
+        private CourtPoint shotOrigin;
+        private readonly IndoorShotLauncher shotLauncher = new IndoorShotLauncher();
+        private int shotSequence;
 
         private readonly double idealPower;
         private readonly double chargeRate;
         private readonly double makeWindow;
+        private readonly ShotRandom foulRandom;
+        private double foulCallRemainingSeconds;
+        private double freeThrowPauseRemainingSeconds;
 
-        public LastShotSession(LastShotChallengeConfig config, double idealPower = 74.0, double chargeRate = 95.0, double makeWindow = 7.5)
+        public LastShotSession(LastShotChallengeConfig config, double idealPower = 74.0, double chargeRate = 95.0,
+            double makeWindow = 7.5, uint foulSeed = 0)
         {
             Config = config ?? Finals98;
             this.idealPower = idealPower;
             this.chargeRate = chargeRate;
             this.makeWindow = makeWindow;
+            foulRandom = new ShotRandom(foulSeed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : foulSeed);
             HomeScore = Config.ScoreHome;
             AwayScore = Config.ScoreAway;
+            shotOrigin = Config.ShotOrigin;
         }
 
         public void Start()
@@ -195,30 +315,94 @@ namespace AiBA.Gameplay
             FlightRemainingSeconds = 0.0;
             ShotReleasedBeforeBuzzer = false;
             ShotWillMake = false;
+            FieldGoalMade = false;
+            ShootingFoul = false;
+            FoulAndOne = false;
+            IsFreeThrowFlight = false;
+            FreeThrowsRemaining = 0;
+            FreeThrowsMade = 0;
+            FreeThrowsTaken = 0;
+            foulCallRemainingSeconds = 0.0;
+            freeThrowPauseRemainingSeconds = 0.0;
+            ShotFlight = null;
+            ShotFlightElapsedSeconds = 0.0;
+            PassFlightRemainingSeconds = 0.0;
+            shotOrigin = Config.ShotOrigin;
+            PassWasIntercepted = false;
+            Result = default;
+        }
+
+        /// <summary>Resolves the live pass request in the off-ball story; other stories keep authored timing.</summary>
+        public bool ReceiveOffBallPass(bool intercepted)
+        {
+            if (!IsOffBallChallenge || Phase != LastShotPhase.LivePlay || RemainingClockSeconds <= 0.0)
+                return false;
+            if (intercepted)
+            {
+                PassWasIntercepted = true;
+                Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, false, false, false, 0,
+                    intercepted: true);
+                Phase = LastShotPhase.MissedShot;
+            }
+            else
+            {
+                PassFlightRemainingSeconds = 0.48;
+                Phase = LastShotPhase.PassInFlight;
+            }
+            return true;
+        }
+
+        public void SetOffBallShotOrigin(CourtPoint origin)
+        {
+            if (IsOffBallChallenge && Phase == LastShotPhase.CatchAndShoot && !IsCharging)
+                shotOrigin = origin;
         }
 
         public bool BeginCharge()
         {
-            if (Phase != LastShotPhase.CatchAndShoot || IsCharging || RemainingClockSeconds <= 0.0)
+            bool freeThrowReady = Phase == LastShotPhase.FreeThrowReady;
+            if ((!freeThrowReady && Phase != LastShotPhase.CatchAndShoot) || IsCharging ||
+                (!freeThrowReady && RemainingClockSeconds <= 0.0))
                 return false;
             IsCharging = true;
             Power = 0.0;
             return true;
         }
 
-        public bool ReleaseShot()
+        public bool ReleaseShot(double closestDefenderDistance = double.PositiveInfinity)
         {
-            if (Phase != LastShotPhase.CatchAndShoot || !IsCharging)
+            bool freeThrow = Phase == LastShotPhase.FreeThrowReady;
+            if ((!freeThrow && Phase != LastShotPhase.CatchAndShoot) || !IsCharging)
                 return false;
             IsCharging = false;
-            if (RemainingClockSeconds <= 0.0)
+            if (!freeThrow && RemainingClockSeconds <= 0.0)
             {
                 Phase = LastShotPhase.BuzzerExpired;
                 return false;
             }
-            ShotReleasedBeforeBuzzer = true;
-            ShotWillMake = Math.Abs(Power - idealPower) <= makeWindow;
-            FlightRemainingSeconds = ThreePointSpots.FlightSecondsFor(Config.ShotOrigin);
+            if (!freeThrow) ShotReleasedBeforeBuzzer = true;
+            var flightOrigin = freeThrow
+                ? FreeThrowOrigin
+                : shotOrigin;
+            var flightSeconds = ThreePointSpots.FlightSecondsFor(flightOrigin);
+            var powerError = (Power - idealPower) / makeWindow;
+            var lateral = ((shotSequence * 37) % 17 - 8) * 0.0015;
+            var noise = ((shotSequence * 19) % 13 - 6) * 0.012;
+            var luck = ((shotSequence++ * 618033 + 271828) % 1000) / 1000.0;
+            var launch = shotLauncher.Launch(flightOrigin, flightSeconds, powerError, lateral, noise, luck,
+                ShotDifficulty.Normal, new ShotMeter(Power, idealPower));
+            ShotFlight = IndoorBallFlight.Simulate(flightOrigin, launch.Velocity, launch.Spin);
+            ShotWillMake = ShotFlight.Made;
+            IsFreeThrowFlight = freeThrow;
+            if (!freeThrow)
+            {
+                FieldGoalMade = ShotWillMake;
+                ShootingFoul = !IsOffBallChallenge && closestDefenderDistance <= 3.4 && foulRandom.Roll() < 0.33;
+                FoulAndOne = ShootingFoul && FieldGoalMade;
+                FreeThrowsRemaining = ShootingFoul ? (FoulAndOne ? 1 : 3) : 0;
+            }
+            ShotFlightElapsedSeconds = 0.0;
+            FlightRemainingSeconds = ShotFlight.Duration;
             Phase = LastShotPhase.BallInFlight;
             return true;
         }
@@ -233,14 +417,78 @@ namespace AiBA.Gameplay
         public void Advance(double dtSeconds)
         {
             if (dtSeconds <= 0.0 || Phase == LastShotPhase.Idle ||
-                Phase == LastShotPhase.GameWinner || Phase == LastShotPhase.MissedShot || Phase == LastShotPhase.BuzzerExpired)
+                Phase == LastShotPhase.GameWinner || Phase == LastShotPhase.MissedShot ||
+                Phase == LastShotPhase.BuzzerExpired || Phase == LastShotPhase.Overtime)
                 return;
+
+            if (Phase == LastShotPhase.FoulCall)
+            {
+                foulCallRemainingSeconds -= dtSeconds;
+                if (foulCallRemainingSeconds <= 0.0)
+                {
+                    freeThrowPauseRemainingSeconds = 1.15;
+                    Phase = LastShotPhase.FreeThrowPause;
+                }
+                return;
+            }
+            if (Phase == LastShotPhase.FreeThrowPause)
+            {
+                freeThrowPauseRemainingSeconds -= dtSeconds;
+                if (freeThrowPauseRemainingSeconds <= 0.0)
+                {
+                    if (FreeThrowsRemaining > 0)
+                        Phase = LastShotPhase.FreeThrowReady;
+                    else
+                        SettleFoulPossession();
+                }
+                return;
+            }
+            if (Phase == LastShotPhase.FreeThrowReady)
+            {
+                if (IsCharging) Power = Math.Min(100.0, Power + chargeRate * dtSeconds);
+                return;
+            }
+            if (Phase == LastShotPhase.BallInFlight && IsFreeThrowFlight)
+            {
+                ShotFlightElapsedSeconds += dtSeconds;
+                FlightRemainingSeconds -= dtSeconds;
+                if (FlightRemainingSeconds <= 0.0)
+                {
+                    IsFreeThrowFlight = false;
+                    if (ShotWillMake)
+                    {
+                        HomeScore++;
+                        FreeThrowsMade++;
+                    }
+                    FreeThrowsTaken++;
+                    FreeThrowsRemaining--;
+                    freeThrowPauseRemainingSeconds = FreeThrowsRemaining > 0 ? 1.15 : 1.65;
+                    Phase = LastShotPhase.FreeThrowPause;
+                }
+                return;
+            }
 
             ElapsedSeconds += dtSeconds;
 
-            if (Phase == LastShotPhase.LivePlay && ElapsedSeconds >= Config.PassAtSeconds)
+            if (Phase == LastShotPhase.LivePlay && !IsOffBallChallenge && ElapsedSeconds >= Config.PassAtSeconds)
             {
                 Phase = LastShotPhase.CatchAndShoot;
+            }
+            else if (Phase == LastShotPhase.LivePlay && IsOffBallChallenge && RemainingClockSeconds <= 0.0)
+            {
+                Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, false, false, false, 0,
+                    timedOutBeforeRelease: true);
+                Phase = LastShotPhase.BuzzerExpired;
+            }
+
+            if (Phase == LastShotPhase.PassInFlight)
+            {
+                PassFlightRemainingSeconds -= dtSeconds;
+                if (PassFlightRemainingSeconds <= 0.0)
+                {
+                    PassFlightRemainingSeconds = 0.0;
+                    Phase = LastShotPhase.CatchAndShoot;
+                }
             }
 
             if (Phase == LastShotPhase.CatchAndShoot)
@@ -250,26 +498,55 @@ namespace AiBA.Gameplay
                 if (RemainingClockSeconds <= 0.0)
                 {
                     IsCharging = false;
+                    Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, false, false, false, 0,
+                        timedOutBeforeRelease: true);
                     Phase = LastShotPhase.BuzzerExpired;
                 }
             }
             else if (Phase == LastShotPhase.BallInFlight)
             {
                 // NBA buzzer-beater rule: ball released before 0.00s continues flight & counts!
+                ShotFlightElapsedSeconds += dtSeconds;
                 FlightRemainingSeconds -= dtSeconds;
                 if (FlightRemainingSeconds <= 0.0)
                 {
+                    if (ShootingFoul)
+                    {
+                        if (FieldGoalMade) HomeScore += 3;
+                        foulCallRemainingSeconds = FoulAndOne ? 2.8 : 4.2;
+                        Phase = LastShotPhase.FoulCall;
+                        return;
+                    }
                     if (ShotWillMake)
                     {
-                        HomeScore += 3;
-                        Phase = HomeScore > AwayScore ? LastShotPhase.GameWinner : LastShotPhase.MissedShot;
+                        Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, true, false, false, 0);
+                        HomeScore += Result.Points;
+                        Phase = Result.Kind switch
+                        {
+                            LastShotResultKind.MadeAndWon => LastShotPhase.GameWinner,
+                            LastShotResultKind.Overtime => LastShotPhase.Overtime,
+                            _ => LastShotPhase.MissedShot
+                        };
                     }
                     else
                     {
+                        Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, false, false, false, 0);
                         Phase = LastShotPhase.MissedShot;
                     }
                 }
             }
+        }
+
+        private void SettleFoulPossession()
+        {
+            Result = LastShotRules.Resolve(Config.ScoreHome, Config.ScoreAway, FieldGoalMade,
+                shootingFoul: true, andOne: FoulAndOne, madeFreeThrows: FreeThrowsMade);
+            Phase = Result.Kind switch
+            {
+                LastShotResultKind.MadeAndWon => LastShotPhase.GameWinner,
+                LastShotResultKind.Overtime => LastShotPhase.Overtime,
+                _ => LastShotPhase.MissedShot
+            };
         }
 
         public void SampleAllActors(Dictionary<string, CourtPoint> destination)

@@ -39,6 +39,27 @@ namespace AiBA.Runtime
             ApplyCameraOnly();
         }
 
+        private Transform lastShotAnchor;
+        private bool restoreRack;
+
+        public void SetLastShotAnchor(Transform anchor)
+        {
+            if (anchor == lastShotAnchor) return;
+            if (lastShotAnchor != null) SetShooterRenderersVisible(true);
+            if (ballRackAnchor != null)
+            {
+                if (anchor != null && lastShotAnchor == null)
+                {
+                    restoreRack = ballRackAnchor.gameObject.activeSelf;
+                    ballRackAnchor.gameObject.SetActive(false);
+                }
+                else if (anchor == null && restoreRack)
+                    ballRackAnchor.gameObject.SetActive(true);
+            }
+            lastShotAnchor = anchor;
+            SetShooterRenderersVisible(!IsFirstPerson);
+        }
+
         public void SetCameraPreset(GymCameraPreset preset)
         {
             activePreset = preset;
@@ -62,8 +83,9 @@ namespace AiBA.Runtime
 
         private void SetShooterRenderersVisible(bool visible)
         {
-            if (shooterAnchor == null) return;
-            foreach (var r in shooterAnchor.GetComponentsInChildren<Renderer>(true))
+            var anchor = lastShotAnchor != null ? lastShotAnchor : shooterAnchor;
+            if (anchor == null) return;
+            foreach (var r in anchor.GetComponentsInChildren<Renderer>(true))
                 r.enabled = visible;
         }
 
@@ -107,7 +129,7 @@ namespace AiBA.Runtime
         {
             if (targetCamera == null) return;
 
-            Vector3 spot = shooterAnchor != null
+            Vector3 spot = lastShotAnchor != null ? lastShotAnchor.position : shooterAnchor != null
                 ? shooterAnchor.position
                 : TrainingGymConfig.Racks[Mathf.Clamp(activeSpotIndex, 0, TrainingGymConfig.Racks.Length - 1)].Position;
 

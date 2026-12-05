@@ -202,7 +202,8 @@ namespace AiBA.Bootstrap
                         break;
                     case RackRushInput.BeginCharge:
                         lastShotController.OnChargePressed();
-                        if (lastShotController.Phase != LastShotPhase.CatchAndShoot || !IsLastShotCharging())
+                        if ((lastShotController.Phase != LastShotPhase.CatchAndShoot &&
+                             lastShotController.Phase != LastShotPhase.FreeThrowReady) || !IsLastShotCharging())
                             commands.RequestCancelCharge();
                         break;
                     case RackRushInput.Release:

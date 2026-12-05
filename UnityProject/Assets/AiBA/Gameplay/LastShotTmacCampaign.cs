@@ -10,6 +10,9 @@ namespace AiBA.Gameplay
         CatchAndShoot,
         BallInFlight,
         Interlude,
+        FoulCall,
+        FreeThrowIntro,
+        FreeThrowReady,
         Won,
         Missed,
         TimedOut
@@ -74,13 +77,22 @@ namespace AiBA.Gameplay
         public int HomePointsThisStage => StageIndex < 0 ? 0 : CurrentStage.HomePoints;
         public bool IsCharging { get; private set; }
         public bool MadeShot { get; private set; }
+        public bool IsFreeThrowReady => Phase == TmacCampaignPhase.FreeThrowReady;
+        public bool IsFreeThrowInFlight { get; private set; }
+        public int FreeThrowsMade { get; private set; }
         public int TotalHomePoints => HomeScore - 68;
+        public BallFlight ShotFlight { get; private set; }
+        public double ShotFlightElapsedSeconds { get; private set; }
 
         private const double ChargeRate = 95.0;
         private const double IdealPower = 74.0;
         private const double MakeWindow = 7.5;
         private double flightRemaining;
         private double interludeRemaining;
+        private double foulCallRemaining;
+        private double freeThrowIntroRemaining;
+        private int shotSequence;
+        private readonly IndoorShotLauncher shotLauncher = new IndoorShotLauncher();
 
         public void Start()
         {
@@ -91,13 +103,18 @@ namespace AiBA.Gameplay
             StageElapsedSeconds = 0.0;
             Power = 0.0;
             MadeShot = false;
+            IsFreeThrowInFlight = false;
+            FreeThrowsMade = 0;
+            ShotFlight = null;
+            ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
             Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;
         }
 
         public bool BeginCharge()
         {
-            if (Phase != TmacCampaignPhase.CatchAndShoot || IsCharging || ClockSeconds <= 0.0) return false;
+            if ((Phase != TmacCampaignPhase.CatchAndShoot && Phase != TmacCampaignPhase.FreeThrowReady) ||
+                IsCharging || (Phase != TmacCampaignPhase.FreeThrowReady && ClockSeconds <= 0.0)) return false;
             IsCharging = true;
             Power = 0.0;
             return true;
@@ -105,16 +122,28 @@ namespace AiBA.Gameplay
 
         public bool ReleaseShot()
         {
-            if (Phase != TmacCampaignPhase.CatchAndShoot || !IsCharging) return false;
+            if ((Phase != TmacCampaignPhase.CatchAndShoot && Phase != TmacCampaignPhase.FreeThrowReady) || !IsCharging) return false;
             IsCharging = false;
-            if (ClockSeconds <= 0.0)
+            IsFreeThrowInFlight = Phase == TmacCampaignPhase.FreeThrowReady;
+            if (!IsFreeThrowInFlight && ClockSeconds <= 0.0)
             {
                 Phase = TmacCampaignPhase.TimedOut;
                 return false;
             }
-            MadeShot = Math.Abs(Power - IdealPower) <= MakeWindow;
+            var origin = IsFreeThrowInFlight
+                ? LastShotSession.FreeThrowOrigin
+                : new CourtPoint { x = ShotOrigin.x, y = 2.52, z = ShotOrigin.z };
+            var error = (Power - IdealPower) / MakeWindow;
+            var lateral = ((shotSequence * 37) % 17 - 8) * 0.0015;
+            var noise = ((shotSequence * 19) % 13 - 6) * 0.012;
+            var luck = ((shotSequence++ * 618033 + 271828) % 1000) / 1000.0;
+            var launch = shotLauncher.Launch(origin, ThreePointSpots.FlightSecondsFor(origin), error, lateral, noise, luck,
+                ShotDifficulty.Normal, new ShotMeter(Power, IdealPower));
+            ShotFlight = IndoorBallFlight.Simulate(origin, launch.Velocity, launch.Spin);
+            ShotFlightElapsedSeconds = 0.0;
+            MadeShot = ShotFlight.Made;
             // Every story shot is a three; stage 2's scripted and-one adds the fourth point.
-            flightRemaining = ThreePointSpots.FlightSecondsFor(ShotOrigin);
+            flightRemaining = ShotFlight.Duration;
             Phase = TmacCampaignPhase.BallInFlight;
             return true;
         }
@@ -131,10 +160,48 @@ namespace AiBA.Gameplay
             if (dtSeconds <= 0.0 || Phase == TmacCampaignPhase.Idle || Phase == TmacCampaignPhase.Won ||
                 Phase == TmacCampaignPhase.Missed || Phase == TmacCampaignPhase.TimedOut) return;
 
+            if (Phase == TmacCampaignPhase.FoulCall)
+            {
+                foulCallRemaining -= dtSeconds;
+                if (foulCallRemaining <= 0.0)
+                {
+                    freeThrowIntroRemaining = 1.15;
+                    Phase = TmacCampaignPhase.FreeThrowIntro;
+                }
+                return;
+            }
+            if (Phase == TmacCampaignPhase.FreeThrowIntro)
+            {
+                freeThrowIntroRemaining -= dtSeconds;
+                if (freeThrowIntroRemaining <= 0.0) Phase = TmacCampaignPhase.FreeThrowReady;
+                return;
+            }
             if (Phase == TmacCampaignPhase.Interlude)
             {
                 interludeRemaining -= dtSeconds;
                 if (interludeRemaining <= 0.0) BeginNextStage();
+                return;
+            }
+            if (Phase == TmacCampaignPhase.FreeThrowReady)
+            {
+                if (IsCharging) Power = Math.Min(100.0, Power + ChargeRate * dtSeconds);
+                return;
+            }
+            if (Phase == TmacCampaignPhase.BallInFlight && IsFreeThrowInFlight)
+            {
+                ShotFlightElapsedSeconds += dtSeconds;
+                flightRemaining -= dtSeconds;
+                if (flightRemaining <= 0.0)
+                {
+                    IsFreeThrowInFlight = false;
+                    if (MadeShot)
+                    {
+                        HomeScore += 1;
+                        FreeThrowsMade++;
+                        BeginInterlude();
+                    }
+                    else Phase = TmacCampaignPhase.Missed;
+                }
                 return;
             }
 
@@ -154,6 +221,7 @@ namespace AiBA.Gameplay
             }
             else if (Phase == TmacCampaignPhase.BallInFlight)
             {
+                ShotFlightElapsedSeconds += dtSeconds;
                 flightRemaining -= dtSeconds;
                 if (flightRemaining <= 0.0)
                 {
@@ -163,19 +231,29 @@ namespace AiBA.Gameplay
                         return;
                     }
 
-                    HomeScore += CurrentStage.HomePoints;
+                    HomeScore += CurrentStage.AndOne ? CurrentStage.HomePoints - 1 : CurrentStage.HomePoints;
+                    if (CurrentStage.AndOne)
+                    {
+                        foulCallRemaining = 2.8;
+                        Phase = TmacCampaignPhase.FoulCall;
+                        return;
+                    }
                     if (StageIndex == Stages.Length - 1)
                     {
                         Phase = HomeScore > AwayScore ? TmacCampaignPhase.Won : TmacCampaignPhase.Missed;
                         return;
                     }
-
-                    var completed = CurrentStage;
-                    AwayScore += completed.AwayInterludePoints;
-                    interludeRemaining = completed.InterludeSeconds;
-                    Phase = TmacCampaignPhase.Interlude;
+                    BeginInterlude();
                 }
             }
+        }
+
+        private void BeginInterlude()
+        {
+            var completed = CurrentStage;
+            AwayScore += completed.AwayInterludePoints;
+            interludeRemaining = completed.InterludeSeconds;
+            Phase = TmacCampaignPhase.Interlude;
         }
 
         private void BeginNextStage()
@@ -191,6 +269,9 @@ namespace AiBA.Gameplay
             StageElapsedSeconds = 0.0;
             Power = 0.0;
             MadeShot = false;
+            IsFreeThrowInFlight = false;
+            ShotFlight = null;
+            ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
             Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;
         }

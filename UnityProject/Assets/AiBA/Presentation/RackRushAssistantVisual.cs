@@ -41,7 +41,7 @@ namespace AiBA.Presentation
 
         public void UpdatePose(float elapsedSeconds)
         {
-            var session = driver.Session;
+            var session = driver != null ? driver.Session : null;
             if (session == null) return;
 
             var handRest = assistant.TransformPoint(new Vector3(0f, 0.99f, 0.21f));
