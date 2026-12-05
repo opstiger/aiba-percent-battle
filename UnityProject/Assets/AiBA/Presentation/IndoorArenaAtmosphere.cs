@@ -46,6 +46,7 @@ namespace AiBA.Presentation
         private GameObject theaterCrimsonBorderGroup;
         private GameObject theaterVipAndPropsGroup;
         private GameObject theaterUpperCrowdGroup;
+        private GameObject sharedCameraFlashesGroup;
 
         private Light stageSpotlight;
         private Light stageSideFillLeft;
@@ -152,14 +153,16 @@ namespace AiBA.Presentation
             if (concourseGroup != null) concourseGroup.SetActive(!theater);
             if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(theater);
             if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(theater);
-            if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(theater);
+            // Both Indoor Lakers Arena and Theater 90s share packed courtside VIP rows, baseline mascots/photographers, and camera flashes!
+            if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(true);
             if (theaterUpperCrowdGroup != null) theaterUpperCrowdGroup.SetActive(theater);
-            if (stageSideFillLeft != null) stageSideFillLeft.enabled = theater;
-            if (stageSideFillRight != null) stageSideFillRight.enabled = theater;
+            if (sharedCameraFlashesGroup != null) sharedCameraFlashesGroup.SetActive(true);
+            if (stageSideFillLeft != null) stageSideFillLeft.enabled = true;
+            if (stageSideFillRight != null) stageSideFillRight.enabled = true;
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.58f : 0.16f);
+                planarReflection.SetEnabled(true, theater ? 0.58f : 0.17f);
 
             if (theater)
             {
@@ -224,21 +227,21 @@ namespace AiBA.Presentation
                 if (sceneKeyLight != null)
                 {
                     sceneKeyLight.color = HexColor(0xffe0b2);
-                    sceneKeyLight.intensity = 0.28f;
+                    sceneKeyLight.intensity = 0.34f;
                 }
                 if (sceneFillLight != null)
                 {
                     sceneFillLight.color = HexColor(0x647ab8);
-                    sceneFillLight.intensity = 0.16f;
+                    sceneFillLight.intensity = 0.14f;
                 }
                 if (stageSpotlight != null)
                 {
-                    stageSpotlight.transform.position = new Vector3(-6.2f, 16.5f, 4.2f);
-                    stageSpotlight.transform.LookAt(new Vector3(0f, 0.9f, -4.2f));
+                    stageSpotlight.transform.position = new Vector3(-5.2f, 16.5f, 3.8f);
+                    stageSpotlight.transform.LookAt(new Vector3(0f, 0.8f, -4.0f));
                     stageSpotlight.color = HexColor(0xfff0d2);
-                    stageSpotlight.intensity = 4.2f;
+                    stageSpotlight.intensity = 4.9f;
                     stageSpotlight.range = 54f;
-                    stageSpotlight.spotAngle = 74f;
+                    stageSpotlight.spotAngle = 68f;
                     stageSpotlight.innerSpotAngle = 22f;
                 }
             }
@@ -413,7 +416,7 @@ namespace AiBA.Presentation
                     }
 
                     Texture2D tex = theater ? theaterCourtTex : indoorCourtTex;
-                    Color tint = theater ? HexColor(0xd8c4a4) : new Color(0.92f, 0.90f, 0.86f);
+                    Color tint = theater ? HexColor(0xd8c4a4) : HexColor(0xdecba8);
                     courtFloorMat.color = tint;
                     if (courtFloorMat.HasProperty("_BaseColor")) courtFloorMat.SetColor("_BaseColor", tint);
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
@@ -581,8 +584,10 @@ namespace AiBA.Presentation
             // 6. 130 Floating Air Dust Motes (environments.js lines 834-857)
             BuildTheaterDustMotes(theaterAtmosphereGroup.transform);
 
-            // 7. 90s Broadcast Upper-Stand Camera Flashbulb Pops (iconic 90s Finals atmosphere)
-            BuildTheaterCameraFlashes(theaterAtmosphereGroup.transform);
+            // 7. Iconic Upper-Stand Camera Flashbulb Pops (shared across both Indoor Lakers Arena & Theater 90s)
+            sharedCameraFlashesGroup = new GameObject("SharedArenaCameraFlashes");
+            sharedCameraFlashesGroup.transform.SetParent(arenaRoot, false);
+            BuildTheaterCameraFlashes(sharedCameraFlashesGroup.transform);
 
             // 8. Courtside VIP Front Row Spectators (both sidelines) + Baseline Plush Mascots & Photographers
             BuildTheaterCourtsideVipAndProps();
@@ -789,10 +794,10 @@ namespace AiBA.Presentation
             Material bunnyAccent = MakeMat(new Color(0.32f, 0.42f, 0.56f), 0.04f, 0.22f);
             BuildCourtsidePlushMascot(theaterVipAndPropsGroup.transform, "CourtsideBunnyMascot", new Vector3(-5.85f, 0f, -10.35f), bunnyWhite, bunnyBelly, bunnyAccent, true);
 
-            // 3. Baseline Courtside Photographers sitting along the aiBA CLASSIC board
+            // 3. Baseline Courtside Photographers & VIP bench sitting along the baseline (matches web_indoor.png & web_theater90s.png)
             Material camMat = MakeMat(HexColor(0x111318), 0.45f, 0.50f);
             Material lensMat = MakeMat(HexColor(0x28384a), 0.70f, 0.80f);
-            float[] photoXs = { -3.9f, -2.1f, 2.2f, 4.0f };
+            float[] photoXs = { -4.4f, -3.3f, -2.2f, -1.2f, 1.3f, 2.3f, 3.4f, 4.4f };
             for (int i = 0; i < photoXs.Length; i++)
             {
                 float px = photoXs[i];
@@ -802,8 +807,11 @@ namespace AiBA.Presentation
                 CreateBox(pRoot.transform, "Seat", new Vector3(0f, 0.22f, 0f), new Vector3(0.38f, 0.44f, 0.36f), Quaternion.identity, pantsMat);
                 CreateBox(pRoot.transform, "Torso", new Vector3(0f, 0.62f, 0f), new Vector3(0.36f, 0.48f, 0.26f), Quaternion.identity, vipJackets[(i + 2) % vipJackets.Length]);
                 CreateBox(pRoot.transform, "Head", new Vector3(0f, 0.98f, 0.03f), new Vector3(0.22f, 0.24f, 0.22f), Quaternion.identity, skins[i % skins.Length]);
-                CreateBox(pRoot.transform, "CameraBody", new Vector3(0.10f, 0.86f, 0.22f), new Vector3(0.16f, 0.14f, 0.16f), Quaternion.identity, camMat);
-                CreateBox(pRoot.transform, "TeleLens", new Vector3(0.10f, 0.86f, 0.38f), new Vector3(0.09f, 0.09f, 0.26f), Quaternion.identity, lensMat);
+                if (i % 2 == 0)
+                {
+                    CreateBox(pRoot.transform, "CameraBody", new Vector3(0.10f, 0.86f, 0.22f), new Vector3(0.16f, 0.14f, 0.16f), Quaternion.identity, camMat);
+                    CreateBox(pRoot.transform, "TeleLens", new Vector3(0.10f, 0.86f, 0.38f), new Vector3(0.09f, 0.09f, 0.26f), Quaternion.identity, lensMat);
+                }
             }
         }
 
@@ -1082,6 +1090,13 @@ namespace AiBA.Presentation
                 CreateBox(concourseGroup.transform, $"Suite2_{s}", BowlPoint(bowlCenter, rSuite, aMid, 9.05f), new Vector3(segW, 1.05f, 0.25f), rot, suiteGlowMat);
                 CreateBox(concourseGroup.transform, $"RibbonU_{s}", BowlPoint(bowlCenter, rSuite - 0.2f, aMid, 9.85f), new Vector3(segW, 0.55f, 0.22f), rot, ribbonBlueMat);
                 CreateBox(concourseGroup.transform, $"UpperDeck_{s}", BowlPoint(bowlCenter, rSuite + 1.4f, aMid, 12.2f), new Vector3(segW * 1.1f, 4.2f, 2.2f), rot, concreteMat);
+                // Upper-deck dark shadowed spectator rows rising above the VIP suites (matches web_indoor.png)
+                for (int ur = 0; ur < 3; ur++)
+                {
+                    float uRad = rSuite + 0.55f + ur * 0.85f;
+                    float uY = 10.65f + ur * 0.65f;
+                    CreateBox(concourseGroup.transform, $"UpperDeckRow_{s}_{ur}", BowlPoint(bowlCenter, uRad, aMid, uY), new Vector3(segW * 0.96f, 0.42f, 0.65f), rot, stepMat);
+                }
 
                 if (s % 2 == 0)
                     CreateBox(concourseGroup.transform, $"SuiteCol_{s}", BowlPoint(bowlCenter, rSuite - 0.25f, aMid, 8.2f), new Vector3(0.32f, 4.4f, 0.32f), rot, columnMat);

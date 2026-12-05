@@ -229,29 +229,228 @@ namespace AiBA.Presentation
             }
         }
 
+        private static void SetModernBackstopVisible(bool visible)
+        {
+            var hoop = GameObject.Find("NearHoopAssembly");
+            if (hoop == null) return;
+            string[] parts = { "ModernBackstopMesh", "BackstopBaseFallback", "BackboardGlass", "FrameTop", "FrameBottom", "FrameLeft", "FrameRight" };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var t = hoop.transform.Find(parts[i]);
+                if (t != null) t.gameObject.SetActive(visible);
+            }
+        }
+
         private void ApplyVenueBackboardStyle(VenuePresetKind preset)
         {
+            bool customBackstop = preset == VenuePresetKind.LunarCrater || preset == VenuePresetKind.FlowerCourt ||
+                                  preset == VenuePresetKind.WalkingCastle || preset == VenuePresetKind.Rainforest;
+            SetModernBackstopVisible(!customBackstop);
             if (customVenueRoot == null) return;
-            // For rustic/nature venues (FlowerCourt, WalkingCastle, Rainforest, ChristmasEve),
-            // mount an authentic weathered wooden plank backboard overlay (+ snow cap on ChristmasEve!)
+            Vector3 boardCenter = new Vector3(0f, 3.42f, -8.36f);
+
+            if (preset == VenuePresetKind.LunarCrater)
+            {
+                // Exact 1:1 port of web_lunarcrater.png: octagonal dark-alloy aerospace backboard + 6 ring floodlights + X-truss tower + hazard base
+                Material alloyMat = MakeMat(HexColor(0x525860), 0.55f, 0.35f);
+                Material trussMat = MakeMat(HexColor(0x88929c), 0.65f, 0.42f);
+                Material hazardYellow = MakeMat(HexColor(0xe6b422), 0.15f, 0.35f);
+                Material lampGlow = MakeEmissiveMat(Color.white, new Color(0.92f, 0.96f, 1f) * 1.6f);
+
+                // Octagonal space backboard plate behind rim
+                var oct = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                oct.name = "LunarOctagonBackboard";
+                oct.transform.SetParent(customVenueRoot.transform, false);
+                oct.transform.position = new Vector3(0f, boardCenter.y + 0.05f, boardCenter.z - 0.03f);
+                oct.transform.rotation = Quaternion.Euler(90f, 0f, 22.5f);
+                oct.transform.localScale = new Vector3(1.96f, 0.05f, 1.54f);
+                DestroyCollider(oct);
+                oct.GetComponent<Renderer>().sharedMaterial = alloyMat;
+
+                // 6 perimeter aerospace floodlight pods
+                float[] angs = { 28f, 90f, 152f, 208f, 270f, 332f };
+                foreach (float deg in angs)
+                {
+                    float rad = deg * Mathf.Deg2Rad;
+                    Vector3 lp = new Vector3(Mathf.Cos(rad) * 1.02f, boardCenter.y + 0.05f + Mathf.Sin(rad) * 0.78f, boardCenter.z + 0.03f);
+                    CreateBox(customVenueRoot.transform, $"LunarLamp_{deg}", lp, new Vector3(0.16f, 0.12f, 0.10f), lampGlow);
+                }
+
+                // Vertical aerospace lattice X-truss stanchion
+                float tz = boardCenter.z - 0.42f;
+                CreateBox(customVenueRoot.transform, "LunarTrussPostL", new Vector3(-0.34f, 1.85f, tz), new Vector3(0.08f, 3.6f, 0.08f), trussMat);
+                CreateBox(customVenueRoot.transform, "LunarTrussPostR", new Vector3(0.34f, 1.85f, tz), new Vector3(0.08f, 3.6f, 0.08f), trussMat);
+                for (int k = 0; k < 5; k++)
+                {
+                    float cy = 0.65f + k * 0.56f;
+                    CreateBox(customVenueRoot.transform, $"LunarTrussCrossA_{k}", new Vector3(0f, cy, tz), new Vector3(0.84f, 0.05f, 0.06f), trussMat).transform.localRotation = Quaternion.Euler(0f, 0f, 38f);
+                    CreateBox(customVenueRoot.transform, $"LunarTrussCrossB_{k}", new Vector3(0f, cy, tz), new Vector3(0.84f, 0.05f, 0.06f), trussMat).transform.localRotation = Quaternion.Euler(0f, 0f, -38f);
+                }
+                CreateBox(customVenueRoot.transform, "LunarHazardBase", new Vector3(0f, 0.36f, tz), new Vector3(1.16f, 0.18f, 0.86f), hazardYellow);
+                CreateBox(customVenueRoot.transform, "LunarPedestal", new Vector3(0f, 0.14f, tz), new Vector3(1.24f, 0.28f, 0.94f), alloyMat);
+                return;
+            }
+
             bool rusticWood = preset == VenuePresetKind.FlowerCourt || preset == VenuePresetKind.WalkingCastle ||
                               preset == VenuePresetKind.Rainforest || preset == VenuePresetKind.ChristmasEve;
             if (!rusticWood) return;
 
-            Material plankMat = MakeMat(preset == VenuePresetKind.ChristmasEve ? HexColor(0x6d6c68) : HexColor(0x7c7970), 0f, 0.10f);
-            Material darkSeam = MakeMat(HexColor(0x3a342e), 0f, 0.08f);
-            Vector3 boardCenter = new Vector3(0f, 3.42f, -8.36f);
-            for (int row = 0; row < 5; row++)
+            Material plankMat = MakeMat(preset == VenuePresetKind.ChristmasEve ? HexColor(0x6d6c68) : HexColor(0x7c766c), 0f, 0.10f);
+            Material plankAlt = MakeMat(HexColor(0x6b655c), 0f, 0.10f);
+            Material darkSeam = MakeMat(HexColor(0x342e28), 0f, 0.08f);
+            Material timberMat = MakeMat(HexColor(0x5a4430), 0f, 0.10f);
+
+            if (preset == VenuePresetKind.Rainforest)
             {
-                float y = boardCenter.y - 0.44f + row * 0.22f;
-                CreateBox(customVenueRoot.transform, $"RusticBoardPlank_{row}", new Vector3(0f, y, boardCenter.z), new Vector3(1.86f, 0.20f, 0.06f), plankMat);
-                CreateBox(customVenueRoot.transform, $"RusticBoardSeam_{row}", new Vector3(0f, y - 0.10f, boardCenter.z + 0.01f), new Vector3(1.86f, 0.02f, 0.06f), darkSeam);
+                // Exact 1:1 port of web_rainforest.png: arched-top vertical weathered timber plank backboard
+                float[] heights = { 0.88f, 1.06f, 1.22f, 1.32f, 1.22f, 1.06f, 0.88f };
+                for (int c = 0; c < heights.Length; c++)
+                {
+                    float px = (c - 3f) * 0.26f;
+                    CreateBox(customVenueRoot.transform, $"RainforestPlank_{c}", new Vector3(px, boardCenter.y + 0.05f, boardCenter.z - 0.02f),
+                        new Vector3(0.24f, heights[c], 0.07f), c % 2 == 0 ? plankMat : plankAlt);
+                }
+                CreateBox(customVenueRoot.transform, "RainforestPost", new Vector3(0f, 1.70f, boardCenter.z - 0.36f), new Vector3(0.24f, 3.4f, 0.24f), timberMat);
             }
-            if (preset == VenuePresetKind.ChristmasEve)
+            else
             {
-                Material snowCap = MakeMat(HexColor(0xe6eef4), 0f, 0.18f);
-                CreateBox(customVenueRoot.transform, "BackboardSnowCap", new Vector3(0f, boardCenter.y + 0.56f, boardCenter.z), new Vector3(1.92f, 0.14f, 0.18f), snowCap);
+                // 5 horizontal staggered weathered timber planks (matches web_flowercourt.png & web_walkingcastle.png)
+                float[] widths = { 1.88f, 2.02f, 1.94f, 2.06f, 1.82f };
+                for (int row = 0; row < 5; row++)
+                {
+                    float y = boardCenter.y - 0.44f + row * 0.22f;
+                    CreateBox(customVenueRoot.transform, $"RusticBoardPlank_{row}", new Vector3((row % 2 == 0 ? 0.03f : -0.03f), y, boardCenter.z - 0.02f),
+                        new Vector3(widths[row], 0.20f, 0.07f), row % 2 == 0 ? plankMat : plankAlt);
+                    CreateBox(customVenueRoot.transform, $"RusticBoardSeam_{row}", new Vector3(0f, y - 0.10f, boardCenter.z + 0.01f),
+                        new Vector3(widths[row], 0.02f, 0.06f), darkSeam);
+                }
+
+                if (preset == VenuePresetKind.FlowerCourt)
+                {
+                    // Iconic A-frame dual timber stanchion + crossbars + stone base (matches web_flowercourt.png)
+                    float pz = boardCenter.z - 0.34f;
+                    var legL = CreateBox(customVenueRoot.transform, "AFrameLegL", new Vector3(-0.46f, 1.68f, pz), new Vector3(0.14f, 3.45f, 0.14f), timberMat);
+                    legL.transform.localRotation = Quaternion.Euler(0f, 0f, -9f);
+                    var legR = CreateBox(customVenueRoot.transform, "AFrameLegR", new Vector3(0.46f, 1.68f, pz), new Vector3(0.14f, 3.45f, 0.14f), timberMat);
+                    legR.transform.localRotation = Quaternion.Euler(0f, 0f, 9f);
+                    CreateBox(customVenueRoot.transform, "AFrameBarLow", new Vector3(0f, 0.72f, pz), new Vector3(1.24f, 0.10f, 0.10f), timberMat);
+                    CreateBox(customVenueRoot.transform, "AFrameBarMid", new Vector3(0f, 1.65f, pz), new Vector3(0.96f, 0.10f, 0.10f), timberMat);
+                    Material baseRockMat = MakeMat(HexColor(0x5c6466), 0f, 0.10f);
+                    Mesh rockM = BuildJaggedRockMesh(91);
+                    venueMeshes.Add(rockM);
+                    for (int s = 0; s < 5; s++)
+                    {
+                        var st = new GameObject($"BaseStone_{s}");
+                        st.transform.SetParent(customVenueRoot.transform, false);
+                        st.transform.position = new Vector3(-0.65f + s * 0.32f, 0.14f, pz + (s % 2 == 0 ? 0.18f : -0.14f));
+                        st.transform.localScale = new Vector3(0.42f, 0.24f, 0.36f);
+                        st.AddComponent<MeshFilter>().sharedMesh = rockM;
+                        st.AddComponent<MeshRenderer>().sharedMaterial = baseRockMat;
+                    }
+                }
+                else if (preset == VenuePresetKind.WalkingCastle)
+                {
+                    // Timber post + diagonal brace + climbing green vine (matches web_walkingcastle.png)
+                    float pz = boardCenter.z - 0.34f;
+                    CreateBox(customVenueRoot.transform, "CastleHoopPost", new Vector3(0.28f, 1.72f, pz), new Vector3(0.22f, 3.45f, 0.22f), timberMat);
+                    var brace = CreateBox(customVenueRoot.transform, "CastleHoopBrace", new Vector3(-0.08f, 1.48f, pz), new Vector3(0.14f, 1.35f, 0.14f), timberMat);
+                    brace.transform.localRotation = Quaternion.Euler(0f, 0f, -32f);
+                    Material vineMat = MakeMat(HexColor(0x4a7a42), 0f, 0.12f);
+                    for (int v = 0; v < 7; v++)
+                    {
+                        float vy = 0.35f + v * 0.44f;
+                        float vx = -0.34f + Mathf.Sin(v * 0.9f) * 0.16f;
+                        CreateBox(customVenueRoot.transform, $"CastleVine_{v}", new Vector3(vx, vy, pz + 0.12f), new Vector3(0.10f, 0.48f, 0.08f), vineMat)
+                            .transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Cos(v * 0.9f) * 22f);
+                    }
+                }
+                else if (preset == VenuePresetKind.ChristmasEve)
+                {
+                    Material snowCap = MakeMat(HexColor(0xe6eef4), 0f, 0.18f);
+                    CreateBox(customVenueRoot.transform, "BackboardSnowCap", new Vector3(0f, boardCenter.y + 0.56f, boardCenter.z), new Vector3(1.92f, 0.14f, 0.18f), snowCap);
+                }
             }
+        }
+
+        private static Mesh BuildJaggedRockMesh(int seed)
+        {
+            // Sculpted angular low-poly boulder mesh (eliminates smooth sphere rocks!)
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Mesh src = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] verts = src.vertices;
+            int[] tris = src.triangles;
+            if (Application.isPlaying) Destroy(tmp);
+            else DestroyImmediate(tmp);
+
+            var outVerts = new Vector3[tris.Length];
+            var outTris = new int[tris.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 v = verts[i];
+                float n1 = Mathf.Sin(v.x * 5.7f + seed) * Mathf.Cos(v.y * 6.3f - seed * 0.5f);
+                float n2 = Mathf.Sin(v.z * 7.1f + v.x * 4.3f + seed * 1.3f);
+                float d = 0.80f + n1 * 0.18f + n2 * 0.14f;
+                verts[i] = new Vector3(v.x * d, v.y * d * (v.y < 0f ? 0.55f : 1.0f), v.z * d);
+            }
+            for (int i = 0; i < tris.Length; i++)
+            {
+                outVerts[i] = verts[tris[i]];
+                outTris[i] = i;
+            }
+            var mesh = new Mesh { name = $"JaggedRock_{seed}" };
+            mesh.vertices = outVerts;
+            mesh.triangles = outTris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildPalmFrondClusterMesh(int frondCount, float radius, float droop)
+        {
+            // Organic radial tropical frond/leaf blade mesh (replaces smooth sphere canopy blobs in Rainforest!)
+            const int segsPerFrond = 5;
+            var verts = new List<Vector3>(frondCount * (segsPerFrond + 1) * 2);
+            var tris = new List<int>(frondCount * segsPerFrond * 12);
+
+            for (int f = 0; f < frondCount; f++)
+            {
+                float yaw = (f / (float)frondCount) * Mathf.PI * 2f + (f % 2) * 0.28f;
+                float pitch = 0.25f + (f % 3) * 0.14f;
+                float len = radius * (0.78f + (f % 3) * 0.12f);
+                Vector3 dir = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+
+                int baseIdx = verts.Count;
+                for (int s = 0; s <= segsPerFrond; s++)
+                {
+                    float t = s / (float)segsPerFrond;
+                    float archY = Mathf.Sin(t * Mathf.PI * 0.72f) * len * pitch - t * t * droop * len;
+                    float halfW = Mathf.Sin(t * Mathf.PI) * len * 0.24f + 0.04f;
+                    Vector3 center = dir * (t * len) + new Vector3(0f, archY, 0f);
+                    verts.Add(center - side * halfW);
+                    verts.Add(center + side * halfW);
+                }
+
+                for (int s = 0; s < segsPerFrond; s++)
+                {
+                    int i0 = baseIdx + s * 2;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + 2;
+                    int i3 = i0 + 3;
+                    // Double-sided leaf blades
+                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                    tris.Add(i0); tris.Add(i1); tris.Add(i2);
+                    tris.Add(i1); tris.Add(i3); tris.Add(i2);
+                }
+            }
+
+            var mesh = new Mesh { name = "TropicalFrondCluster" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void ApplyIndoorAtmosphere()
@@ -1501,6 +1700,13 @@ namespace AiBA.Presentation
                 (-14.2f, -5f, 2.3f, 29f), (-16.2f, -14f, 2.8f, 34f), (-12.5f, -22f, 2.1f, 30f),
                 (-18.5f, 5f, 2.4f, 28f), (-8.8f, -25f, 1.8f, 28f), (-5.2f, -30f, 1.6f, 26f)
             };
+            Mesh canopyFrondMesh = BuildPalmFrondClusterMesh(10, 4.4f, 0.32f);
+            Mesh fernFrondMesh = BuildPalmFrondClusterMesh(8, 2.2f, 0.28f);
+            Mesh bushFrondMesh = BuildPalmFrondClusterMesh(7, 1.5f, 0.22f);
+            venueMeshes.Add(canopyFrondMesh);
+            venueMeshes.Add(fernFrondMesh);
+            venueMeshes.Add(bushFrondMesh);
+
             for (int i = 0; i < treeSpecs.Length; i++)
             {
                 var ts = treeSpecs[i];
@@ -1512,96 +1718,130 @@ namespace AiBA.Presentation
                 DestroyCollider(trunk);
                 trunk.GetComponent<Renderer>().sharedMaterial = barkMats[i % barkMats.Length];
 
-                // Organic multi-layered tropical canopy clusters overarching the clearing
-                for (int b = 0; b < 5; b++)
+                // Flared buttress roots gripping the mossy floor
+                for (int br = 0; br < 3; br++)
                 {
-                    float a = b * 1.26f + i * 0.7f;
-                    var cluster = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    cluster.name = $"CanopyCluster_{i}_{b}";
+                    float ba = br * 2.1f + i * 0.6f;
+                    var root = CreateBox(customVenueRoot.transform, $"Buttress_{i}_{br}",
+                        new Vector3(ts.x + Mathf.Cos(ba) * (ts.r * 0.72f), 1.4f, ts.z + Mathf.Sin(ba) * (ts.r * 0.72f)),
+                        new Vector3(0.45f, 3.2f, 1.4f), barkMats[i % barkMats.Length]);
+                    root.transform.rotation = Quaternion.Euler(18f, -ba * Mathf.Rad2Deg, 0f);
+                }
+
+                // Multi-layered radial tropical frond canopies overarching the clearing (zero smooth spheres!)
+                for (int b = 0; b < 6; b++)
+                {
+                    float a = b * 1.05f + i * 0.7f;
+                    var cluster = new GameObject($"CanopyFrond_{i}_{b}");
                     cluster.transform.SetParent(customVenueRoot.transform, false);
-                    cluster.transform.position = new Vector3(ts.x + Mathf.Cos(a) * 3.4f, 8.2f + b * 2.1f, ts.z + Mathf.Sin(a) * 3.4f);
-                    cluster.transform.localScale = new Vector3(7.2f + (b % 2) * 2.2f, 2.6f, 6.4f);
-                    DestroyCollider(cluster);
-                    var cmr = cluster.GetComponent<Renderer>();
+                    cluster.transform.position = new Vector3(ts.x + Mathf.Cos(a) * 2.8f, 6.8f + b * 1.9f, ts.z + Mathf.Sin(a) * 2.8f);
+                    cluster.transform.rotation = Quaternion.Euler((b % 2 == 0 ? 8f : -6f), a * Mathf.Rad2Deg, 0f);
+                    float sc = 1.05f + (b % 3) * 0.25f;
+                    cluster.transform.localScale = new Vector3(sc, sc, sc);
+                    cluster.AddComponent<MeshFilter>().sharedMesh = canopyFrondMesh;
+                    var cmr = cluster.AddComponent<MeshRenderer>();
                     cmr.sharedMaterial = leafMats[(i + b) % leafMats.Length];
                     cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
             }
 
-            // Lush enveloping overhead canopy dome & mid-layer understory foliage wall (matching web_rainforest.png!)
-            for (int i = 0; i < 14; i++)
+            // Enveloping overhead frond canopy & hanging jungle lianas (matches web_rainforest.png!)
+            Material vineMat = MakeMat(HexColor(0x3a4c26), 0f, 0.10f);
+            for (int i = 0; i < 16; i++)
             {
-                float x = -22f + i * 3.4f;
-                var roofLeaf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                roofLeaf.name = $"OverheadCanopy_{i}";
+                float x = -22f + i * 3.0f;
+                var roofLeaf = new GameObject($"OverheadFrond_{i}");
                 roofLeaf.transform.SetParent(customVenueRoot.transform, false);
-                roofLeaf.transform.position = new Vector3(x, 14.5f + (i % 3) * 1.6f, -15f - (i % 3) * 4.5f);
-                roofLeaf.transform.localScale = new Vector3(9.5f, 3.8f, 8.5f);
-                DestroyCollider(roofLeaf);
-                var rmr = roofLeaf.GetComponent<Renderer>();
+                roofLeaf.transform.position = new Vector3(x, 12.8f + (i % 3) * 1.4f, -14f - (i % 4) * 3.5f);
+                roofLeaf.transform.rotation = Quaternion.Euler(12f, i * 47f, 0f);
+                roofLeaf.transform.localScale = Vector3.one * 1.45f;
+                roofLeaf.AddComponent<MeshFilter>().sharedMesh = canopyFrondMesh;
+                var rmr = roofLeaf.AddComponent<MeshRenderer>();
                 rmr.sharedMaterial = leafMats[i % leafMats.Length];
                 rmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                if (i % 3 == 0 && Mathf.Abs(x) > 4.5f)
+                {
+                    CreateBox(customVenueRoot.transform, $"JungleLiana_{i}", new Vector3(x, 8.2f, -13f - (i % 3) * 2.5f),
+                        new Vector3(0.08f, 9.5f, 0.08f), vineMat);
+                }
             }
 
-            // Dense mid-layer tropical understory bushes & tree ferns framing the clearing (leaving golden sun gap behind hoop)
-            Material rockMat = MakeMat(HexColor(0x46523e), 0f, 0.14f);
+            // Dense mid-layer tropical tree ferns, broad-leaf understory & red-orange forest mushrooms
             Material shroomCap = MakeMat(HexColor(0xd68452), 0f, 0.22f);
+            Material fallenLeafMat = MakeMat(HexColor(0x6e542c), 0f, 0.14f);
             var rng = new System.Random(11092026);
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 52; i++)
             {
-                float ang = (i / 40f) * Mathf.PI * 1.4f - Mathf.PI * 0.2f;
-                float rad = 11.4f + (float)rng.NextDouble() * 6.5f;
+                float ang = (i / 52f) * Mathf.PI * 1.45f - Mathf.PI * 0.22f;
+                float rad = 10.6f + (float)rng.NextDouble() * 7.2f;
                 float fx = Mathf.Cos(ang) * rad;
-                float fz = -6f - Mathf.Abs(Mathf.Sin(ang)) * (rad * 0.95f) + (i % 3) * 2.2f;
-                if (Mathf.Abs(fx) < 8.4f && fz > -12.8f) continue;
+                float fz = -5.5f - Mathf.Abs(Mathf.Sin(ang)) * (rad * 0.92f) + (i % 3) * 2.0f;
+                if (Mathf.Abs(fx) < 8.4f && fz > -12.4f) continue;
 
-                // Mid-layer lush bush cluster
-                var bush = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                bush.name = $"JungleBush_{i}";
+                // Understory fern/palm bush cluster
+                var bush = new GameObject($"JungleFernBush_{i}");
                 bush.transform.SetParent(customVenueRoot.transform, false);
-                float bs = 2.0f + (float)rng.NextDouble() * 2.4f;
-                bush.transform.position = new Vector3(fx, bs * 0.42f, fz);
-                bush.transform.localScale = new Vector3(bs * 1.35f, bs * 0.95f, bs * 1.15f);
-                DestroyCollider(bush);
-                var bmr = bush.GetComponent<Renderer>();
+                float bs = 0.85f + (float)rng.NextDouble() * 0.75f;
+                bush.transform.position = new Vector3(fx, 0.18f, fz);
+                bush.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                bush.transform.localScale = Vector3.one * bs;
+                bush.AddComponent<MeshFilter>().sharedMesh = bushFrondMesh;
+                var bmr = bush.AddComponent<MeshRenderer>();
                 bmr.sharedMaterial = leafMats[i % leafMats.Length];
                 bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-                // Tall tree fern crown on outer ring
-                if (i % 2 == 0 && (Mathf.Abs(fx) > 3.5f || fz < -18f))
+                // Mid-layer tree fern crown on outer ring
+                if (i % 2 == 0 && (Mathf.Abs(fx) > 3.2f || fz < -17f))
                 {
-                    var midCrown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    midCrown.name = $"TreeFernCrown_{i}";
+                    float stemH = 2.4f + (i % 3) * 0.9f;
+                    CreateBox(customVenueRoot.transform, $"FernStem_{i}", new Vector3(fx, stemH * 0.5f, fz), new Vector3(0.22f, stemH, 0.22f), barkMats[i % barkMats.Length]);
+                    var midCrown = new GameObject($"TreeFernCrown_{i}");
                     midCrown.transform.SetParent(customVenueRoot.transform, false);
-                    midCrown.transform.position = new Vector3(fx, 4.2f + (i % 3) * 1.1f, fz);
-                    midCrown.transform.localScale = new Vector3(4.6f, 1.8f, 4.2f);
-                    DestroyCollider(midCrown);
-                    var tmr = midCrown.GetComponent<Renderer>();
+                    midCrown.transform.position = new Vector3(fx, stemH + 0.15f, fz);
+                    midCrown.transform.rotation = Quaternion.Euler(0f, i * 63f, 0f);
+                    midCrown.transform.localScale = Vector3.one * (1.1f + (i % 2) * 0.35f);
+                    midCrown.AddComponent<MeshFilter>().sharedMesh = fernFrondMesh;
+                    var tmr = midCrown.AddComponent<MeshRenderer>();
                     tmr.sharedMaterial = leafMats[(i + 2) % leafMats.Length];
                     tmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
 
-                if (i % 5 == 0)
+                if (i % 4 == 0)
                 {
-                    CreateBox(customVenueRoot.transform, $"Shroom_{i}", new Vector3(fx * 0.9f, 0.24f, fz * 0.9f), new Vector3(0.28f, 0.14f, 0.28f), shroomCap);
+                    for (int m = 0; m < 3; m++)
+                    {
+                        CreateBox(customVenueRoot.transform, $"Shroom_{i}_{m}",
+                            new Vector3(fx * 0.88f + m * 0.24f, 0.14f + (m % 2) * 0.04f, fz * 0.88f + (m % 2) * 0.18f),
+                            new Vector3(0.22f, 0.10f, 0.22f), shroomCap);
+                    }
                 }
             }
 
-            // 4) Two Golden Tyndall Volumetric Sunbeams slicing through the canopy clearing!
+            // Scattered fallen amber leaves on the mossy court (matches web_rainforest.png!)
+            for (int l = 0; l < 24; l++)
+            {
+                float lx = ((float)rng.NextDouble() - 0.5f) * 16f;
+                float lz = -9.5f + (float)rng.NextDouble() * 14f;
+                var leaf = CreateBox(customVenueRoot.transform, $"FallenLeaf_{l}", new Vector3(lx, 0.015f, lz), new Vector3(0.26f, 0.015f, 0.14f), fallenLeafMat);
+                leaf.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            }
+
+            // 4) Three Golden Tyndall Volumetric Sunbeams slicing through the canopy clearing!
             Shader beamShader = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
             if (beamShader != null)
             {
-                foreach (var bp in new[] { new Vector3(1.5f, 9.5f, -21f), new Vector3(-2.8f, 10.2f, -24f) })
+                foreach (var bp in new[] { new Vector3(2.2f, 9.5f, -20f), new Vector3(-0.5f, 10.0f, -22f), new Vector3(-3.4f, 9.8f, -23f) })
                 {
                     var beamMat = new Material(beamShader);
-                    beamMat.SetColor("_Color", new Color(1.0f, 0.84f, 0.45f, 0.16f));
+                    beamMat.SetColor("_Color", new Color(1.0f, 0.86f, 0.48f, 0.22f));
                     venueMaterials.Add(beamMat);
                     var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                     beam.name = "JungleSunbeam";
                     beam.transform.SetParent(customVenueRoot.transform, false);
                     beam.transform.position = bp;
-                    beam.transform.rotation = Quaternion.Euler(8f, 0f, -18f);
-                    beam.transform.localScale = new Vector3(5.5f, 12f, 5.5f);
+                    beam.transform.rotation = Quaternion.Euler(10f, 0f, -22f);
+                    beam.transform.localScale = new Vector3(4.6f, 12.5f, 4.6f);
                     DestroyCollider(beam);
                     var mr = beam.GetComponent<MeshRenderer>();
                     mr.sharedMaterial = beamMat;
@@ -1795,13 +2035,15 @@ namespace AiBA.Presentation
                 {
                     float st = s / (float)segs;
                     float x = Mathf.Lerp(-240f, 240f, st);
-                    float ridge = Mathf.Abs(Mathf.Sin(st * 16f + rt * 3.1f)) * 16f
-                                + Mathf.Abs(Mathf.Cos(st * 31f - rt * 4.5f)) * 8.5f;
-                    float h = -18f + ridge * (0.4f + 0.6f * rt);
+                    // Crisp jagged Alpine peaks instead of rounded mounds (matches web_walkingcastle.png!)
+                    float p1 = Mathf.Pow(Mathf.Abs(Mathf.Sin(st * 17f + rt * 3.2f)), 1.55f) * 21f;
+                    float p2 = Mathf.Pow(Mathf.Abs(Mathf.Cos(st * 37f - rt * 5.1f)), 1.4f) * 10.5f;
+                    float p3 = Mathf.Abs(Mathf.Sin(st * 73f + rt * 2.1f)) * 3.8f;
+                    float h = -19f + (p1 + p2 + p3) * (0.35f + 0.65f * rt);
                     verts.Add(new Vector3(x, h, z));
-                    float snowT = Mathf.InverseLerp(-4f, 4f, h);
-                    Color valley = new Color(0.28f, 0.44f, 0.56f, 1f);
-                    Color snow = new Color(0.86f, 0.90f, 0.94f, 1f);
+                    float snowT = Mathf.InverseLerp(-3.5f, 3.8f, h);
+                    Color valley = new Color(0.20f, 0.34f, 0.48f, 1f);
+                    Color snow = new Color(0.90f, 0.94f, 0.98f, 1f);
                     cols.Add(Color.Lerp(valley, snow, snowT));
                 }
             }
@@ -1974,9 +2216,11 @@ namespace AiBA.Presentation
 
             var spruceSpots = new (float x, float z, float h)[]
             {
-                (22f, -24f, 11.5f), (17.5f, -28f, 13.0f), (13.2f, -32f, 9.2f), (8.5f, -36f, 8.5f), (4.8f, -38f, 9.8f),
-                (-6.2f, -36f, 8.6f), (-10.8f, -31f, 10.4f), (-15.5f, -27f, 12.2f), (-20.5f, -23f, 11.0f),
-                (25f, -15f, 10.5f), (21f, -6f, 9.5f), (-24f, -14f, 10.8f), (-20f, -5f, 9.2f)
+                (22f, -22f, 12.5f), (17.5f, -26f, 14.0f), (13.8f, -30f, 10.2f), (9.5f, -34f, 9.5f), (5.2f, -37f, 10.6f),
+                (-6.5f, -35f, 9.2f), (-10.8f, -30f, 11.4f), (-14.8f, -26f, 13.4f), (-19.2f, -22f, 12.2f), (-23.5f, -18f, 11.5f),
+                (25f, -14f, 11.5f), (21f, -6f, 10.2f), (-24f, -13f, 11.8f), (-20f, -5f, 9.8f),
+                (15.2f, -19f, 8.6f), (-12.4f, -22f, 9.4f), (11.5f, -25f, 7.8f), (-8.8f, -26f, 8.4f),
+                (26.5f, -29f, 13.5f), (-26.5f, -28f, 13.8f)
             };
             for (int i = 0; i < spruceSpots.Length; i++)
             {
@@ -1984,8 +2228,24 @@ namespace AiBA.Presentation
                 PlaceSpruce($"TianshanSpruce_{i}", sp.x, sp.z, sp.h);
             }
 
-            // 5) Alpine Boulders, Wildflower Patches & Fluttering Wind Flags (matching web_flowercourt.png!)
-            Material boulderMat = MakeMat(HexColor(0x5c6466), 0f, 0.10f);
+            // 5) Sculpted Jagged Alpine Boulders, Lush Shrubs, 200+ Wildflowers & Straw-Hat Meadow Spectators (matches web_flowercourt.png!)
+            Material boulderMat = MakeMat(HexColor(0x525c5e), 0f, 0.10f);
+            Material shrubMat = MakeMat(HexColor(0x2d4e24), 0f, 0.10f);
+            Material pathDirtMat = MakeMat(HexColor(0x7c745c), 0f, 0.08f);
+            Mesh rockMeshA = BuildJaggedRockMesh(42);
+            Mesh rockMeshB = BuildJaggedRockMesh(77);
+            venueMeshes.Add(rockMeshA);
+            venueMeshes.Add(rockMeshB);
+
+            // Winding alpine dirt trail leading from behind the hoop toward the snowy peaks
+            for (int p = 0; p < 10; p++)
+            {
+                float pz = -11.5f - p * 3.2f;
+                float px = Mathf.Sin(p * 0.45f) * 3.2f + 1.8f;
+                CreateBox(customVenueRoot.transform, $"MeadowTrail_{p}", new Vector3(px, 0.01f, pz), new Vector3(2.4f, 0.04f, 3.4f), pathDirtMat)
+                    .transform.localRotation = Quaternion.Euler(0f, Mathf.Cos(p * 0.45f) * 22f, 0f);
+            }
+
             Material[] flowerMats =
             {
                 MakeMat(HexColor(0xb46fd0), 0f, 0.15f),
@@ -1994,25 +2254,70 @@ namespace AiBA.Presentation
                 MakeMat(HexColor(0xf4f6f0), 0f, 0.15f)
             };
             var rng = new System.Random(5102026);
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 20; i++)
             {
                 float side = (i % 2 == 0) ? 1f : -1f;
-                float bx = side * (11.5f + (float)rng.NextDouble() * 8f);
-                float bz = -16f + (float)rng.NextDouble() * 24f;
-                var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                rock.name = $"AlpineBoulder_{i}";
+                float bx = side * (10.2f + (float)rng.NextDouble() * 9.5f);
+                float bz = -17f + (float)rng.NextDouble() * 26f;
+                var rock = new GameObject($"AlpineBoulder_{i}");
                 rock.transform.SetParent(customVenueRoot.transform, false);
-                rock.transform.position = new Vector3(bx, 0.32f, bz);
-                rock.transform.localScale = new Vector3(1.6f + (float)rng.NextDouble() * 1.4f, 0.72f, 1.3f + (float)rng.NextDouble() * 0.9f);
-                DestroyCollider(rock);
-                rock.GetComponent<Renderer>().sharedMaterial = boulderMat;
+                rock.transform.position = new Vector3(bx, 0.22f, bz);
+                rock.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                rock.transform.localScale = new Vector3(1.5f + (float)rng.NextDouble() * 1.6f, 0.55f + (float)rng.NextDouble() * 0.45f, 1.2f + (float)rng.NextDouble() * 1.1f);
+                rock.AddComponent<MeshFilter>().sharedMesh = (i % 2 == 0) ? rockMeshA : rockMeshB;
+                rock.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
             }
-            for (int i = 0; i < 72; i++)
+            // Low meadow shrubs behind baseline (matches web_flowercourt.png dark green bushes)
+            float[] shrubXs = { -11.5f, -7.8f, -3.6f, 3.8f, 8.2f, 11.8f };
+            for (int i = 0; i < shrubXs.Length; i++)
+            {
+                var sh = new GameObject($"MeadowShrub_{i}");
+                sh.transform.SetParent(customVenueRoot.transform, false);
+                sh.transform.position = new Vector3(shrubXs[i], 0.42f, -12.6f - (i % 2) * 1.6f);
+                sh.transform.localScale = new Vector3(1.6f, 0.95f, 1.2f);
+                sh.AddComponent<MeshFilter>().sharedMesh = rockMeshB;
+                sh.AddComponent<MeshRenderer>().sharedMaterial = shrubMat;
+            }
+            // 200+ wildflower clusters framing the grass court
+            for (int i = 0; i < 210; i++)
             {
                 float side = (i % 2 == 0) ? 1f : -1f;
-                float fx = side * (8.6f + (float)rng.NextDouble() * 11f);
-                float fz = -18f + (float)rng.NextDouble() * 28f;
-                CreateBox(customVenueRoot.transform, $"Wildflower_{i}", new Vector3(fx, 0.14f, fz), new Vector3(0.22f, 0.24f, 0.22f), flowerMats[i % flowerMats.Length]);
+                float fx = side * (8.2f + (float)rng.NextDouble() * 12.5f);
+                float fz = -19f + (float)rng.NextDouble() * 30f;
+                CreateBox(customVenueRoot.transform, $"Wildflower_{i}", new Vector3(fx, 0.10f, fz), new Vector3(0.14f, 0.16f, 0.14f), flowerMats[i % flowerMats.Length]);
+            }
+
+            // 5 Straw-hat alpine meadow spectators watching behind baseline (exact match to web_flowercourt.png!)
+            Material hatMat = MakeMat(HexColor(0xdcc89a), 0f, 0.12f);
+            Material skinMat = MakeMat(HexColor(0xd8b294), 0f, 0.18f);
+            Material jeansMat = MakeMat(HexColor(0x3a5278), 0f, 0.15f);
+            Material[] shirtMats =
+            {
+                MakeMat(HexColor(0xd8d4c4), 0f, 0.15f),
+                MakeMat(HexColor(0x8aa89c), 0f, 0.15f),
+                MakeMat(HexColor(0x526ea0), 0f, 0.15f),
+                MakeMat(HexColor(0x6ea0b8), 0f, 0.15f),
+                MakeMat(HexColor(0xe4d4b4), 0f, 0.15f)
+            };
+            var specSpots = new (float x, float z, bool hat)[]
+            {
+                (7.6f, -11.4f, true), (6.1f, -11.6f, false), (3.8f, -11.8f, false),
+                (-4.8f, -11.5f, true), (-6.6f, -11.6f, false)
+            };
+            for (int i = 0; i < specSpots.Length; i++)
+            {
+                var sp = specSpots[i];
+                var sRoot = new GameObject($"MeadowSpectator_{i}");
+                sRoot.transform.SetParent(customVenueRoot.transform, false);
+                sRoot.transform.position = new Vector3(sp.x, 0f, sp.z);
+                CreateBox(sRoot.transform, "Legs", new Vector3(0f, 0.42f, 0f), new Vector3(0.32f, 0.84f, 0.20f), jeansMat);
+                CreateBox(sRoot.transform, "Torso", new Vector3(0f, 1.12f, 0f), new Vector3(0.42f, 0.62f, 0.24f), shirtMats[i % shirtMats.Length]);
+                CreateBox(sRoot.transform, "Head", new Vector3(0f, 1.58f, 0f), new Vector3(0.24f, 0.26f, 0.24f), skinMat);
+                if (sp.hat)
+                {
+                    CreateBox(sRoot.transform, "HatBrim", new Vector3(0f, 1.72f, 0f), new Vector3(0.56f, 0.05f, 0.56f), hatMat);
+                    CreateBox(sRoot.transform, "HatCrown", new Vector3(0f, 1.80f, 0f), new Vector3(0.30f, 0.14f, 0.30f), hatMat);
+                }
             }
 
             // Two wooden alpine wind/prayer flag poles flanking the court
@@ -3493,19 +3798,26 @@ namespace AiBA.Presentation
             DestroyCollider(commsDish);
             commsDish.GetComponent<Renderer>().sharedMaterial = cabinWhite;
 
-            // Lunar Rover behind hoop right
+            // Lunar Rover behind hoop right (with twin seats & helical high-gain antenna)
             Vector3 rp = new Vector3(-4.2f, 0f, -15.2f);
-            CreateBox(customVenueRoot.transform, "RoverChassis", rp + Vector3.up * 0.55f, new Vector3(1.6f, 0.28f, 0.95f), goldFoil);
+            CreateBox(customVenueRoot.transform, "RoverChassis", rp + Vector3.up * 0.55f, new Vector3(1.65f, 0.24f, 0.98f), goldFoil);
+            CreateBox(customVenueRoot.transform, "RoverSeatL", rp + new Vector3(-0.22f, 0.88f, -0.18f), new Vector3(0.42f, 0.48f, 0.14f), cabinSilver);
+            CreateBox(customVenueRoot.transform, "RoverSeatR", rp + new Vector3(0.22f, 0.88f, -0.18f), new Vector3(0.42f, 0.48f, 0.14f), cabinSilver);
+            CreateBox(customVenueRoot.transform, "RoverAntennaMast", rp + new Vector3(0.62f, 1.05f, 0.28f), new Vector3(0.06f, 0.95f, 0.06f), cabinWhite);
             foreach (float wx in new[] { -0.62f, 0.62f })
                 foreach (float wz in new[] { -0.52f, 0.52f })
                     CreateBox(customVenueRoot.transform, $"RoverWheel_{wx}_{wz}", rp + new Vector3(wx, 0.28f, wz), new Vector3(0.42f, 0.42f, 0.22f), darkMetal);
 
-            // 7) Natural Faceted Basalt Boulders & Subtle Lunar Crystal Shards around perimeter
+            // 7) Sculpted Faceted Basalt Boulders (angular polyhedra, zero smooth spheres!) & Lunar Crystal Shards
+            Mesh lunarRockA = BuildJaggedRockMesh(1969);
+            Mesh lunarRockB = BuildJaggedRockMesh(2026);
+            venueMeshes.Add(lunarRockA);
+            venueMeshes.Add(lunarRockB);
             Material[] crystalMats =
             {
-                MakeEmissiveMat(HexColor(0x96eeff), HexColor(0x2da6dc) * 0.40f),
+                MakeEmissiveMat(HexColor(0x96eeff), HexColor(0x2da6dc) * 0.45f),
                 MakeEmissiveMat(HexColor(0xffe4aa), HexColor(0xd48e28) * 0.35f),
-                MakeEmissiveMat(HexColor(0xdff8f0), HexColor(0x4cc4a6) * 0.40f)
+                MakeEmissiveMat(HexColor(0xdff8f0), HexColor(0x4cc4a6) * 0.42f)
             };
             var boulderSpots = new (float x, float z, float s, bool hasCrystal)[]
             {
@@ -3519,14 +3831,13 @@ namespace AiBA.Presentation
             for (int i = 0; i < boulderSpots.Length; i++)
             {
                 var bs = boulderSpots[i];
-                var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                rock.name = $"BasaltBoulder_{i}";
+                var rock = new GameObject($"BasaltBoulder_{i}");
                 rock.transform.SetParent(customVenueRoot.transform, false);
-                rock.transform.position = new Vector3(bs.x, bs.s * 0.24f, bs.z);
+                rock.transform.position = new Vector3(bs.x, bs.s * 0.22f, bs.z);
                 rock.transform.rotation = Quaternion.Euler(14f * i, 37f * i, 11f * i);
-                rock.transform.localScale = new Vector3(bs.s * 1.1f, bs.s * 0.62f, bs.s * 0.88f);
-                DestroyCollider(rock);
-                rock.GetComponent<Renderer>().sharedMaterial = (i % 2 == 0) ? rockDarkMat : rockLightMat;
+                rock.transform.localScale = new Vector3(bs.s * 1.15f, bs.s * 0.65f, bs.s * 0.92f);
+                rock.AddComponent<MeshFilter>().sharedMesh = (i % 2 == 0) ? lunarRockA : lunarRockB;
+                rock.AddComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? rockDarkMat : rockLightMat;
 
                 if (bs.hasCrystal)
                 {

@@ -2,9 +2,9 @@ Shader "AiBA/WalkingCastleSky"
 {
     Properties
     {
-        _ZenithColor ("Zenith Color", Color) = (0.04, 0.12, 0.22, 1)
-        _MidColor ("Mid Color", Color) = (0.26, 0.44, 0.60, 1)
-        _HorizonColor ("Horizon Color", Color) = (0.74, 0.83, 0.87, 1)
+        _ZenithColor ("Zenith Color", Color) = (0.02, 0.05, 0.11, 1)
+        _MidColor ("Mid Color", Color) = (0.14, 0.27, 0.44, 1)
+        _HorizonColor ("Horizon Color", Color) = (0.76, 0.84, 0.89, 1)
     }
     SubShader
     {
@@ -69,18 +69,31 @@ Shader "AiBA/WalkingCastleSky"
                 float3 col = lerp(_HorizonColor.rgb, _MidColor.rgb, smoothstep(0.0, 0.24, y));
                 col = lerp(col, _ZenithColor.rgb, smoothstep(0.20, 0.72, y));
 
-                // Dramatic sunlit Ghibli cumulus cloud towers above the horizon (matching web_walkingcastle.png!)
-                if (d.y > 0.01 && d.y < 0.62)
+                // Dramatic sculpted Ghibli cumulus cloud towers with crisp sunlit gold edges & deep slate-violet undersides
+                if (d.y > 0.01 && d.y < 0.68)
                 {
                     float ang = atan2(d.x, -d.z);
-                    float2 cuv = float2(ang * 3.6 + 1.2, d.y * 5.8);
-                    float n = fbm(cuv + float2(_Time.y * 0.008, 0.0));
-                    float n2 = fbm(cuv * 2.1 + float2(4.2, -1.7));
-                    float shape = n * 0.72 + n2 * 0.28;
-                    float tower = smoothstep(0.42, 0.62, shape) * smoothstep(0.01, 0.08, d.y) * (1.0 - smoothstep(0.30, 0.58, d.y));
-                    float sunLit = saturate(0.28 + 0.72 * smoothstep(0.08, 0.34, d.y) + 0.35 * (n2 - 0.45));
-                    float3 cloudCol = lerp(float3(0.32, 0.41, 0.55), float3(0.95, 0.89, 0.78), sunLit);
-                    col = lerp(col, cloudCol, tower * 0.94);
+                    float2 cuv = float2(ang * 3.2 + 0.8, d.y * 5.2);
+                    float n = fbm(cuv + float2(_Time.y * 0.006, 0.0));
+                    float n2 = fbm(cuv * 2.4 + float2(4.2, -1.7));
+                    float shape = n * 0.68 + n2 * 0.32;
+                    float tower = smoothstep(0.45, 0.56, shape) * smoothstep(0.01, 0.06, d.y) * (1.0 - smoothstep(0.36, 0.64, d.y));
+                    float sunLit = saturate(0.18 + 0.82 * smoothstep(0.06, 0.32, d.y) + 0.55 * (n2 - 0.46));
+                    float3 cloudShadow = float3(0.24, 0.32, 0.46);
+                    float3 cloudGold = float3(0.96, 0.86, 0.70);
+                    float3 cloudCol = lerp(cloudShadow, cloudGold, sunLit);
+                    col = lerp(col, cloudCol, tower * 0.96);
+                }
+
+                // Crisp pinpoint twilight stars in the deep indigo zenith
+                if (d.y > 0.22)
+                {
+                    float2 suv = float2(atan2(d.x, -d.z) * 160.0, d.y * 320.0);
+                    float2 cell = floor(suv);
+                    float2 f = frac(suv) - 0.5;
+                    float dist = length(f);
+                    float st = step(0.9965, hash21(cell)) * smoothstep(0.32, 0.08, dist) * smoothstep(0.22, 0.48, d.y);
+                    col += float3(0.82, 0.88, 1.0) * st * 0.72;
                 }
 
                 return fixed4(col, 1.0);
