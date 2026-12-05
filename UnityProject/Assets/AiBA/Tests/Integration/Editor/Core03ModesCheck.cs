@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using AiBA.Bootstrap;
 using AiBA.Contracts;
 using AiBA.Gameplay;
@@ -16,6 +17,14 @@ namespace AiBA.Tests.Integration
     /// </summary>
     public static class Core03ModesCheck
     {
+        public static void VerifyContestTournamentOnly()
+        {
+            var origin = new CourtPoint { y = 2.52, z = -0.37 };
+            var seconds = (0.78 + (origin.z - (-7.25)) * 0.062) * 1.10;
+            VerifyContestTournament(new RackRushShotSettings(origin, seconds, 74, 95 * 1.13, 5.5 * 1.10));
+            Debug.Log("[AiBA][CORE-03] PASS complete three-point tournament and sudden-death rules");
+        }
+
         public static void Run()
         {
             var origin = new CourtPoint { y = 2.52, z = -0.37 };
@@ -24,6 +33,7 @@ namespace AiBA.Tests.Integration
 
             VerifySpeed100(shot);
             VerifyThreePointContest(shot);
+            VerifyContestTournament(shot);
             VerifyFreePractice(shot);
             VerifyPercentBattle(shot);
             VerifyPanoramic(shot);
@@ -486,6 +496,90 @@ namespace AiBA.Tests.Integration
             session.SetPhysicsProfile(CourtPhysicsModifiers.WinterSnow);
             session.SetMode(GameModeKind.RackRushSpeed100);
             Require(session.PhysicsProfile.VenueId == "christmasEve", "Mode switching retains the selected venue physics");
+        }
+
+        private static void VerifyContestTournament(RackRushShotSettings shot)
+        {
+            var tournament = new ContestTournamentSession(31005, ShotDifficulty.Normal);
+            tournament.Start("curry");
+            Require(tournament.SemifinalResults.Length is 2 or 3, "Contest bracket has two or three AI semifinalists");
+            Require(tournament.SemifinalResults.All(row => row.Opponent.Id != "curry" && row.Score >= 0 && row.Score <= 40),
+                "Contest semifinal opponents exclude the player and use 0..40 Web scoring");
+            tournament.CompleteRound(40);
+            Require(tournament.Stage == ContestTournamentStage.AdvanceToFinal && !string.IsNullOrEmpty(tournament.Finalist.Id),
+                "40-point player advances to the final against the best AI opponent");
+            Require(tournament.AdvanceToNextRound() && tournament.Stage == ContestTournamentStage.Final, "Contest enters final");
+            tournament.CompleteFinalRound(40, 39);
+            Require(tournament.Stage == ContestTournamentStage.Champion, "Contest final awards champion on higher score");
+
+            var tie = new ContestTournamentSession(31006, ShotDifficulty.Normal);
+            tie.Start("curry");
+            tie.CompleteRound(40);
+            Require(tie.AdvanceToNextRound(), "Tied contest test enters final");
+            tie.CompleteFinalRound(40, 40);
+            Require(tie.Stage == ContestTournamentStage.AdvanceToTiebreak, "Tied final opens sudden death");
+            Require(tie.AdvanceToNextRound() && tie.IsTieBreakRound, "Contest advances into sudden death round one");
+            var suddenDeath = new RackRushSession(shot, ShotDifficulty.Normal, 31006, GameModeKind.ThreePointContest);
+            suddenDeath.ConfigureContestTieBreak(true, tie.TiebreakDeepSpotIndex);
+            Require(suddenDeath.TryApply(new RackRushCommand { runId = 1, sequence = 1, tick = 0, kind = RackRushInput.Start }),
+                "Sudden death game starts through Rack Rush");
+            Require(suddenDeath.IsContestTieBreak && suddenDeath.IsContestDeepShot && suddenDeath.ContestAttemptLimit == 1 &&
+                suddenDeath.ActiveSpotIndex == tie.TiebreakDeepSpotIndex && suddenDeath.ShotIdealPower == 86,
+                "Sudden death uses one 3-point ball from the selected deep spot at Web ideal power");
+            long suddenSeq = 2;
+            Require(suddenDeath.CanShoot && suddenDeath.TryApply(new RackRushCommand
+            {
+                runId = 1, sequence = suddenSeq++, tick = suddenDeath.Current.tick, kind = RackRushInput.BeginCharge
+            }), "Sudden death accepts the deep-shot input");
+            while (suddenDeath.Charge01 < 0.86 && suddenDeath.AcceptsInput)
+                suddenDeath.Advance(1.0 / 60.0);
+            Require(suddenDeath.TryApply(new RackRushCommand
+            {
+                runId = 1, sequence = suddenSeq++, tick = suddenDeath.Current.tick, kind = RackRushInput.Release
+            }), "Sudden death releases the shot");
+            for (int tick = 0; tick < 600 && suddenDeath.Current.phase != RackRushPhase.Finished; tick++)
+                suddenDeath.Advance(1.0 / 60.0);
+            Require(suddenDeath.Current.phase == RackRushPhase.Finished && suddenDeath.Attempts == 1 &&
+                suddenDeath.Current.totalScore == 3, "One sudden-death deep-ball make ends the round with 3 points");
+            tie.CompleteTiebreak(true, false);
+            Require(tie.Stage == ContestTournamentStage.Champion, "Player-only sudden-death make wins immediately");
+
+            var tieLoss = new ContestTournamentSession(31009, ShotDifficulty.Normal);
+            tieLoss.Start("curry");
+            tieLoss.CompleteRound(40);
+            tieLoss.AdvanceToNextRound();
+            tieLoss.CompleteFinalRound(40, 40);
+            tieLoss.AdvanceToNextRound();
+            tieLoss.CompleteTiebreak(false, true);
+            Require(tieLoss.Stage == ContestTournamentStage.RunnerUp, "Opponent-only sudden-death make awards runner-up");
+
+            var extended = new ContestTournamentSession(31007, ShotDifficulty.Normal);
+            extended.Start("curry");
+            extended.CompleteRound(40);
+            extended.AdvanceToNextRound();
+            extended.CompleteFinalRound(40, 40);
+            for (int round = 1; round <= 3; round++)
+            {
+                Require(extended.AdvanceToNextRound() && extended.TiebreakRound == round, $"Sudden death round {round} starts");
+                if (round < 3)
+                {
+                    extended.CompleteTiebreak(true, true);
+                    Require(extended.Stage == ContestTournamentStage.AdvanceToTiebreak, $"Round {round} tie continues");
+                }
+                else
+                {
+                    extended.CompleteTiebreak(true, true);
+                    Require(extended.Stage == ContestTournamentStage.Champion && extended.WonByThreeTiebreaks,
+                        "Web rule awards the title after three tied sudden-death rounds");
+                }
+            }
+
+            var runnerUp = new ContestTournamentSession(31008, ShotDifficulty.Normal);
+            runnerUp.Start("curry");
+            runnerUp.CompleteRound(40);
+            runnerUp.AdvanceToNextRound();
+            runnerUp.CompleteFinalRound(39, 40);
+            Require(runnerUp.Stage == ContestTournamentStage.RunnerUp, "Contest final records the runner-up outcome");
         }
 
         private static void VerifyFreePractice(RackRushShotSettings shot)

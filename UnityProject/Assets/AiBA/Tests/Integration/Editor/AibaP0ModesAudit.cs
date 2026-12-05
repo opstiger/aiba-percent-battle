@@ -108,17 +108,52 @@ namespace AiBA.Tests.Integration
                 {
                     Require(driver.IsResultVisible, $"{mode} reaches result via commands");
                     if (mode == GameModeKind.ThreePointContest)
+                    {
                         Require(session.Attempts == 27, $"official Contest scene used {session.Attempts} balls");
+                        Require(session.Current.totalScore == 40, $"Contest semifinal reaches the 40-point maximum, got {session.Current.totalScore}");
+                        Require(driver.ContestTournament != null && driver.ContestTournament.Stage == ContestTournamentStage.AdvanceToFinal,
+                            "official TrainingGym semifinal advances top player into bracket final");
+                        Require(driver.AdvanceContestTournament(), "official TrainingGym advances to final");
+                        DriveContestRun(driver, commands, tiebreak: false);
+                        Require(driver.IsResultVisible && session.Attempts == 27, "official TrainingGym final completes 27-ball round");
+                        Debug.Log($"[AiBA][P0] contest final: player {driver.ContestTournament.FinalPlayerScore}, AI {driver.ContestTournament.FinalOpponentScore}, result {driver.ContestTournament.Stage}");
+                        int tiebreakGuard = 0;
+                        while (driver.ContestTournament.Stage == ContestTournamentStage.AdvanceToTiebreak && tiebreakGuard++ < 3)
+                        {
+                            Require(driver.AdvanceContestTournament(), "official TrainingGym starts sudden death");
+                            DriveContestRun(driver, commands, tiebreak: true);
+                            Require(driver.IsResultVisible && session.Attempts == 1, "sudden death resolves exactly one deep ball");
+                            Debug.Log($"[AiBA][P0] sudden death round {driver.ContestTournament.TiebreakRound}: player {driver.ContestTournament.LastTiebreakPlayerMade}, AI {driver.ContestTournament.LastTiebreakOpponentMade}, result {driver.ContestTournament.Stage}");
+                        }
+                        Require(driver.ContestTournament.Stage == ContestTournamentStage.Champion,
+                            $"40-point TrainingGym player becomes champion, got {driver.ContestTournament.Stage}");
+                        Debug.Log("[AiBA][P0] contest tournament champion flow PASS");
+                    }
                     if (mode == GameModeKind.PercentBattle)
                         Require(session.Current.totalScore >= 100 || session.OpponentScore >= 100, "Percent Battle reaches 100");
                     if (mode == GameModeKind.RackRushSpeed100)
                         Require(session.Completed && session.Current.totalScore >= 100, "Speed 100 reaches 100");
                     Debug.Log($"[AiBA][P0] {mode}: {session.Attempts} attempts, {session.Current.totalScore} PTS, opponent {session.OpponentScore}");
-                    driver.RetryInteractiveRun();
+                    if (mode == GameModeKind.ThreePointContest) driver.StartNewContestTournament();
+                    else driver.RetryInteractiveRun();
                     Require(session.Attempts == 0 && !driver.IsResultVisible, $"{mode} retry clears previous result");
                 }
                 driver.QuitToMenu();
                 Require(driver.IsInMenu, $"{mode} returns to the menu");
+            }
+        }
+
+        private static void DriveContestRun(TrainingGymRackRushDriver driver, RackRushCommandAdapter commands, bool tiebreak)
+        {
+            var session = driver.Session;
+            Require(session.ContestAttemptLimit == (tiebreak ? 1 : ClassicRackRush.ContestTotalBalls), "contest round has the expected attempt limit");
+            for (int tick = 0; tick < 12000 && !driver.IsResultVisible; tick++)
+            {
+                if (session.CanShoot) commands.RequestBeginCharge();
+                bool charging = session.Current.phase == AiBA.Contracts.RackRushPhase.Charging;
+                double ideal = tiebreak ? 86 : session.IsContestDeepShot ? 86 : 74;
+                if (charging && session.Charge01 >= ideal / 100.0) commands.RequestRelease();
+                driver.Advance(1.0 / 60);
             }
         }
 

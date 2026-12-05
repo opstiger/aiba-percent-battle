@@ -108,6 +108,8 @@ namespace AiBA.Gameplay
         private readonly ShotDifficulty difficulty;
         private readonly uint seed;
         private readonly GameModeKind mode;
+        private bool contestTieBreak;
+        private int contestTieBreakSpot = 5;
         private readonly IndoorShotLauncher launcher = new();
         private readonly List<ActiveShot> flights = new();
         private readonly List<RackRushLevelResult> levels = new();
@@ -170,6 +172,8 @@ namespace AiBA.Gameplay
         public bool SuperChanceOpen => mode == GameModeKind.PercentBattle && SuperStock > 0;
         public int ContestMoneyRackIndex { get; private set; }
         public bool IsContestDeepShot => mode == GameModeKind.ThreePointContest && ActiveSpotIndex >= ThreePointSpots.All.Length;
+        public bool IsContestTieBreak => mode == GameModeKind.ThreePointContest && contestTieBreak;
+        public int ContestAttemptLimit => IsContestTieBreak ? 1 : ContestTotalBalls;
         public double ShotIdealPower => ActiveIdealPower;
         public double ShotSweetZone => settings.SweetZone;
         public int LevelScore => levelScore;
@@ -220,6 +224,14 @@ namespace AiBA.Gameplay
             }
             if (mode == GameModeKind.PercentBattle)
                 TrySetBattleSpot(spotIndex);
+        }
+
+        public void ConfigureContestTieBreak(bool enabled, int deepSpotIndex)
+        {
+            if (mode != GameModeKind.ThreePointContest || (runId != 0 && !finished))
+                throw new InvalidOperationException("Contest tie-break settings can only change between tournament rounds.");
+            contestTieBreak = enabled;
+            contestTieBreakSpot = deepSpotIndex == 6 ? 6 : 5;
         }
 
         public bool TrySetBattleSpot(int spotIndex)
@@ -379,13 +391,13 @@ namespace AiBA.Gameplay
                 return;
             }
 
-            if (mode == GameModeKind.ThreePointContest && Attempts >= ContestTotalBalls)
+            if (mode == GameModeKind.ThreePointContest && Attempts >= ContestAttemptLimit)
             {
                 if (pending == null && flights.Count == 0) FinishSingleStageRun(passed: Score >= LevelTarget);
                 return;
             }
 
-            if (mode != GameModeKind.FreePractice && RemainingTicks == 0)
+            if (mode != GameModeKind.FreePractice && !IsContestTieBreak && RemainingTicks == 0)
             {
                 // The buzzer can arrive while the final shot is still in the release animation.
                 if (pending == null && flights.Count == 0)
@@ -481,7 +493,7 @@ namespace AiBA.Gameplay
             lastCommand = 1;
             lastEvent = 0;
             paused = finished = Completed = false;
-            ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
+            ActiveSpotIndex = mode != GameModeKind.ThreePointContest ? 2 : contestTieBreak ? contestTieBreakSpot : 0;
             if (mode == GameModeKind.ThreePointContest)
             {
                 // Isolate the round's rack draw from shot-physics random numbers.
@@ -519,12 +531,12 @@ namespace AiBA.Gameplay
             RemainingTicks = mode switch
             {
                 GameModeKind.RackRushSpeed100 => Speed100MaxTicks,
-                GameModeKind.ThreePointContest => ContestSeconds * TicksPerSecond,
+                GameModeKind.ThreePointContest => contestTieBreak ? int.MaxValue : ContestSeconds * TicksPerSecond,
                 GameModeKind.FreePractice => 60 * TicksPerSecond,
                 _ => Levels[index].Seconds * TicksPerSecond
             };
             levelScore = levelAttempts = levelMakes = 0;
-            RackStock = RackCapacity;
+            RackStock = contestTieBreak ? 1 : RackCapacity;
             refillAt = nextPickup = 0;
             between = charging = held = false;
             pending = null;
@@ -554,7 +566,7 @@ namespace AiBA.Gameplay
 
         private bool NextShotIsMoneyBall => mode switch
         {
-            GameModeKind.ThreePointContest => !IsContestDeepShot && (ActiveSpotIndex == ContestMoneyRackIndex || RackStock == 0),
+            GameModeKind.ThreePointContest => !contestTieBreak && !IsContestDeepShot && (ActiveSpotIndex == ContestMoneyRackIndex || RackStock == 0),
             GameModeKind.PercentBattle => ActiveSpotIndex >= 5,
             GameModeKind.FreePractice => false,
             _ => (levelAttempts + 1) % 5 == 0

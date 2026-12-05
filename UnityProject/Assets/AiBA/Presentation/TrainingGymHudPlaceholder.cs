@@ -124,6 +124,7 @@ namespace AiBA.Presentation
             int levelScore = session != null && !inMenu ? session.LevelScore : 0;
             int levelTarget = session != null && !inMenu && session.LevelTarget > 0 ? session.LevelTarget : 20;
             GameModeKind activeMode = session != null ? session.Mode : GameModeKind.RackRushClassic;
+            ContestTournamentSession tournament = liveDriver != null ? liveDriver.ContestTournament : null;
             if (isResult && activeMode == GameModeKind.LastShot && lastShotController != null && lastShotController.IsReplaying)
                 return;
             float timerSec = session != null && !inMenu
@@ -141,9 +142,10 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => AiBALocalization.T("mode.speed100"),
                     GameModeKind.PercentBattle => $"BATTLE · YOU {totalScore} : {session.OpponentScore} CPU",
-                    GameModeKind.ThreePointContest => session.IsContestDeepShot
-                        ? $"{AiBALocalization.T("mode.contest")} · DEEP BALL"
-                        : $"{AiBALocalization.T("mode.contest")} · {session.ActiveSpotIndex + 1}/5",
+                    GameModeKind.ThreePointContest => session.IsContestTieBreak
+                        ? $"{AiBALocalization.T("mode.contest")} · SUDDEN DEATH"
+                        : $"{AiBALocalization.T("mode.contest")} · {(tournament?.Stage == ContestTournamentStage.Final ? "FINAL" : "SEMIFINAL")}" +
+                          (session.IsContestDeepShot ? " · DEEP BALL" : $" · {session.ActiveSpotIndex + 1}/5"),
                     GameModeKind.FreePractice => AiBALocalization.T("mode.practice"),
                     GameModeKind.Panoramic => $"{AiBALocalization.T("mode.panoramic")} · {session.Panoramic.CurrentAngleDeg:+0;-0;0}°",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
@@ -155,8 +157,10 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => $"Race to {levelTarget} · 3/4 PTS",
                     GameModeKind.PercentBattle => $"{session.ActiveSpotLabel} · {session.ActiveBattleSpotPoints} PTS" + (session.SuperChanceOpen ? " · 10PT OPEN!" : ""),
-                    GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/{ClassicRackRush.ContestTotalBalls}"
-                        + (session.IsContestDeepShot ? " · 3 PTS" : session.ActiveSpotIndex == session.ContestMoneyRackIndex ? " · MONEY RACK" : ""),
+                    GameModeKind.ThreePointContest => session.IsContestTieBreak
+                        ? $"{session.ActiveSpotLabel} · {session.Attempts}/{session.ContestAttemptLimit} · 3 PTS"
+                        : $"{session.ActiveSpotLabel} · {session.Attempts}/{session.ContestAttemptLimit}"
+                          + (session.IsContestDeepShot ? " · 3 PTS" : session.ActiveSpotIndex == session.ContestMoneyRackIndex ? " · MONEY RACK" : ""),
                     GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
                     GameModeKind.Panoramic => $"{session.ActiveSpotLabel} · Gain {session.Panoramic.Gain:F1}x",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
@@ -164,7 +168,9 @@ namespace AiBA.Presentation
                         : "5v5 Clutch Play",
                     _ => $"Level {levelScore} / {levelTarget}"
                 };
-                string timerText = (activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.Panoramic)
+                string timerText = activeMode == GameModeKind.ThreePointContest && session.IsContestTieBreak
+                    ? "SUDDEN"
+                    : (activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.Panoramic)
                     ? "FREE"
                     : (activeMode == GameModeKind.LastShot && lastShotController != null && lastShotController.Session != null
                         ? $"{lastShotController.RemainingClockSeconds:F2}"
@@ -393,7 +399,7 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => "Race to 100 PTS · 3/4 PTS per shot",
                     GameModeKind.PercentBattle => "First to 100 PTS vs AI · 3/5/10 PT spots",
-                    GameModeKind.ThreePointContest => "70s · 5 racks + 2 deep balls · 27 shots",
+                    GameModeKind.ThreePointContest => "70s · 27 shots · top 2 advance · final + sudden death",
                     GameModeKind.FreePractice => "No timer · Switch all 5 three-point spots",
                     GameModeKind.Panoramic => "360° 3PT Arc · iOS CoreMotion Gyro + Slider",
                     GameModeKind.LastShot => "5v5 Clutch Moments · Finals / G7 / Corner / T-Mac 35s",
@@ -451,6 +457,8 @@ namespace AiBA.Presentation
                         {
                             lastShotController?.StopAndClear();
                         }
+                        if (activeMode == GameModeKind.ThreePointContest && rosterSwitcher != null)
+                            liveDriver.SetContestPlayerId(rosterSwitcher.ActivePlayerId);
                         liveDriver.StartInteractiveRun();
                     },
                     profile.pendingRetryCount > 0 && PersistenceLeaderboardBridge.LocalWorkerUrl != null
@@ -481,7 +489,7 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
                     GameModeKind.PercentBattle => passed ? "BATTLE VICTORY!" : "CPU REACHED 100",
-                    GameModeKind.ThreePointContest => "CONTEST ROUND COMPLETE",
+                    GameModeKind.ThreePointContest => tournament != null ? tournament.ResultTitle : "CONTEST ROUND COMPLETE",
                     GameModeKind.LastShot => passed ? "GAME WINNER!" :
                         lastShotController != null && lastShotController.PassWasIntercepted ? "PASS INTERCEPTED" :
                         lastShotController != null && lastShotController.Phase == LastShotPhase.Overtime
@@ -502,7 +510,9 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => $"Score: {totalScore} PTS · Time: {session.ElapsedTicks / 60f:F1}s",
                     GameModeKind.PercentBattle => $"Final Score: YOU {totalScore} : {session.OpponentScore} CPU ({session.ElapsedTicks / 60f:F1}s)",
-                    GameModeKind.ThreePointContest => $"Score: {totalScore} / {ClassicRackRush.ContestMaxPoints} PTS",
+                    GameModeKind.ThreePointContest => tournament != null
+                        ? $"{tournament.ResultSummary}\nThis round: {totalScore} / {(session.IsContestTieBreak ? 3 : ClassicRackRush.ContestMaxPoints)} PTS"
+                        : $"Score: {totalScore} / {ClassicRackRush.ContestMaxPoints} PTS",
                     GameModeKind.LastShot => lastShotController != null
                         ? $"Final Score: {lastShotController.HomeScore} : {lastShotController.AwayScore} · {lastShotController.RemainingClockSeconds:F2}s"
                         : "Last Shot complete",
@@ -523,12 +533,25 @@ namespace AiBA.Presentation
                 {
                     buttons.Add(("Retry Score Sync", liveDriver.RetryScoreSync));
                 }
-                buttons.Add(("Retry Run", () =>
+                if (activeMode == GameModeKind.ThreePointContest && tournament != null)
                 {
-                    replayBridge?.CancelExport();
-                    if (isLastShot) replayBridge?.PrepareForModeWithoutRackRushReplay();
-                    liveDriver.RetryInteractiveRun();
-                }));
+                    if (tournament.Stage == ContestTournamentStage.AdvanceToFinal)
+                        buttons.Insert(0, ("Start Final", () => liveDriver.AdvanceContestTournament()));
+                    else if (tournament.Stage == ContestTournamentStage.AdvanceToTiebreak)
+                        buttons.Insert(0, ("Start Sudden Death", () => liveDriver.AdvanceContestTournament()));
+                    else if (tournament.Stage == ContestTournamentStage.Champion || tournament.Stage == ContestTournamentStage.RunnerUp ||
+                             tournament.Stage == ContestTournamentStage.Eliminated)
+                        buttons.Insert(0, ("New Tournament", () => liveDriver.StartNewContestTournament()));
+                }
+                else
+                {
+                    buttons.Add(("Retry Run", () =>
+                    {
+                        replayBridge?.CancelExport();
+                        if (isLastShot) replayBridge?.PrepareForModeWithoutRackRushReplay();
+                        liveDriver.RetryInteractiveRun();
+                    }));
+                }
                 buttons.Add(("Back to Menu", () => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
                 DrawModalCard(safeGui, scale, title, summary, btnStyle, buttons.ToArray());
             }
