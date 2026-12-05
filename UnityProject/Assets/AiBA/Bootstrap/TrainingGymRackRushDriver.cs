@@ -31,6 +31,7 @@ namespace AiBA.Bootstrap
             GetComponent<SandboxScoreSync>()?.RetryNow();
         }
         private readonly List<RackRushFlightPose> flightPoses = new();
+        private MaterialPropertyBlock deepBallTint;
         private readonly List<Transform> extraFlightBalls = new();
         private readonly Dictionary<int, Vector3> releaseOffsets = new();
         private readonly HotHandAndHeroMoments hotHand = new();
@@ -339,10 +340,33 @@ namespace AiBA.Bootstrap
             presenter.TryApplyNotice(notice);
         }
 
+        private void SyncContestBallTint(GameObject ball, bool deep)
+        {
+            var renderer = ball.GetComponent<Renderer>();
+            if (renderer == null) return;
+            if (!deep)
+            {
+                if (renderer.HasPropertyBlock()) renderer.SetPropertyBlock(null);
+                return;
+            }
+
+            if (deepBallTint == null)
+            {
+                deepBallTint = new MaterialPropertyBlock();
+                var green = new Color(.40f, .88f, .54f);
+                deepBallTint.SetColor("_Color", green);
+                deepBallTint.SetColor("_BaseColor", green);
+            }
+            renderer.SetPropertyBlock(deepBallTint);
+        }
+
         private void SyncBalls()
         {
             if (heldBallVisual != null)
+            {
                 heldBallVisual.SetActive(session.HasHeldBall || session.ReleasePending);
+                SyncContestBallTint(heldBallVisual, session.IsContestDeepShot);
+            }
 
             var template = presenter.FlightBallTransform;
             if (template == null) return;
@@ -370,6 +394,8 @@ namespace AiBA.Bootstrap
                     if (progress >= 1) releaseOffsets.Remove(pose.ShotId);
                 }
                 flight.position = position;
+                SyncContestBallTint(flight.gameObject, session.Mode == GameModeKind.ThreePointContest &&
+                    ClassicRackRush.IsContestDeepBall(pose.ShotId));
                 flight.gameObject.SetActive(true);
             }
 

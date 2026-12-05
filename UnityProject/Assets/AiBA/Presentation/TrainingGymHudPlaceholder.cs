@@ -141,7 +141,9 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => AiBALocalization.T("mode.speed100"),
                     GameModeKind.PercentBattle => $"BATTLE · YOU {totalScore} : {session.OpponentScore} CPU",
-                    GameModeKind.ThreePointContest => $"{AiBALocalization.T("mode.contest")} · {session.ActiveSpotIndex + 1}/5",
+                    GameModeKind.ThreePointContest => session.IsContestDeepShot
+                        ? $"{AiBALocalization.T("mode.contest")} · DEEP BALL"
+                        : $"{AiBALocalization.T("mode.contest")} · {session.ActiveSpotIndex + 1}/5",
                     GameModeKind.FreePractice => AiBALocalization.T("mode.practice"),
                     GameModeKind.Panoramic => $"{AiBALocalization.T("mode.panoramic")} · {session.Panoramic.CurrentAngleDeg:+0;-0;0}°",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
@@ -153,7 +155,8 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => $"Race to {levelTarget} · 3/4 PTS",
                     GameModeKind.PercentBattle => $"{session.ActiveSpotLabel} · {session.ActiveBattleSpotPoints} PTS" + (session.SuperChanceOpen ? " · 10PT OPEN!" : ""),
-                    GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/25",
+                    GameModeKind.ThreePointContest => $"{session.ActiveSpotLabel} · {session.Attempts}/{ClassicRackRush.ContestTotalBalls}"
+                        + (session.IsContestDeepShot ? " · 3 PTS" : session.ActiveSpotIndex == session.ContestMoneyRackIndex ? " · MONEY RACK" : ""),
                     GameModeKind.FreePractice => $"{session.ActiveSpotLabel} · Streak {session.CurrentStreak}",
                     GameModeKind.Panoramic => $"{session.ActiveSpotLabel} · Gain {session.Panoramic.Gain:F1}x",
                     GameModeKind.LastShot => lastShotController != null && lastShotController.Session != null
@@ -318,6 +321,12 @@ namespace AiBA.Presentation
                     GUI.color = new Color(0.22f, 0.85f, 0.42f, 0.55f);
                     float sweetStart = isLastShot ? 0.665f : 0.68f;
                     float sweetWidth = isLastShot ? 0.15f : 0.12f;
+                    if (activeMode == GameModeKind.ThreePointContest)
+                    {
+                        sweetStart = Mathf.Clamp01((float)((session.ShotIdealPower - session.ShotSweetZone) / 100));
+                        float sweetEnd = Mathf.Clamp01((float)((session.ShotIdealPower + session.ShotSweetZone) / 100));
+                        sweetWidth = sweetEnd - sweetStart;
+                    }
                     GUI.DrawTexture(new Rect(barX + barW * sweetStart, barY + 2f, barW * sweetWidth, barH - 4f), Texture2D.whiteTexture);
                     GUI.color = charging ? new Color(1f, 0.68f, 0.15f, 0.95f) : new Color(0.4f, 0.72f, 1f, 0.75f);
                     GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (barW - 4f) * power01, barH - 4f), Texture2D.whiteTexture);
@@ -384,7 +393,7 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => "Race to 100 PTS · 3/4 PTS per shot",
                     GameModeKind.PercentBattle => "First to 100 PTS vs AI · 3/5/10 PT spots",
-                    GameModeKind.ThreePointContest => "70s · 5 Spots × 5 Balls · 1/2 PTS",
+                    GameModeKind.ThreePointContest => "70s · 5 racks + 2 deep balls · 27 shots",
                     GameModeKind.FreePractice => "No timer · Switch all 5 three-point spots",
                     GameModeKind.Panoramic => "360° 3PT Arc · iOS CoreMotion Gyro + Slider",
                     GameModeKind.LastShot => "5v5 Clutch Moments · Finals / G7 / Corner / T-Mac 35s",
@@ -472,7 +481,7 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
                     GameModeKind.PercentBattle => passed ? "BATTLE VICTORY!" : "CPU REACHED 100",
-                    GameModeKind.ThreePointContest => passed ? "CONTEST WINNER" : "CONTEST COMPLETE",
+                    GameModeKind.ThreePointContest => "CONTEST ROUND COMPLETE",
                     GameModeKind.LastShot => passed ? "GAME WINNER!" :
                         lastShotController != null && lastShotController.PassWasIntercepted ? "PASS INTERCEPTED" :
                         lastShotController != null && lastShotController.Phase == LastShotPhase.Overtime
@@ -493,7 +502,7 @@ namespace AiBA.Presentation
                 {
                     GameModeKind.RackRushSpeed100 => $"Score: {totalScore} PTS · Time: {session.ElapsedTicks / 60f:F1}s",
                     GameModeKind.PercentBattle => $"Final Score: YOU {totalScore} : {session.OpponentScore} CPU ({session.ElapsedTicks / 60f:F1}s)",
-                    GameModeKind.ThreePointContest => $"Score: {totalScore} / 34 PTS (Target {levelTarget})",
+                    GameModeKind.ThreePointContest => $"Score: {totalScore} / {ClassicRackRush.ContestMaxPoints} PTS",
                     GameModeKind.LastShot => lastShotController != null
                         ? $"Final Score: {lastShotController.HomeScore} : {lastShotController.AwayScore} · {lastShotController.RemainingClockSeconds:F2}s"
                         : "Last Shot complete",

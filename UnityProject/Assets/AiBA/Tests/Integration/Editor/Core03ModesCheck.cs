@@ -443,39 +443,49 @@ namespace AiBA.Tests.Integration
             Require(session.ActiveSpotIndex == 0, $"Contest expected start at Spot 0, got {session.ActiveSpotIndex}");
 
             long seq = 2;
-            int maxSpotSeen = 0;
+            int[] expectedSpots = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 5, 2, 2, 2, 2, 2, 6, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4 };
             bool sawOnePt = false;
             bool sawTwoPt = false;
+            int deepMakes = 0;
             session.NoticePublished += n =>
             {
                 if (n.kind == RackRushEvent.ShotResolved && n.made)
                 {
                     if (n.points == 1) sawOnePt = true;
                     if (n.points == 2) sawTwoPt = true;
+                    if (n.points == 3) deepMakes++;
                 }
             };
 
             for (int guard = 0; guard < 5000 && session.Current.phase != RackRushPhase.Finished; guard++)
             {
-                if (session.ActiveSpotIndex > maxSpotSeen) maxSpotSeen = session.ActiveSpotIndex;
                 if (session.CanShoot)
                 {
+                    Require(session.ActiveSpotIndex == expectedSpots[session.Attempts], "Contest follows the frozen five racks and two deep spots");
+                    bool deep = session.Attempts == 10 || session.Attempts == 16;
+                    Require(session.IsContestDeepShot == deep && session.ShotIdealPower == (deep ? 86 : 74),
+                        "Contest uses the deep-ball ideal power at the deep spot");
+                    bool expectedMoney = !deep && (session.ActiveSpotIndex == session.ContestMoneyRackIndex || session.RackStock == 0);
+                    Require(session.IsMoneyBallInHand == expectedMoney, "Only the last normal rack ball or the full money rack is worth two");
                     session.TryApply(new RackRushCommand { runId = 1, sequence = seq++, tick = session.Current.tick, kind = RackRushInput.BeginCharge });
-                    while (session.Charge01 < 0.74 && session.AcceptsInput && session.Current.phase == RackRushPhase.Charging)
+                    while (session.Charge01 < session.ShotIdealPower / 100 && session.AcceptsInput && session.Current.phase == RackRushPhase.Charging)
                         session.Advance(1.0 / 60.0);
                     session.TryApply(new RackRushCommand { runId = 1, sequence = seq++, tick = session.Current.tick, kind = RackRushInput.Release });
                 }
                 session.Advance(1.0 / 60.0);
             }
 
-            Require(session.Current.phase == RackRushPhase.Finished, "Contest must finish after 25 balls or 70s");
-            Require(session.Attempts == 25, $"Contest expected 25 attempts, got {session.Attempts}");
-            Require(maxSpotSeen == 4, $"Contest expected to visit all 5 spots (0..4), maxSeen={maxSpotSeen}");
-            Require(sawOnePt && sawTwoPt, $"Contest expected both 1-pt and 2-pt moneyball makes (1pt={sawOnePt}, 2pt={sawTwoPt})");
-            Require(session.Current.totalScore > 0 && session.Current.totalScore <= 34, $"Contest score out of 1..34 range: {session.Current.totalScore}");
+            Require(session.Current.phase == RackRushPhase.Finished, "Contest finishes after 27 balls or 70s");
+            Require(session.Attempts == 27, $"Contest expected 27 attempts, got {session.Attempts}");
+            Require(sawOnePt && sawTwoPt && deepMakes > 0, "Contest verifies 1-point, 2-point and 3-point makes");
+            Require(session.Current.totalScore > 0 && session.Current.totalScore <= 40, $"Contest score out of 1..40 range: {session.Current.totalScore}");
 
             Require(session.TryApply(new RackRushCommand { runId = 2, sequence = 1, tick = 0, kind = RackRushInput.Retry }), "Contest retry");
             Require(session.ActiveSpotIndex == 0 && session.Current.totalScore == 0 && session.Attempts == 0, "Contest retry reset to Spot 0");
+
+            session.SetPhysicsProfile(CourtPhysicsModifiers.WinterSnow);
+            session.SetMode(GameModeKind.RackRushSpeed100);
+            Require(session.PhysicsProfile.VenueId == "christmasEve", "Mode switching retains the selected venue physics");
         }
 
         private static void VerifyFreePractice(RackRushShotSettings shot)

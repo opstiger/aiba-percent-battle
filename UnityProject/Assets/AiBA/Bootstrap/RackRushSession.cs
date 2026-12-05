@@ -29,7 +29,9 @@ namespace AiBA.Bootstrap
             if (match.Mode == mode) return;
             active = false;
             pendingTicks = 0;
+            var physics = match.PhysicsProfile;
             match = new ClassicRackRush(settings, difficulty, seed, mode);
+            match.SetPhysicsProfile(physics);
         }
 
         public event Action<RackRushSnapshot> SnapshotPublished;
@@ -39,6 +41,10 @@ namespace AiBA.Bootstrap
         public int ElapsedTicks => match.ElapsedTicks;
         public int ActiveSpotIndex => match.ActiveSpotIndex;
         public string ActiveSpotLabel => match.ActiveSpotLabel;
+        public int ContestMoneyRackIndex => match.ContestMoneyRackIndex;
+        public bool IsContestDeepShot => match.IsContestDeepShot;
+        public double ShotIdealPower => match.ShotIdealPower;
+        public double ShotSweetZone => match.ShotSweetZone;
         public CourtPoint CurrentShooterOrigin => match.CurrentShooterOrigin;
         public PanoramicArcController Panoramic => match.Panoramic;
         public VenuePhysicsProfile PhysicsProfile => match.PhysicsProfile;

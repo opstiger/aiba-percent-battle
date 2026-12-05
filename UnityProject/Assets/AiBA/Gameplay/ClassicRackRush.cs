@@ -86,8 +86,10 @@ namespace AiBA.Gameplay
         private const int Speed100Target = 100;
         private const int Speed100MaxTicks = 300 * TicksPerSecond;
         private const int ContestSeconds = 70;
-        private const int ContestTotalBalls = 25;
-        private const int ContestMoneyRack = 3;
+        public const int ContestTotalBalls = 27;
+        public const int ContestMaxPoints = 40;
+        private const int ContestLeftDeepAttempt = 10;
+        private const int ContestRightDeepAttempt = 16;
         private const int BattleTarget = 100;
         private const int BattleReloadTicks = 10 * TicksPerSecond;
         private const int SuperStreakMax = 2;
@@ -155,7 +157,9 @@ namespace AiBA.Gameplay
         public void SetPhysicsProfile(VenuePhysicsProfile profile) => physicsProfile = profile;
         public string ActiveSpotLabel => mode == GameModeKind.PercentBattle
             ? PercentBattleSpots.Get(ActiveSpotIndex).Label
-            : (mode == GameModeKind.Panoramic ? panoramic.ZoneLabel() : ThreePointSpots.LabelFor(ActiveSpotIndex));
+            : mode == GameModeKind.Panoramic ? panoramic.ZoneLabel()
+            : IsContestDeepShot ? (ActiveSpotIndex == 5 ? "Left Deep" : "Right Deep")
+            : ThreePointSpots.LabelFor(ActiveSpotIndex);
         public int ActiveBattleSpotPoints => mode == GameModeKind.PercentBattle
             ? PercentBattleSpots.Get(ActiveSpotIndex).Points
             : 3;
@@ -164,7 +168,10 @@ namespace AiBA.Gameplay
         public int SuperStock { get; private set; }
         public int SuperStreak { get; private set; }
         public bool SuperChanceOpen => mode == GameModeKind.PercentBattle && SuperStock > 0;
-        public int ContestMoneyRackIndex => ContestMoneyRack;
+        public int ContestMoneyRackIndex { get; private set; }
+        public bool IsContestDeepShot => mode == GameModeKind.ThreePointContest && ActiveSpotIndex >= ThreePointSpots.All.Length;
+        public double ShotIdealPower => ActiveIdealPower;
+        public double ShotSweetZone => settings.SweetZone;
         public int LevelScore => levelScore;
         public int LevelTarget => runId == 0 ? 0 : mode switch
         {
@@ -242,13 +249,12 @@ namespace AiBA.Gameplay
         public CourtPoint CurrentShooterOrigin => ActiveOrigin;
 
         private CourtPoint ActiveOrigin =>
-            mode == GameModeKind.PercentBattle
+            mode == GameModeKind.PercentBattle || IsContestDeepShot
                 ? PercentBattleSpots.Get(ActiveSpotIndex).Origin
-                : (mode == GameModeKind.Panoramic
-                    ? panoramic.CurrentOrigin()
-                    : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
-                        ? ThreePointSpots.Get(ActiveSpotIndex).Origin
-                        : settings.Origin));
+                : mode == GameModeKind.Panoramic ? panoramic.CurrentOrigin()
+                : mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                    ? ThreePointSpots.Get(ActiveSpotIndex).Origin
+                    : settings.Origin;
 
         private double ActiveFlightSeconds =>
             (mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
@@ -257,7 +263,7 @@ namespace AiBA.Gameplay
 
         private double ActiveIdealPower =>
             physicsProfile.EffectiveIdealPower(
-                mode == GameModeKind.PercentBattle
+                mode == GameModeKind.PercentBattle || IsContestDeepShot
                     ? PercentBattleSpots.Get(ActiveSpotIndex).IdealPower
                     : settings.IdealPower,
                 0.5, false);
@@ -410,8 +416,8 @@ namespace AiBA.Gameplay
                 {
                     if (RackStock == 0)
                     {
-                        ActiveSpotIndex = Math.Min(ThreePointSpots.All.Length - 1, Attempts / RackCapacity);
-                        RackStock = RackCapacity;
+                        ActiveSpotIndex = ContestSpotAt(Attempts);
+                        RackStock = IsContestDeepShot ? 1 : RackCapacity;
                     }
                     TakeBall();
                 }
@@ -476,6 +482,12 @@ namespace AiBA.Gameplay
             lastEvent = 0;
             paused = finished = Completed = false;
             ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
+            if (mode == GameModeKind.ThreePointContest)
+            {
+                // Isolate the round's rack draw from shot-physics random numbers.
+                var contestRandom = new ShotRandom(seed ^ unchecked((uint)id) ^ 0xA24BAED5u);
+                ContestMoneyRackIndex = (int)(contestRandom.Roll() * ThreePointSpots.All.Length);
+            }
             OpponentScore = 0;
             OpponentSpotIndex = 4;
             SuperStock = 0;
@@ -528,9 +540,21 @@ namespace AiBA.Gameplay
             Publish(RackRushEvent.BallReady, shotId, ActiveOrigin);
         }
 
+        private static int ContestSpotAt(int attempts)
+        {
+            if (attempts == ContestLeftDeepAttempt) return 5;
+            if (attempts == ContestRightDeepAttempt) return 6;
+
+            int deepBallsTaken = attempts < ContestLeftDeepAttempt ? 0 : attempts < ContestRightDeepAttempt ? 1 : 2;
+            return (attempts - deepBallsTaken) / RackCapacity;
+        }
+
+        public static bool IsContestDeepBall(int shotId) =>
+            shotId == ContestLeftDeepAttempt + 1 || shotId == ContestRightDeepAttempt + 1;
+
         private bool NextShotIsMoneyBall => mode switch
         {
-            GameModeKind.ThreePointContest => ActiveSpotIndex == ContestMoneyRack || (Attempts % RackCapacity) == (RackCapacity - 1),
+            GameModeKind.ThreePointContest => !IsContestDeepShot && (ActiveSpotIndex == ContestMoneyRackIndex || RackStock == 0),
             GameModeKind.PercentBattle => ActiveSpotIndex >= 5,
             GameModeKind.FreePractice => false,
             _ => (levelAttempts + 1) % 5 == 0
@@ -542,7 +566,7 @@ namespace AiBA.Gameplay
             {
                 GameModeKind.RackRushSpeed100 => NextShotIsMoneyBall ? 4 : 3,
                 GameModeKind.PercentBattle => PercentBattleSpots.Get(ActiveSpotIndex).Points,
-                GameModeKind.ThreePointContest => NextShotIsMoneyBall ? 2 : 1,
+                GameModeKind.ThreePointContest => IsContestDeepShot ? 3 : NextShotIsMoneyBall ? 2 : 1,
                 GameModeKind.FreePractice => 1,
                 _ => (NextShotIsMoneyBall ? 3 : 2) + (RemainingTicks <= 10 * TicksPerSecond ? 1 : 0)
             };
