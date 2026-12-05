@@ -3641,6 +3641,15 @@ namespace AiBA.Presentation
             customVenueRoot = new GameObject("Venue_LunarCrater_1To1");
             customVenueRoot.transform.SetParent(transform, false);
 
+            // A+ Pipeline: Prefer lossless Web-extracted Prefab (168 meshes, 85,388 verts, 44,940 tris, 100% Gate 1+2 parity)
+            var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/lunarCrater/lunarCrater_APlus");
+            if (aPlusPrefab != null)
+            {
+                var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
+                inst.name = "LunarCrater_APlus_Lossless";
+                return;
+            }
+
             // 1) Vacuum Starfield & Low-Angle Sun Corona Sky Dome
             Shader starShader = Resources.Load<Shader>("AiBA/Shaders/LunarStarfield") ?? Shader.Find("AiBA/LunarStarfield");
             if (starShader != null)
