@@ -17,6 +17,8 @@ namespace AiBA.Bootstrap
         private RackRushCommandAdapter commands;
         private RackRushScenePresenter presenter;
         private RackRushSession session;
+        private ILastShotLiveController lastShotController;
+        private bool lastShotPaused;
         private string runRecordKey;
         private bool resultSaved;
         private int startTick;
@@ -36,11 +38,19 @@ namespace AiBA.Bootstrap
         private float heroBannerRemaining;
 
         public RackRushSession Session => session;
+        public ILastShotLiveController LastShotController => lastShotController;
         public HotHandAndHeroMoments HotHand => hotHand;
         public string HeroBannerText => heroBannerRemaining > 0f ? heroBannerText : string.Empty;
         public GameModeKind SelectedMode => session != null ? session.Mode : GameModeKind.RackRushClassic;
         public bool IsInMenu { get; private set; } = true;
-        public bool IsResultVisible => !IsInMenu && session.Current.phase == RackRushPhase.Finished;
+        public bool IsLastShotPaused => lastShotPaused;
+        public bool IsGameplayPaused => SelectedMode == GameModeKind.LastShot ? lastShotPaused : session != null && session.Current.paused;
+        public bool CanAcceptMotionInput => !IsInMenu && !IsResultVisible && !IsGameplayPaused &&
+            (SelectedMode == GameModeKind.LastShot ? lastShotController != null && lastShotController.IsActive : session != null && session.AcceptsInput);
+        public bool CanCaptureReplayCamera => SelectedMode != GameModeKind.LastShot && CanAcceptMotionInput;
+        public bool IsResultVisible => !IsInMenu && (SelectedMode == GameModeKind.LastShot
+            ? lastShotController != null && lastShotController.IsFinished
+            : session != null && session.Current.phase == RackRushPhase.Finished);
 
         public void SelectMode(GameModeKind mode)
         {
@@ -77,6 +87,7 @@ namespace AiBA.Bootstrap
         {
             commands = GetComponent<RackRushCommandAdapter>();
             presenter = GetComponent<RackRushScenePresenter>();
+            lastShotController = FindLastShotController();
 
             // The frozen indoor Classic sample at the top of the key uses Curry on Normal.
             var origin = new CourtPoint { y = 2.52, z = -.37 };
@@ -105,6 +116,7 @@ namespace AiBA.Bootstrap
         {
             if (commands != null) commands.CommandEmitted -= HandleCommand;
             RestoreSleepTimeout();
+            if (lastShotController != null) lastShotController.StopAndClear();
             session.Leave();
             IsInMenu = true;
             if (commands != null) commands.SyncClockTick(0, false, false);
@@ -123,6 +135,16 @@ namespace AiBA.Bootstrap
 
         public void RetryInteractiveRun()
         {
+            if (SelectedMode == GameModeKind.LastShot)
+            {
+                lastShotController ??= FindLastShotController();
+                if (lastShotController == null) return;
+                lastShotController.BeginPractice(lastShotController.ChallengeIndex);
+                lastShotPaused = false;
+                IsInMenu = false;
+                commands.SyncClockTick(commands.CurrentTick, true, false);
+                return;
+            }
             if (session.Current.runId == 0) StartInteractiveRun();
             else commands.RequestRetry(presenter.ActiveRunId + 1);
         }
@@ -130,6 +152,8 @@ namespace AiBA.Bootstrap
         public void QuitToMenu()
         {
             RestoreSleepTimeout();
+            lastShotController?.StopAndClear();
+            lastShotPaused = false;
             session.Leave();
             IsInMenu = true;
             commands.SyncClockTick(session.Current.tick, false, false);
@@ -140,6 +164,15 @@ namespace AiBA.Bootstrap
         {
             if (heroBannerRemaining > 0f)
                 heroBannerRemaining = Mathf.Max(0f, heroBannerRemaining - (float)elapsedSeconds);
+            if (SelectedMode == GameModeKind.LastShot)
+            {
+                if (IsResultVisible)
+                {
+                    RestoreSleepTimeout();
+                    commands.SyncClockTick(commands.CurrentTick, false, false);
+                }
+                return; // LastShotLiveController advances its own rules clock.
+            }
             if (IsInMenu || IsResultVisible) return;
             session.Advance(elapsedSeconds);
             SyncBalls();
@@ -147,6 +180,50 @@ namespace AiBA.Bootstrap
 
         private void HandleCommand(RackRushCommand command)
         {
+            if (SelectedMode == GameModeKind.LastShot)
+            {
+                lastShotController ??= FindLastShotController();
+                if (lastShotController == null)
+                {
+                    commands.SyncClockTick(command.tick, false, false);
+                    return;
+                }
+                switch (command.kind)
+                {
+                    case RackRushInput.Start:
+                        if (!lastShotController.IsActive) lastShotController.BeginDailyChallenge();
+                        IsInMenu = false;
+                        lastShotPaused = false;
+                        break;
+                    case RackRushInput.Retry:
+                        lastShotController.BeginPractice(lastShotController.ChallengeIndex);
+                        IsInMenu = false;
+                        lastShotPaused = false;
+                        break;
+                    case RackRushInput.BeginCharge:
+                        lastShotController.OnChargePressed();
+                        if (lastShotController.Phase != LastShotPhase.CatchAndShoot || !IsLastShotCharging())
+                            commands.RequestCancelCharge();
+                        break;
+                    case RackRushInput.Release:
+                        lastShotController.OnChargeReleased();
+                        break;
+                    case RackRushInput.CancelCharge:
+                        lastShotController.OnChargeCancelled();
+                        break;
+                    case RackRushInput.Pause:
+                        lastShotController.OnChargeCancelled();
+                        lastShotController.SetPaused(true);
+                        lastShotPaused = true;
+                        break;
+                    case RackRushInput.Resume:
+                        lastShotController.SetPaused(false);
+                        lastShotPaused = false;
+                        break;
+                }
+                commands.SyncClockTick(command.tick, !IsInMenu && !lastShotController.IsFinished, lastShotPaused);
+                return;
+            }
             if (session.TryApply(command))
             {
                 IsInMenu = false;
@@ -157,6 +234,15 @@ namespace AiBA.Bootstrap
                 // Make the next press eligible after a press that arrived before a ball was ready.
                 commands.RequestCancelCharge();
             }
+        }
+
+        private bool IsLastShotCharging() => lastShotController != null && lastShotController.IsCharging;
+
+        private static ILastShotLiveController FindLastShotController()
+        {
+            foreach (var component in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (component is ILastShotLiveController controller) return controller;
+            return null;
         }
 
         private void HandleSnapshot(RackRushSnapshot snapshot)

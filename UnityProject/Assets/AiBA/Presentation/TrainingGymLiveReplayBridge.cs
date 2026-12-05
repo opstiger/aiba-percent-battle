@@ -54,6 +54,18 @@ namespace AiBA.Presentation
             compositor = GetComponent<ReplayOverlayCompositor>() ?? gameObject.AddComponent<ReplayOverlayCompositor>();
         }
 
+        public void PrepareForModeWithoutRackRushReplay()
+        {
+            CancelExport();
+            Buffer.BeginRecording(Buffer.RunId + 1, 60);
+            guide?.ClearReplayPreview();
+            lastRelease = lastMake = -1;
+            highlight = null;
+            CanToggleCameraPip = IncludeCameraPip = false;
+            readyPath = null;
+            LastExportStatus = string.Empty;
+        }
+
         private void Start()
         {
             if (driver?.Session == null) return;

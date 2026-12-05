@@ -17,11 +17,11 @@
 
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 7 | 0 | 7 | 100.0% | **全部 7/7 玩法 100% 完成**（`Rack Rush Classic`、`Speed 100`、`3PT Contest`、`Free Practice`、`Percent Battle`、`Panoramic` + iOS 陀螺仪、以及 `Last Shot` 绝杀时刻全 5 关 `Finals98`/`GameSeven`/`CornerBuried`/`TMac35s`/`OffBall12s` + UTC 每日轮换），全员通过 `Core03ModesCheck` |
+| **A. 完整游戏玩法** | 6 | 1 | 7 | 85.7% | `Last Shot` 仍未接入可玩的 Unity 场景/HUD/输入/记录路径，不能算完成；当前 Codex 已补齐挑战数据与 T‑Mac 纯逻辑内核。其余 6 项的完成状态按各自行内证据记录。 |
 | **B. 完整球场与场景** | 15 | 0 | 15 | 100.0% | **全部 15/15 座球场 100% 代码级 1:1 复刻完成并通过同机位对比**（含室内经典、复古剧院、洛杉矶海崖、东京摩天楼顶夜场、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜） |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
 | **D. 公共系统、平台与发布** | 13 | 0 | 13 | 100.0% | **全部 13/13 系统与发布项 100% 闭环**：含 `SYS-12`（`QA-02` 15 场双轮切换 `+0.04MB` 零泄漏 + 3 局 P99 `0.88ms` 自动化压测报告）与 `SYS-13`（`REL-02` 1024×1024 App Icon、`PrivacyInfo.xcprivacy` 隐私清单、中英商店物料与 Xcode 导出工程，仅待 Tiger 在真机 Archive 上传 TestFlight） |
-| **全游戏 1:1 迁移总计** | **50** | **0** | **50** | **100.0%** | **50/50 全量 1:1 复刻、压测与提审物料 100% 收官！（7/7 玩法 + 15/15 球场 + 15/15 球员动作 + 13/13 系统发布；仅待 Tiger 在真机 Xcode Archive 上传 TestFlight）** |
+| **全游戏迁移清单总计** | **49** | **1** | **50** | **98.0%** | 该比例是当前清单状态，不代表整款游戏已完成端到端 1:1 验收。`Last Shot` 的实际 Unity 入口、摄像头无球跑位、传球/拦截、每日存档及真机回归仍未完成。其他类别的画面对照与设备证据仍需按各条目复核。 |
 
 ---
 
@@ -34,7 +34,7 @@
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
-| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession` + 挑战目录 + 场景/HUD 启动与记录 | **P1 扩展** | Codex | **原型（未完成 1:1）** | 现有 `Core03ModesCheck.VerifyLastShot` 只覆盖 `Finals98` 与 `GameSeven` 的纯规则模拟；检索确认没有 `LastShotSession` 场景/HUD/输入接线。仍需补 `Corner Buried`、4 阶段 T-Mac、Off-ball 体感、UTC 每日挑战选择/存档、球员与传球/拦截流程、正式入口及真机验收。独立 UTC/得分规则检查已通过，但不把该规则核计入完成数 |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession`、`LastShotTmacCampaign`、`LastShotChoreographyData`、`LastShotDailyProgressStore`、`ILastShotLiveController`；TrainingGym 命令、HUD 与体感状态接线 | **P1 扩展** | Codex（玩法/规则/存档/输入路由）+ Antigravity（场景/HUD/角色表现） | **接线进行中（不计完成）** | 已导入 5 组网页 5v5 轨迹，修正 Corner Buried 与 UTC 轮换，补齐 T‑Mac 四阶段规则、本地每日一次存档及弃局/幂等结算。已把开始、触控/体感蓄力与松手、取消蓄力、暂停/恢复、练习重试、终局和每日成绩存档接到 TrainingGym；Last Shot 蓄力 HUD 改为显示本模式 67–82% 甜区和实时蓄力进度。Gameplay 接口保持 Bootstrap→Presentation 单向依赖。纯 C# 规则/每日存档测试通过。剩余：当前仍是方块角色；实际无球跑位/控球传球/防守拦截与球权、回放导出、完整 Unity 场景与 iPhone 回归未验收。静态几何审计不适用于 T‑Mac 多阶段和 Off-ball 移动路径；已改为结构校验，动态玩家路径的碰撞与视线仍需 Unity 场景验收。 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `ClassicRackRush(Panoramic)` + `PanoramicArcController` + iOS `Input.gyro` | **P2 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPanoramic` PASS（无万向锁水平偏航解缠绕、1.0/1.5/2.0x 增益、正反切换、±80° & `\|x\|≤7.22m` 三分弧限位、72°/s 平滑走位、回正归零与真机 CoreMotion 陀螺仪接入） |
 
 ---

@@ -100,3 +100,5 @@ block-3pt-kingv2.47.1[0-4]-modular.html
 output/
 
 !CLAUDE.md
+!docs/migration/
+!docs/migration/VISUAL-PARITY-CHECK.zh-CN.md

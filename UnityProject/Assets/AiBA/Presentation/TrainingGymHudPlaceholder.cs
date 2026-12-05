@@ -276,45 +276,65 @@ namespace AiBA.Presentation
                 float barX = safeGui.x + (safeGui.width - barW) * 0.5f;
                 float barY = safeGui.yMax - pad - 56f * scale;
 
-                // 5-ball rack pip indicator (remaining rack stock + currently held ball)
-                int rackStock = Mathf.Clamp(session.RackStock, 0, 5);
-                int totalLeft = Mathf.Clamp(rackStock + (session.HasHeldBall ? 1 : 0), 0, 5);
-                float pipSize = 14f * scale;
-                float pipGap = 8f * scale;
-                float pipsTotalW = 5 * pipSize + 4 * pipGap;
-                float pipStartX = safeGui.x + (safeGui.width - pipsTotalW) * 0.5f;
-                float pipY = barY - pipSize - 10f * scale;
                 Color prevColor = GUI.color;
-                for (int i = 0; i < 5; i++)
+                int rackStock = Mathf.Clamp(session.RackStock, 0, 5);
+                bool isLastShot = activeMode == GameModeKind.LastShot && lastShotController != null;
+                if (!isLastShot)
                 {
-                    bool available = i >= (5 - totalLeft);
-                    bool moneyBall = i == 4;
-                    GUI.color = available
-                        ? (moneyBall ? new Color(1f, 0.84f, 0.22f, 1f) : new Color(0.95f, 0.45f, 0.14f, 1f))
-                        : new Color(0.35f, 0.37f, 0.42f, 0.45f);
-                    GUI.DrawTexture(new Rect(pipStartX + i * (pipSize + pipGap), pipY, pipSize, pipSize), Texture2D.whiteTexture);
+                    // 5-ball rack pip indicator (remaining rack stock + currently held ball)
+                    int totalLeft = Mathf.Clamp(rackStock + (session.HasHeldBall ? 1 : 0), 0, 5);
+                    float pipSize = 14f * scale;
+                    float pipGap = 8f * scale;
+                    float pipsTotalW = 5 * pipSize + 4 * pipGap;
+                    float pipStartX = safeGui.x + (safeGui.width - pipsTotalW) * 0.5f;
+                    float pipY = barY - pipSize - 10f * scale;
+                    for (int i = 0; i < 5; i++)
+                    {
+                        bool available = i >= (5 - totalLeft);
+                        bool moneyBall = i == 4;
+                        GUI.color = available
+                            ? (moneyBall ? new Color(1f, 0.84f, 0.22f, 1f) : new Color(0.95f, 0.45f, 0.14f, 1f))
+                            : new Color(0.35f, 0.37f, 0.42f, 0.45f);
+                        GUI.DrawTexture(new Rect(pipStartX + i * (pipSize + pipGap), pipY, pipSize, pipSize), Texture2D.whiteTexture);
+                    }
                 }
 
-                // Power meter driven by live C# session.Charge01 (0..1), honoring PowerMeterVisible
-                if (session.PowerMeterVisible)
+                // Last Shot owns its own charge model; never display Rack Rush power for this mode.
+                bool showPowerMeter = isLastShot || session.PowerMeterVisible;
+                if (showPowerMeter)
                 {
-                    float power01 = Mathf.Clamp01((float)session.Charge01);
-                    bool charging = phase == RackRushPhase.Charging;
+                    float power01 = isLastShot
+                        ? Mathf.Clamp01((float)(lastShotController.Power / 100.0))
+                        : Mathf.Clamp01((float)session.Charge01);
+                    bool charging = isLastShot ? lastShotController.IsCharging : phase == RackRushPhase.Charging;
                     GUI.color = Color.white;
                     GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none);
-                    // Green sweet zone centered at 74% (Classic Normal indoor top-of-key)
+                    // Last Shot's 74 ± 7.5 release window; Rack Rush keeps its own calibrated zone.
                     GUI.color = new Color(0.22f, 0.85f, 0.42f, 0.55f);
-                    GUI.DrawTexture(new Rect(barX + barW * 0.68f, barY + 2f, barW * 0.12f, barH - 4f), Texture2D.whiteTexture);
+                    float sweetStart = isLastShot ? 0.665f : 0.68f;
+                    float sweetWidth = isLastShot ? 0.15f : 0.12f;
+                    GUI.DrawTexture(new Rect(barX + barW * sweetStart, barY + 2f, barW * sweetWidth, barH - 4f), Texture2D.whiteTexture);
                     GUI.color = charging ? new Color(1f, 0.68f, 0.15f, 0.95f) : new Color(0.4f, 0.72f, 1f, 0.75f);
                     GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (barW - 4f) * power01, barH - 4f), Texture2D.whiteTexture);
                 }
                 GUI.color = prevColor;
 
-                string statusLine = !session.HasHeldBall
-                    ? $"Waiting for Ball · Rack Stock: {rackStock}"
-                    : (phase == RackRushPhase.Charging
-                        ? $"Charging {session.Charge01 * 100.0:F0}% · Release in Green Zone"
-                        : (motionSelected ? "Both hands in yellow to charge" : $"Rack Stock: {rackStock} · Hold screen to shoot"));
+                string statusLine = isLastShot
+                    ? lastShotController.Phase switch
+                    {
+                        LastShotPhase.LivePlay => "Pass incoming · get ready",
+                        LastShotPhase.CatchAndShoot => lastShotController.IsCharging
+                            ? $"Charging {lastShotController.Power:F0}% · Release at 67–82%"
+                            : (motionSelected ? "Hands in yellow · Release at 67–82%" : "Hold screen · Release at 67–82%"),
+                        LastShotPhase.BallInFlight => "Shot in flight · wait for the result",
+                        LastShotPhase.Interlude => "Next possession incoming",
+                        _ => "Last Shot"
+                    }
+                    : !session.HasHeldBall
+                        ? $"Waiting for Ball · Rack Stock: {rackStock}"
+                        : (phase == RackRushPhase.Charging
+                            ? $"Charging {session.Charge01 * 100.0:F0}% · Release in Green Zone"
+                            : (motionSelected ? "Both hands in yellow to charge" : $"Rack Stock: {rackStock} · Hold screen to shoot"));
                 var statusRect = new Rect(barX, barY + barH + 6f * scale, barW, 27f * scale);
                 PhoneMenu.Fill(statusRect, new Color(0.03f, 0.05f, 0.08f, 0.85f));
                 GUI.Label(statusRect, statusLine, subStyle);
@@ -385,6 +405,7 @@ namespace AiBA.Presentation
                         if (activeMode == GameModeKind.LastShot)
                         {
                             EnsureLastShotController();
+                            replayBridge?.PrepareForModeWithoutRackRushReplay();
                         }
                         else
                         {
@@ -455,7 +476,12 @@ namespace AiBA.Presentation
                 {
                     buttons.Add(("Retry Score Sync", liveDriver.RetryScoreSync));
                 }
-                buttons.Add(("Retry Run", () => { replayBridge?.CancelExport(); liveDriver.RetryInteractiveRun(); }));
+                buttons.Add(("Retry Run", () =>
+                {
+                    replayBridge?.CancelExport();
+                    if (isLastShot) replayBridge?.PrepareForModeWithoutRackRushReplay();
+                    liveDriver.RetryInteractiveRun();
+                }));
                 buttons.Add(("Back to Menu", () => { replayBridge?.CancelExport(); liveDriver.QuitToMenu(); }));
                 DrawModalCard(safeGui, scale, title, summary, btnStyle, buttons.ToArray());
             }

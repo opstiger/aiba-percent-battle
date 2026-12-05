@@ -23,7 +23,7 @@ namespace AiBA.Presentation
 
         public void CaptureReplayPreview(byte[] rgba, int width, int height, double now)
         {
-            if (!Model.ShouldExportCameraPip || driver == null || !driver.Session.AcceptsInput || driver.Session.Current.paused)
+            if (!Model.ShouldExportCameraPip || driver == null || !driver.CanCaptureReplayCamera)
                 return;
             if (now - lastReplayCameraTime < 0.16) return;
             lastReplayCameraTime = now;
@@ -59,8 +59,7 @@ namespace AiBA.Presentation
             secondHand = second;
         }
 
-        private bool InModal => driver != null && (driver.IsInMenu || driver.IsResultVisible ||
-            driver.Session.Current.paused);
+        private bool InModal => driver != null && (driver.IsInMenu || driver.IsResultVisible || driver.IsGameplayPaused);
         private bool ShowToggle => driver == null || driver.IsInMenu || !InModal;
 
         public VisionStateModel Model { get; } = new VisionStateModel();

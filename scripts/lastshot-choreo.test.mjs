@@ -5,8 +5,9 @@
    - 任意两人中心距 >= MIN_GAP(0.98)，否则 squad 的 separate() 会反复推挤、明显穿模
    - 盯你的防守人不能压在你的视线上（观看阶段看持球人、出手阶段看篮筐）
    - 传球那一刻持球人到你的距离要在合理区间，太远传不到、太近就不成立
-   - 所有路点在场内
-   现有的 ls-tribute-finals 是已验收的基准，新关必须过同一套标准。 */
+   - 静态玩家点位模式的所有路点在场内
+   T-Mac 多阶段与 Off-ball 由玩家移动，不可拿一个静态 shotSpot 冒充全程玩家轨迹；它们走各自的结构校验。
+   当前检查不替代这两个动态模式的 Unity 同机位碰撞验收。 */
 import fs from "node:fs";
 
 const src = fs.readFileSync(new URL("../src/modes/last-shot/config.js", import.meta.url), "utf8");
@@ -28,7 +29,7 @@ let captured = null;
 const fakeWindow = {
   AIBA: { runtime: { service: () => ({ V3, RACKS }), register: (_, api) => { captured = api; } } },
 };
-new Function("window", src.replace(/\}\)\(window\);\s*$/, "})(arguments[0]);"))(fakeWindow);
+new Function("window", "HOOP", src.replace(/\}\)\(window\);\s*$/, "})(arguments[0]);"))(fakeWindow, HOOP);
 const api = captured || fakeWindow.AIBALastShotConfig;
 if (!api || !api.CHALLENGES) { console.error("拿不到 CHALLENGES"); process.exit(1); }
 
@@ -134,10 +135,45 @@ function checkChallenge(cfg) {
   check(missing.length === 0, `文案齐全（缺：${missing.join(",") || "无"}）`);
 }
 
+function checkDynamicChallenge(cfg) {
+  const ids = Object.keys(cfg.choreography || {});
+  check(ids.length === 9, `${cfg.challengeId} 有完整 5v5 演员轨迹`);
+  let invalidPath = 0;
+  for (const id of ids) {
+    const path = cfg.choreography[id].path || [];
+    if (path.length === 0) { invalidPath++; continue; }
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i];
+      if (!Number.isFinite(p.t) || !Number.isFinite(p.p.x) || !Number.isFinite(p.p.z) ||
+          (i > 0 && p.t <= path[i - 1].t)) invalidPath++;
+    }
+  }
+  check(invalidPath === 0, `${cfg.challengeId} 演员轨迹有限且时间严格递增（异常 ${invalidPath} 项）`);
+
+  if (cfg.multiStage) {
+    const stages = cfg.stages || [];
+    const stagedPoints = stages.map(stage => stage.foulType === "andOne" ? 4 : 3);
+    check(stages.length === 4, "T-Mac 有四个可玩阶段");
+    check(stagedPoints.reduce((sum, points) => sum + points, 0) === 13 &&
+      stagedPoints.join(",") === "3,4,3,3", "T-Mac 阶段得分为 3+4+3+3");
+    const incomplete = stages.filter(stage => !stage.shotSpot?.p || !stage.playerCut?.from ||
+      !(stage.liveDur > 0) || !(stage.playerCut.arriveT > 0 && stage.playerCut.arriveT <= stage.liveDur) || !stage.interlude);
+    check(incomplete.length === 0, `T-Mac 每阶段有出手点、球员起点、推进时长和剧情间奏（缺 ${incomplete.length} 阶段）`);
+  } else {
+    check(cfg.offball === true && cfg.playerCut === null && cfg.gameClock === 12,
+      "Off-ball 保留 12 秒并由玩家输入控制移动");
+  }
+}
+
 /* 跑位变奏(config.withVariation)：每关抽 VARIANTS 个种子，每一套都必须过同样的标准。 */
 const VARIANTS = 300;
 for (const cfg of api.CHALLENGES) {
   console.log(`\n── ${cfg.challengeId}  ${cfg.title}`);
+  if (cfg.multiStage || cfg.offball) {
+    checkDynamicChallenge(cfg);
+    console.log("    INFO  动态玩家碰撞和镜头遮挡仍需 Unity 场景验收");
+    continue;
+  }
   checkChallenge(cfg);
   if (!api.withVariation) continue;
   quiet = true; quietFails = {};

@@ -1,6 +1,6 @@
 # REL-02 aiBA iOS TestFlight 外测与 App Store 提审物料包
 
-- **目标版本**：`1.0.0 (12)`（基于冻结网页 `v2.49.16` SHA `71d350909d13859c5ad2626d4e6cedce5ad33c3c` 全量 1:1 复刻 + iOS 原生增强）
+- **目标版本**：`1.0.0 (13)`（基于冻结网页 `v2.49.16` SHA `71d350909d13859c5ad2626d4e6cedce5ad33c3c` 全量 1:1 复刻 + iOS 原生增强）
 - **引擎与渲染**：Unity `6000.3.29f1`（Built-in Render Pipeline / iOS Metal）
 - **导出工程**：`UnityProject/Builds/iOS/Unity-iPhone.xcodeproj`
 

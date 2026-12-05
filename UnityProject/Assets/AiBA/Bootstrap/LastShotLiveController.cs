@@ -12,7 +12,7 @@ namespace AiBA.Presentation
     /// executing exact 5v5 piecewise-linear choreography from LastShotSession, handles hold-to-charge
     /// catch-and-shoot input & NBA buzzer-beater evaluation directly in TrainingGym.
     /// </summary>
-    public sealed class LastShotLiveController : MonoBehaviour
+    public sealed class LastShotLiveController : MonoBehaviour, ILastShotLiveController
     {
         private readonly Dictionary<string, Transform> actorTransforms = new();
         private readonly Dictionary<string, CourtPoint> sampledPoses = new();
@@ -30,6 +30,7 @@ namespace AiBA.Presentation
         public LastShotSession Session => activeSession;
         public LastShotTmacCampaign TmacCampaign => tmacCampaign;
         public bool IsPaused => isPaused;
+        public bool IsCharging => tmacCampaign != null ? tmacCampaign.IsCharging : activeSession != null && activeSession.IsCharging;
         public bool IsFinished => Phase == LastShotPhase.GameWinner || Phase == LastShotPhase.MissedShot || Phase == LastShotPhase.BuzzerExpired;
         public bool IsWinner => Phase == LastShotPhase.GameWinner;
         public int HomeScore => tmacCampaign != null ? tmacCampaign.HomeScore : activeSession != null ? activeSession.HomeScore : 0;

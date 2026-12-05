@@ -12,7 +12,8 @@ namespace AiBA.Gameplay
         BallInFlight = 3,
         GameWinner = 4,
         MissedShot = 5,
-        BuzzerExpired = 6
+        BuzzerExpired = 6,
+        Interlude = 7
     }
 
     public readonly struct LastShotWaypoint
@@ -88,6 +89,15 @@ namespace AiBA.Gameplay
             string id, string title, string subtitle,
             int home, int away, double gameClock, double passAt,
             int spotIndex, LastShotActorTrack[] actors)
+            : this(id, title, subtitle, home, away, gameClock, passAt, spotIndex,
+                ThreePointSpots.Get(spotIndex).Origin, actors)
+        {
+        }
+
+        public LastShotChallengeConfig(
+            string id, string title, string subtitle,
+            int home, int away, double gameClock, double passAt,
+            int spotIndex, CourtPoint shotOrigin, LastShotActorTrack[] actors)
         {
             ChallengeId = id;
             Title = title;
@@ -97,128 +107,37 @@ namespace AiBA.Gameplay
             GameClockSeconds = gameClock;
             PassAtSeconds = passAt;
             ShotSpotIndex = spotIndex;
-            ShotOrigin = ThreePointSpots.Get(spotIndex).Origin;
+            ShotOrigin = shotOrigin;
             Actors = actors;
         }
     }
 
     /// <summary>
-    /// Exact code-level 1:1 port of frozen web v2.49.16 src/modes/last-shot/ (config.js + sequence.js + squad.js):
-    /// 5v5 piecewise-linear choreography, double-team kickout pass at PassAt, NBA buzzer-beater rule
-    /// (shots released before 0.00s count in flight), and win/loss scoring evaluation.
+    /// Last Shot challenge turn state. The scenario source data is ported from frozen Web v2.49.16;
+    /// scene, HUD and input integration are handled by the presentation/bootstrap layer.
     /// </summary>
     public sealed class LastShotSession
     {
         public static readonly LastShotChallengeConfig Finals98 = new LastShotChallengeConfig(
             "ls-tribute-finals", "THE LAST SHOT", "总决赛 · 第四节最后 7 秒",
-            85, 86, 7.0, 4.6, 3, // Right Wing 45°
-            new[]
-            {
-                new LastShotActorTrack("ally0", "handler", true, 0.94, new[]
-                {
-                    new LastShotWaypoint(0.0, 0.2, 3.8), new LastShotWaypoint(0.7, 1.5, 2.2),
-                    new LastShotWaypoint(1.5, -0.6, 0.6), new LastShotWaypoint(2.3, -2.6, -0.4),
-                    new LastShotWaypoint(3.1, -1.4, -1.9), new LastShotWaypoint(3.9, -2.8, -3.0),
-                    new LastShotWaypoint(4.6, -2.9, -3.4)
-                }),
-                new LastShotActorTrack("ally1", "spacer", true, 0.99, new[]
-                {
-                    new LastShotWaypoint(0.0, -6.4, -4.0), new LastShotWaypoint(1.6, -7.2, -6.2),
-                    new LastShotWaypoint(3.0, -5.6, -6.8), new LastShotWaypoint(4.6, -7.1, -6.0)
-                }),
-                new LastShotActorTrack("ally2", "spacer", true, 1.04, new[]
-                {
-                    new LastShotWaypoint(0.0, -4.0, 1.2), new LastShotWaypoint(1.7, -5.4, -1.4),
-                    new LastShotWaypoint(3.2, -4.2, -2.6), new LastShotWaypoint(4.6, -5.2, -0.9)
-                }),
-                new LastShotActorTrack("ally3", "big", true, 1.12, new[]
-                {
-                    new LastShotWaypoint(0.0, -0.8, -5.6), new LastShotWaypoint(1.8, 0.6, -6.8),
-                    new LastShotWaypoint(3.2, -0.4, -7.0), new LastShotWaypoint(4.6, 0.6, -6.8)
-                }),
-                new LastShotActorTrack("foe0", "onBall", false, 1.02, new[]
-                {
-                    new LastShotWaypoint(0.0, 6.2, -4.2), new LastShotWaypoint(2.6, 5.6, -5.4),
-                    new LastShotWaypoint(3.8, 5.4, -5.6), new LastShotWaypoint(4.6, 5.45, -4.9),
-                    new LastShotWaypoint(6.2, 5.48, -4.36)
-                }),
-                new LastShotActorTrack("foe1", "onHandler", false, 0.96, new[]
-                {
-                    new LastShotWaypoint(0.0, 0.5, 2.75), new LastShotWaypoint(1.5, -0.5, -0.45),
-                    new LastShotWaypoint(3.1, -1.3, -2.95), new LastShotWaypoint(4.6, -2.8, -4.45)
-                }),
-                new LastShotActorTrack("foe2", "help", false, 1.06, new[]
-                {
-                    new LastShotWaypoint(0.0, -0.2, -4.4), new LastShotWaypoint(1.8, -1.2, -5.6),
-                    new LastShotWaypoint(3.6, -3.85, -4.35), new LastShotWaypoint(4.6, -4.05, -4.25)
-                }),
-                new LastShotActorTrack("foe3", "wing", false, 1.01, new[]
-                {
-                    new LastShotWaypoint(0.0, -5.2, -2.6), new LastShotWaypoint(4.6, -6.3, -5.2)
-                }),
-                new LastShotActorTrack("foe4", "rim", false, 1.14, new[]
-                {
-                    new LastShotWaypoint(0.0, -0.45, -6.7), new LastShotWaypoint(4.6, -0.4, -7.5)
-                })
-            });
+            85, 86, 7.0, 4.6, 3, LastShotChoreographyData.For("ls-tribute-finals"));
 
         public static readonly LastShotChallengeConfig GameSeven = new LastShotChallengeConfig(
             "ls-game-seven", "GAME SEVEN", "抢七 · 第四节最后 6 秒",
-            98, 100, 6.4, 4.2, 2, // Top of Key
-            new[]
-            {
-                new LastShotActorTrack("ally0", "handler", true, 0.95, new[]
-                {
-                    new LastShotWaypoint(0.0, 0.4, 3.6), new LastShotWaypoint(2.1, 3.8, -1.5),
-                    new LastShotWaypoint(4.2, 5.4, -5.2)
-                }),
-                new LastShotActorTrack("foe0", "onBall", false, 1.02, new[]
-                {
-                    new LastShotWaypoint(0.0, -1.8, -2.2), new LastShotWaypoint(4.2, -0.6, -2.8),
-                    new LastShotWaypoint(5.8, -0.2, -1.4)
-                })
-            });
+            98, 100, 6.4, 4.2, 2, LastShotChoreographyData.For("ls-game-seven"));
 
         public static readonly LastShotChallengeConfig CornerBuried = new LastShotChallengeConfig(
-            "ls-corner-buried", "CORNER BURIED", "客场绝境 · 最后 6 秒底角三分",
-            92, 92, 6.0, 3.6, 0, // Left Corner
-            new[]
-            {
-                new LastShotActorTrack("ally0", "handler", true, 0.96, new[]
-                {
-                    new LastShotWaypoint(0.0, 0.6, 2.6), new LastShotWaypoint(1.8, -0.8, -1.8),
-                    new LastShotWaypoint(3.6, -3.0, -4.6)
-                }),
-                new LastShotActorTrack("foe0", "onBall", false, 1.04, new[]
-                {
-                    new LastShotWaypoint(0.0, -5.6, -0.4), new LastShotWaypoint(3.6, -5.6, -2.8),
-                    new LastShotWaypoint(5.2, -5.5, -3.2)
-                }),
-                new LastShotActorTrack("foe2", "help", false, 1.08, new[]
-                {
-                    new LastShotWaypoint(0.0, -2.4, -5.8), new LastShotWaypoint(3.6, -4.1, -4.1)
-                })
-            });
+            "ls-corner-buried", "CORNER BURIED", "客场 · 平局 · 最后 5 秒",
+            104, 104, 5.4, 3.6, 0, LastShotChoreographyData.For("ls-corner-buried"));
 
         public static readonly LastShotChallengeConfig TMac35s = new LastShotChallengeConfig(
-            "ls-tmac-35s", "T-MAC 35s · 13 PTS", "麦迪时刻 · 最后 35 秒 13 分（4 回合）",
-            68, 76, 39.0, 2.2, 1, // Left Wing / Top 3PT
-            new[]
-            {
-                new LastShotActorTrack("ally0", "big", true, 1.16, new[]
-                {
-                    new LastShotWaypoint(0.0, -1.2, -4.5), new LastShotWaypoint(2.2, -2.0, -3.2)
-                }),
-                new LastShotActorTrack("foe0", "onBall", false, 1.02, new[]
-                {
-                    new LastShotWaypoint(0.0, -4.8, -1.2), new LastShotWaypoint(2.2, -5.1, -2.0)
-                })
-            });
+            "ls-tmac-35s", "T-MAC 35s · 13 PTS", "麦迪时刻 · 35 秒 13 分完整剧情",
+            68, 76, 39.0, 2.2, 1, new CourtPoint { x = 1.1, y = 0.0, z = -0.475 },
+            LastShotChoreographyData.For("ls-tmac-35s"));
 
         public static readonly LastShotChallengeConfig OffBall12s = new LastShotChallengeConfig(
-            "ls-offball", "弱侧的十二秒", "抢七 · 五对五无球跑位实战",
-            98, 100, 12.0, 4.2, 2, // Top of Key weakside cut
-            GameSeven.Actors);
+            "ls-offball", "弱侧的十二秒", "抢七 · 五对五体感实战",
+            98, 100, 12.0, 4.2, 2, LastShotChoreographyData.For("ls-offball"));
 
         public static readonly LastShotChallengeConfig[] AllChallenges =
         {
@@ -230,7 +149,8 @@ namespace AiBA.Gameplay
         /// </summary>
         public static LastShotChallengeConfig GetDailyChallenge(DateTime utcNow)
         {
-            int dayIndex = (int)(utcNow.Date - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays;
+            var utcDate = utcNow.Kind == DateTimeKind.Utc ? utcNow.Date : utcNow.ToUniversalTime().Date;
+            int dayIndex = (int)(utcDate - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays;
             int idx = ((dayIndex % 4) + 4) % 4;
             return AllChallenges[idx];
         }
@@ -303,6 +223,13 @@ namespace AiBA.Gameplay
             return true;
         }
 
+        public void CancelCharge()
+        {
+            if (!IsCharging) return;
+            IsCharging = false;
+            Power = 0.0;
+        }
+
         public void Advance(double dtSeconds)
         {
             if (dtSeconds <= 0.0 || Phase == LastShotPhase.Idle ||
@@ -347,9 +274,14 @@ namespace AiBA.Gameplay
 
         public void SampleAllActors(Dictionary<string, CourtPoint> destination)
         {
+            SampleAllActorsAt(ElapsedSeconds, destination);
+        }
+
+        public void SampleAllActorsAt(double elapsedSeconds, Dictionary<string, CourtPoint> destination)
+        {
             destination.Clear();
             foreach (var actor in Config.Actors)
-                destination[actor.Id] = actor.SamplePosition(ElapsedSeconds);
+                destination[actor.Id] = actor.SamplePosition(elapsedSeconds);
         }
     }
 }
