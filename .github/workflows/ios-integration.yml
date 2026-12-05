@@ -1,0 +1,28 @@
+name: aiBA iOS integration
+
+on:
+  pull_request:
+    branches: [codex/ios-g5-integration]
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    name: iOS integration governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check attribution, HTML inventory, and shared Web changes
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/governance.js check-ios "$PR_BASE" "$PR_HEAD"

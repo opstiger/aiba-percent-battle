@@ -13,6 +13,10 @@
 | QA-02 / REL-02 | 编辑器压测与提审物料已有 | AGY 准备真机测试矩阵和候选，先版本固定再汇集需 Tiger 操作的事项 | AGY |
 | FZ-03 / T 台 | FZ-03 报告和遥测已跟踪，历史图片另存。冻结网页已导出迁移所用动作包 | 如选用 T 台本地新姿势，先归档并固定来源版本 | AGY 资产，TT 整理来源 |
 
+## 集成检查
+
+iOS PR 对集成分支运行 `node scripts/governance.js check-ios <base> <head>`。Unity 工程目录的改动沿用 iOS 构建版本，其他路径仍按原网页版本规则判断。编辑器、真机与签名结果随任务交接。网页主线仍使用原有 `check` 命令。
+
 ## 投篮动作
 
 冻结网页 `src/lab/tripo-avatar.js` 的模型映射为 Jean 使用 `jean_tmac_shot`，`nvidia23` 使用 `nvidia23_kb_shot`，`star1`、`star15`、`star3` 使用 `textmotion0_shot` 的躯干与下肢表现。网页对持球、离手、落地还做了额外约束。

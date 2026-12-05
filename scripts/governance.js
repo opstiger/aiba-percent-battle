@@ -94,7 +94,7 @@ function requiresRelease(file, registered) {
   return true;
 }
 
-function check(baseRef, headRef) {
+function check(baseRef, headRef, iosIntegration = false) {
   const base = revision(baseRef);
   const head = revision(headRef);
   const issues = [];
@@ -128,7 +128,10 @@ function check(baseRef, headRef) {
 
   const previousEntries = entries(atRevision(base, INVENTORY));
   const recognizedEntries = new Map([...previousEntries, ...registered]);
-  const runtimeFiles = changed.filter(file => requiresRelease(file, recognizedEntries));
+  const runtimeFiles = changed.filter(file => {
+    if (iosIntegration && file.startsWith("UnityProject/")) return false;
+    return requiresRelease(file, recognizedEntries);
+  });
   const version = readVersion(read(VERSION_FILE));
   if (runtimeFiles.length) {
     const previous = readVersion(atRevision(base, VERSION_FILE));
@@ -192,9 +195,10 @@ if (require.main === module) {
   const [command, first, second, ...rest] = process.argv.slice(2);
   try {
     if (command === "check" && first && second && !rest.length) check(first, second);
+    else if (command === "check-ios" && first && second && !rest.length) check(first, second, true);
     else if (command === "commit-message" && first && !second) checkCommitMessage(first);
     else if (command === "report" && !second) report(first || "HEAD");
-    else throw new Error("Usage: node scripts/governance.js check <base> <head> | report [revision-range] | commit-message <file>");
+    else throw new Error("Usage: node scripts/governance.js check|check-ios <base> <head> | report [revision-range] | commit-message <file>");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
