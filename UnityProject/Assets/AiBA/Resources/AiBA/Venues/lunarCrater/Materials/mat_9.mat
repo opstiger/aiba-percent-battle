@@ -66,9 +66,9 @@ Material:
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _GlossMapScale: 1
-    - _Glossiness: 0.8
+    - _Glossiness: 0.44
     - _GlossyReflections: 1
-    - _Metallic: 0.65
+    - _Metallic: 0.45
     - _Mode: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.02
@@ -78,7 +78,7 @@ Material:
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
-    - _Color: {r: 0.08627451, g: 0.16862746, b: 0.29803923, a: 1}
-    - _EmissionColor: {r: 0.015098039, g: 0.038431372, b: 0.074117646, a: 0.35}
+    - _Color: {r: 0.039546236, g: 0.045186203, b: 0.054480277, a: 1}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

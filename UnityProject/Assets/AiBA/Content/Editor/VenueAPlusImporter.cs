@@ -61,6 +61,8 @@ namespace AiBA.Content.Editor
             public int emissiveMap;
             public int bumpMap;
             public float bumpScale;
+            public int overlayMap;
+            public float[] overlayBounds;
             public bool isShaderMaterial;
             public string shaderOwner;
         }
@@ -564,6 +566,18 @@ namespace AiBA.Content.Editor
                 mat.mainTexture = mainTex;
                 if (allTexRecs != null && m.map < allTexRecs.Length && allTexRecs[m.map].repeat != null && allTexRecs[m.map].repeat.Length == 2)
                     mat.mainTextureScale = new Vector2(allTexRecs[m.map].repeat[0], allTexRecs[m.map].repeat[1]);
+            }
+            if (m.bumpMap >= 0 && textures.TryGetValue(m.bumpMap, out var bumpTex) && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", bumpTex);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", Mathf.Clamp(m.bumpScale, 0.15f, 1.5f));
+            }
+            if (m.overlayMap >= 0 && textures.TryGetValue(m.overlayMap, out var ovTex) && mat.HasProperty("_OverlayTex") && m.overlayBounds != null && m.overlayBounds.Length == 4)
+            {
+                ovTex.wrapMode = TextureWrapMode.Clamp;
+                mat.SetTexture("_OverlayTex", ovTex);
+                mat.SetVector("_OverlayBounds", new Vector4(m.overlayBounds[0], m.overlayBounds[1], m.overlayBounds[2], m.overlayBounds[3]));
+                mat.SetFloat("_HasOverlay", 1f);
             }
 
             if (sh.name == "Standard")

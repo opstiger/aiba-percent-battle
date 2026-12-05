@@ -2,7 +2,12 @@ Shader "AiBA/VertexColorTerrain"
 {
     Properties
     {
-        _MainTex ("Grass Texture", 2D) = "white" {}
+        _MainTex ("Albedo Texture", 2D) = "white" {}
+        _BumpMap ("Height Bump Texture", 2D) = "gray" {}
+        _BumpScale ("Bump Scale", Range(0, 2)) = 0.45
+        _OverlayTex ("World Markings Overlay", 2D) = "black" {}
+        _OverlayBounds ("Overlay Bounds (x,z,w,h)", Vector) = (0, 0, 1, 1)
+        _HasOverlay ("Has Overlay", Float) = 0
         _Tint ("Tint", Color) = (1, 1, 1, 1)
     }
     SubShader
@@ -22,6 +27,11 @@ Shader "AiBA/VertexColorTerrain"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
+            sampler2D _BumpMap;
+            float _BumpScale;
+            sampler2D _OverlayTex;
+            float4 _OverlayBounds;
+            float _HasOverlay;
             fixed4 _Tint;
 
             struct appdata
@@ -38,6 +48,7 @@ Shader "AiBA/VertexColorTerrain"
                 float2 uv : TEXCOORD0;
                 fixed4 color : COLOR;
                 float3 normalWS : TEXCOORD1;
+                float3 worldPos : TEXCOORD3;
                 UNITY_FOG_COORDS(2)
             };
 
@@ -48,6 +59,7 @@ Shader "AiBA/VertexColorTerrain"
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.color = v.color;
                 o.normalWS = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -55,11 +67,34 @@ Shader "AiBA/VertexColorTerrain"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                float3 n = normalize(i.normalWS);
+                // Finite-difference grayscale bump perturbation for lunar regolith / ground grain
+                float eps = 0.0025;
+                float hC = tex2D(_BumpMap, i.uv).r;
+                float hR = tex2D(_BumpMap, i.uv + float2(eps, 0.0)).r;
+                float hU = tex2D(_BumpMap, i.uv + float2(0.0, eps)).r;
+                float3 bumpDelta = float3((hC - hR) * _BumpScale * 3.5, 0.0, (hC - hU) * _BumpScale * 3.5);
+                float3 n = normalize(i.normalWS + bumpDelta);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 float ndotl = saturate(dot(n, l));
-                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.72 + 0.18);
-                fixed4 col = fixed4(tex.rgb * i.color.rgb * _Tint.rgb * lit, 1.0);
+                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.78 + 0.16);
+                fixed3 baseCol = tex.rgb * i.color.rgb * _Tint.rgb;
+
+                if (_HasOverlay > 0.5)
+                {
+                    // Mirror Unity X back to Three.js world X to match Web world-projected court markings 1:1
+                    float wx = -i.worldPos.x;
+                    float wz = i.worldPos.z;
+                    float2 markUV = float2(
+                        (wx - _OverlayBounds.x) / max(0.001, _OverlayBounds.z),
+                        1.0 - (wz - _OverlayBounds.y) / max(0.001, _OverlayBounds.w));
+                    if (markUV.x > 0.0 && markUV.x < 1.0 && markUV.y > 0.0 && markUV.y < 1.0)
+                    {
+                        fixed4 paint = tex2D(_OverlayTex, markUV);
+                        baseCol = lerp(baseCol, paint.rgb, paint.a);
+                    }
+                }
+
+                fixed4 col = fixed4(baseCol * lit, 1.0);
                 UNITY_APPLY_FOG(i.fogCoord, col);
                 return col;
             }

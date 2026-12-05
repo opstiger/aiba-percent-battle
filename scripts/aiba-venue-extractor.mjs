@@ -60,7 +60,7 @@ function startStaticServer() {
         return;
       }
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Connection': 'close' });
       fs.createReadStream(filePath).pipe(res);
     });
     server.listen(0, '127.0.0.1', () => {
@@ -89,20 +89,29 @@ class CdpClient {
       }
     });
   }
-  async send(method, params = {}) {
+  async send(method, params = {}, timeoutMs = 45000) {
     await this.ready;
     const id = ++this.id;
     return new Promise((res, rej) => {
-      this.pending.set(id, { res, rej });
+      const timer = setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          rej(new Error(`CDP timeout on ${method}`));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        res: (v) => { clearTimeout(timer); res(v); },
+        rej: (e) => { clearTimeout(timer); rej(e); }
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
-  async evalJson(expression) {
+  async evalJson(expression, timeoutMs = 45000) {
     const r = await this.send('Runtime.evaluate', {
       expression,
       awaitPromise: true,
       returnByValue: true
-    });
+    }, timeoutMs);
     if (r.exceptionDetails) {
       throw new Error(`Page exception: ${r.exceptionDetails.text} ${r.exceptionDetails.exception?.description || ''}`);
     }
@@ -118,6 +127,10 @@ async function launchChrome() {
   const proc = spawn(CHROME_BIN, [
     '--headless=new',
     '--mute-audio',
+    '--use-mock-keychain',
+    '--password-store=basic',
+    '--no-first-run',
+    '--no-default-browser-check',
     '--no-sandbox',
     '--disable-background-timer-throttling',
     '--window-size=1280,720',
@@ -128,15 +141,21 @@ async function launchChrome() {
 
   const wsUrl = await new Promise((resolve, reject) => {
     let stderr = '';
+    let resolved = false;
     const timer = setTimeout(() => reject(new Error(`Chrome launch timeout. stderr:\n${stderr}`)), 20000);
-    proc.stderr.on('data', (chunk) => {
+    const onData = (chunk) => {
+      if (resolved) return;
       stderr += chunk.toString();
       const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
       if (m) {
+        resolved = true;
+        stderr = '';
         clearTimeout(timer);
         resolve(m[1]);
       }
-    });
+    };
+    proc.stdout.resume();
+    proc.stderr.on('data', onData);
     proc.on('exit', (code) => {
       clearTimeout(timer);
       reject(new Error(`Chrome exited ${code}: ${stderr}`));
@@ -182,49 +201,88 @@ async function main() {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: silenceCode });
 
     console.log(`[A+] Loading http://127.0.0.1:${port}/index.html ...`);
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` });
+    // Use non-blocking location assignment so CDP never stalls on subresource load
+    await cdp.evalJson(`(location.href = ${JSON.stringify(`http://127.0.0.1:${port}/index.html`)}, true)`);
+    await new Promise((r) => setTimeout(r, 800));
 
     // Wait for Three.js scene & applyScenePreset to be ready
-    for (let i = 0; i < 60; i++) {
-      const ready = await cdp.evalJson(`Boolean(window.THREE && typeof applyScenePreset === 'function' && typeof scene !== 'undefined' && typeof camera !== 'undefined' && typeof renderer !== 'undefined')`);
-      if (ready) break;
-      await new Promise((r) => setTimeout(r, 250));
+    for (let i = 0; i < 40; i++) {
+      try {
+        const ready = await cdp.evalJson(`Boolean(window.THREE && typeof applyScenePreset === 'function' && typeof scene !== 'undefined' && typeof camera !== 'undefined' && typeof renderer !== 'undefined')`, 3000);
+        if (ready) break;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 300));
     }
 
-    // Apply target venue cleanly (deterministic, no persistence, hide UI overlays for clean captures)
+    // Step A: Apply target venue synchronously (while rAF and async texture loaders are active)
     console.log(`[A+] Switching Web scene to venue="${VENUE}" ...`);
-    const initInfo = await cdp.evalJson(`(() => {
-      // Freeze rAF loop so fixed cameras stay locked for all 5 canonical captures
-      window.requestAnimationFrame = () => 0;
+    await cdp.evalJson(`(() => {
       applyScenePreset(${JSON.stringify(VENUE)}, { persist: false });
       if (typeof resetProgressiveSceneForRun === 'function') resetProgressiveSceneForRun();
+      return true;
+    })()`, 30000);
+
+    // Step B: Wait on Node side (2.2s) for async JPG/PNG textures (e.g. regolith_albedo.jpg) to finish loading
+    await new Promise((r) => setTimeout(r, 2200));
+
+    // Step C: Freeze rAF, hide DOM & SkinnedMesh characters synchronously
+    const initInfo = await cdp.evalJson(`(() => {
+      window.requestAnimationFrame = () => 0;
+
       // Hide DOM HUD/menus for clean pure-3D benchmark captures
       for (const el of document.querySelectorAll('body > *:not(canvas)')) {
         el.style.display = 'none';
       }
-      // Hide all non-venue characters, balls, racks, spot markers for pure-venue extraction & diff
-      const venueRootSet = new Set();
-      if (typeof environmentRoot !== 'undefined' && environmentRoot) venueRootSet.add(environmentRoot);
-      if (typeof weatherRoot !== 'undefined' && weatherRoot) venueRootSet.add(weatherRoot);
-      if (typeof courtFloor !== 'undefined' && courtFloor) { if (!courtFloor.name) courtFloor.name = 'courtFloor'; venueRootSet.add(courtFloor); }
-      if (typeof hoopGroup !== 'undefined' && hoopGroup) venueRootSet.add(hoopGroup);
-      if (typeof indoorRoot !== 'undefined' && indoorRoot) venueRootSet.add(indoorRoot);
-      if (typeof apronMesh !== 'undefined' && apronMesh) venueRootSet.add(apronMesh);
-      window.__aibaVenueRoots = venueRootSet;
+
+      // Keep all venue, courtFloor, courtLine/courtMark/courtZone, hoop, and indoor roots; hide only dynamic characters/balls/racks/markers
+      const hideRootSet = new Set();
+      for (const g of [
+        typeof playerGroup !== 'undefined' ? playerGroup : null,
+        typeof shooterGroup !== 'undefined' ? shooterGroup : null,
+        typeof passerGroup !== 'undefined' ? passerGroup : null,
+        typeof ballMesh !== 'undefined' ? ballMesh : null,
+        typeof ballRackGroup !== 'undefined' ? ballRackGroup : null,
+        typeof spotMarker !== 'undefined' ? spotMarker : null,
+        typeof guideRing !== 'undefined' ? guideRing : null
+      ]) {
+        if (g) hideRootSet.add(g);
+      }
+      if (typeof balls !== 'undefined' && Array.isArray(balls)) {
+        for (const b of balls) if (b?.mesh) hideRootSet.add(b.mesh);
+      }
+      if (typeof courtFloor !== 'undefined' && courtFloor && !courtFloor.name) courtFloor.name = 'courtFloor';
+
+      const hiddenNames = [];
       for (const ch of scene.children) {
-        if (!ch.isLight && !venueRootSet.has(ch)) {
+        if (ch.isLight) continue;
+        const nm = (ch.name || '').toLowerCase();
+        const isCharOrBall = hideRootSet.has(ch) ||
+          nm.includes('player') || nm.includes('shooter') || nm.includes('passer') ||
+          nm.includes('rebound') || nm.includes('ball') || nm.includes('rack') ||
+          nm.includes('defender') || nm.includes('avatar') || nm.includes('spot') ||
+          nm.includes('marker') || nm.includes('indicator') || nm.includes('shadow');
+        if (isCharOrBall) {
           ch.visible = false;
+          hiddenNames.push(ch.name || ch.type);
         }
       }
+      // Hide only SkinnedMesh characters directly (never climb up and hide shared scene Groups containing courtLine/courtFloor!)
+      scene.traverse((o) => {
+        if (o.isSkinnedMesh) {
+          o.visible = false;
+          hiddenNames.push('Skinned:' + (o.name || o.type));
+        }
+      });
+
       scene.updateMatrixWorld(true);
       const courtSpec = typeof COURT !== 'undefined' && COURT ? { hoopZ: COURT.hoopZ, midZ: COURT.midZ, width: COURT.width, length: COURT.length } : null;
       return {
         threeRevision: window.THREE?.REVISION || 'unknown',
         envChildren: typeof environmentRoot !== 'undefined' && environmentRoot ? environmentRoot.children.length : -1,
-        venueRoots: Array.from(venueRootSet).map((o) => o.name || o.type),
+        hiddenNames: Array.from(new Set(hiddenNames)),
         courtSpec
       };
-    })()`);
+    })()`, 30000);
     console.log('[A+] Web init info:', JSON.stringify(initInfo));
 
     // Wait a couple of frames for async textures/updates
@@ -376,6 +434,24 @@ async function main() {
           });
         }
 
+        // Capture any custom onBeforeCompile injected overlay texture & bounds (e.g., lunarMarkings + lunarMarkingBounds)
+        let overlayMapId = -1;
+        let overlayBounds = null;
+        if (typeof m.onBeforeCompile === 'function' && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
+          try {
+            const fakeShader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+            m.onBeforeCompile(fakeShader, renderer);
+            for (const [uk, uv] of Object.entries(fakeShader.uniforms || {})) {
+              const val = uv?.value;
+              if (val && val.isTexture && overlayMapId < 0) {
+                overlayMapId = registerTexture(val, 'overlayMap');
+              } else if (val && val.isVector4 && uk.toLowerCase().includes('bound')) {
+                overlayBounds = [val.x, val.y, val.z, val.w];
+              }
+            }
+          } catch {}
+        }
+
         const rec = {
           id,
           type,
@@ -403,6 +479,8 @@ async function main() {
           emissiveMap: registerTexture(m.emissiveMap, 'emissiveMap'),
           bumpMap: registerTexture(m.bumpMap, 'bumpMap'),
           bumpScale: m.bumpScale ?? 1.0,
+          overlayMap: overlayMapId,
+          overlayBounds,
           isShaderMaterial: !!m.isShaderMaterial,
           shaderOwner: m.isShaderMaterial ? ownerName : null
         };
@@ -566,7 +644,7 @@ async function main() {
       });
 
       return { audit, textures, materials, meshes };
-    })()`);
+    })()`, 120000);
 
     // Write textures to lossless PNG files & pack geometry into single geometry.bin
     let texSaved = 0;
@@ -688,7 +766,7 @@ async function main() {
     cdp.close();
     proc.kill('SIGTERM');
     server.close();
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
   }
 }
 

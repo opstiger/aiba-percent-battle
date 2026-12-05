@@ -23,13 +23,24 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 8991152aeac99410fa45e71c63e775f7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 311b0cc23b42545a1b5625543e55d2c4, type: 3}
+        m_Texture: {fileID: 2800000, guid: 50d46cc45e9b443368f12a8716ca1232, type: 3}
         m_Scale: {x: 14, y: 14}
         m_Offset: {x: 0, y: 0}
+    - _OverlayTex:
+        m_Texture: {fileID: 2800000, guid: 311b0cc23b42545a1b5625543e55d2c4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _BumpScale: 0.46
+    - _HasOverlay: 1
     m_Colors:
+    - _OverlayBounds: {r: -22, g: -25, b: 32, a: 48}
     - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
