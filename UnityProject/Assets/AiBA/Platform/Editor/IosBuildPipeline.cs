@@ -19,9 +19,11 @@ namespace AiBA.Platform.Editor
         {
             PlayerSettings.companyName = "aiBA";
             PlayerSettings.productName = "aiBA Basketball";
-            PlayerSettings.bundleVersion = "1.0.0";
+            if (string.IsNullOrWhiteSpace(PlayerSettings.bundleVersion))
+                PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.aiba.basketball.dev");
-            PlayerSettings.iOS.buildNumber = "12";
+            if (string.IsNullOrWhiteSpace(PlayerSettings.iOS.buildNumber))
+                PlayerSettings.iOS.buildNumber = "12";
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             var appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AiBA/Content/AppIcon_1024.png");
             if (appIcon != null)

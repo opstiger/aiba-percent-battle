@@ -2,7 +2,7 @@
   "name": "AiBA.Platform",
   "rootNamespace": "AiBA.Platform",
   "references": [
-    "AiBA.Contracts", "AiBA.Runtime", "AiBA.Presentation", "AiBA.Bootstrap"
+    "AiBA.Contracts", "AiBA.Gameplay", "AiBA.Runtime", "AiBA.Presentation", "AiBA.Bootstrap"
   ],
   "allowUnsafeCode": true,
   "autoReferenced": true

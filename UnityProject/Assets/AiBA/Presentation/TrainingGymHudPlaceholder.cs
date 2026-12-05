@@ -55,7 +55,10 @@ namespace AiBA.Presentation
         private void EnsureLastShotController()
         {
             if (lastShotController == null)
+            {
                 lastShotController = FindFirstObjectByType<LastShotLiveController>() ?? gameObject.AddComponent<LastShotLiveController>();
+                lastShotController.BindRunCycle = MotionPackLibrary.BindRunCycle;
+            }
         }
 
         private void Awake()
@@ -121,6 +124,8 @@ namespace AiBA.Presentation
             int levelScore = session != null && !inMenu ? session.LevelScore : 0;
             int levelTarget = session != null && !inMenu && session.LevelTarget > 0 ? session.LevelTarget : 20;
             GameModeKind activeMode = session != null ? session.Mode : GameModeKind.RackRushClassic;
+            if (isResult && activeMode == GameModeKind.LastShot && lastShotController != null && lastShotController.IsReplaying)
+                return;
             float timerSec = session != null && !inMenu
                 ? ((activeMode == GameModeKind.RackRushSpeed100 || activeMode == GameModeKind.PercentBattle) ? session.ElapsedTicks / 60f : session.Current.remainingTicks / 60f)
                 : 30.0f;
@@ -331,7 +336,12 @@ namespace AiBA.Presentation
                         LastShotPhase.CatchAndShoot => lastShotController.IsCharging
                             ? $"Charging {lastShotController.Power:F0}% · Release at 67–82%"
                             : (motionSelected ? "Hands in yellow · Release at 67–82%" : "Hold screen · Release at 67–82%"),
-                        LastShotPhase.BallInFlight => "Shot in flight · wait for the result",
+                        LastShotPhase.BallInFlight => lastShotController.ContestResult switch
+                        {
+                            LastShotContestResult.Blocked => "Shot blocked",
+                            LastShotContestResult.Pressured => "Shot contested",
+                            _ => "Shot in flight · wait for the result"
+                        },
                         LastShotPhase.FoulCall => lastShotController.TmacCampaign != null
                             ? "Shooting foul · bonus free throw incoming"
                             : (lastShotController.Session != null && lastShotController.Session.FoulAndOne
@@ -339,7 +349,9 @@ namespace AiBA.Presentation
                                 : "Shooting foul · three free throws incoming"),
                         LastShotPhase.FreeThrowPause => lastShotController.TmacCampaign != null
                             ? "Bonus free throw · prepare to shoot"
-                            : "Free throw settled · preparing the next attempt",
+                            : lastShotController.Session.FreeThrowsRemaining > 0
+                                ? $"Free throw {lastShotController.Session.FreeThrowsTaken} settled · next attempt"
+                                : "Final free throw settled · resolving possession",
                         LastShotPhase.FreeThrowReady => lastShotController.TmacCampaign != null
                             ? "Bonus free throw · hold to charge, release in the green zone"
                             : $"Free throw {lastShotController.Session.FreeThrowsTaken + 1} / {lastShotController.Session.FreeThrowsTaken + lastShotController.Session.FreeThrowsRemaining} · hold to charge",

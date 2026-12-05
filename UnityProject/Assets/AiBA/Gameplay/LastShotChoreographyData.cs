@@ -51,9 +51,9 @@ namespace AiBA.Gameplay
                     new LastShotActorTrack("ally2", "spacer", true, 1.06, new[] { new LastShotWaypoint(0, -6.8, -11.7), new LastShotWaypoint(2, -6.8, -11.7) }),
                     new LastShotActorTrack("ally3", "spacer", true, 1.02, new[] { new LastShotWaypoint(0, 6.8, -11.7), new LastShotWaypoint(2, 6.8, -11.7) }),
                     new LastShotActorTrack("foe0", "onBall", false, 1.02, new[] { new LastShotWaypoint(0, -3.6, -5.8), new LastShotWaypoint(1.4, -1.8, -5.8), new LastShotWaypoint(2.4, 1, -5.1), new LastShotWaypoint(3.2, 1, -5.1) }),
-                    new LastShotActorTrack("foe1", "onHandler", false, 1, new[] { new LastShotWaypoint(0, 0.5, 2.3), new LastShotWaypoint(0.9, 1.1, 0.8), new LastShotWaypoint(1.9, 2, -0.7), new LastShotWaypoint(3, 2.5, -1.7) }),
+                    new LastShotActorTrack("foe1", "onHandler", false, 1, new[] { new LastShotWaypoint(0, 0.5, 2.3), new LastShotWaypoint(0.9, 1.1, 0.8), new LastShotWaypoint(1.9, 2, -0.7), new LastShotWaypoint(3, 2.5, -1.7) }, marksActorId: "ally1"),
                     new LastShotActorTrack("foe2", "help", false, 1.13, new[] { new LastShotWaypoint(0, 0.2, -5.6), new LastShotWaypoint(1.1, -0.1, -3.4), new LastShotWaypoint(2.1, 0.1, -2.5), new LastShotWaypoint(3, 0.3, -4.8) }),
-                    new LastShotActorTrack("foe3", "wing", false, 0.94, new[] { new LastShotWaypoint(0, -4.9, -2.7), new LastShotWaypoint(1.2, -5.6, -4.4), new LastShotWaypoint(2.2, -5, -5.2), new LastShotWaypoint(3, -5.5, -4.2) }),
+                    new LastShotActorTrack("foe3", "wing", false, 0.94, new[] { new LastShotWaypoint(0, -4.9, -2.7), new LastShotWaypoint(1.2, -5.6, -4.4), new LastShotWaypoint(2.2, -5, -5.2), new LastShotWaypoint(3, -5.5, -4.2) }, marksActorId: "ally2"),
                     new LastShotActorTrack("foe4", "rim", false, 1.01, new[] { new LastShotWaypoint(0, 4.3, -2.2), new LastShotWaypoint(1.2, 5.1, -4), new LastShotWaypoint(2.2, 4.5, -5), new LastShotWaypoint(3, 5.2, -3.9) }),
                 };
                 case "ls-offball": return new LastShotActorTrack[]
