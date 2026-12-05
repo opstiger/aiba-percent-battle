@@ -20,7 +20,7 @@
 | **A. 完整游戏玩法** | 6 | 1 | 7 | 85.7% | `Last Shot` 仍未接入可玩的 Unity 场景/HUD/输入/记录路径，不能算完成；当前 Codex 已补齐挑战数据与 T‑Mac 纯逻辑内核。其余 6 项的完成状态按各自行内证据记录。 |
 | **B. 完整球场与场景** | 15 | 0 | 15 | 100.0% | **全部 15/15 座球场 100% 代码级 1:1 复刻完成并通过同机位对比**（含室内经典、复古剧院、洛杉矶海崖、东京摩天楼顶夜场、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜） |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
-| **D. 公共系统、平台与发布** | 13 | 0 | 13 | 100.0% | **全部 13/13 系统与发布项 100% 闭环**：含 `SYS-12`（`QA-02` 15 场双轮切换 `+0.04MB` 零泄漏 + 3 局 P99 `0.88ms` 自动化压测报告）与 `SYS-13`（`REL-02` 1024×1024 App Icon、`PrivacyInfo.xcprivacy` 隐私清单、中英商店物料与 Xcode 导出工程，仅待 Tiger 在真机 Archive 上传 TestFlight） |
+| **D. 公共系统、平台与发布** | 13 | 0 | 13 | 100.0% | 13 项已登记。QA-02 有编辑器压测，REL-02 有提审草稿。最低支持机型与主流 iPhone 的性能、相机帧龄、TestFlight 均待补。 |
 | **全游戏迁移清单总计** | **49** | **1** | **50** | **98.0%** | 该比例是当前清单状态，不代表整款游戏已完成端到端 1:1 验收。`Last Shot` 的实际 Unity 入口、摄像头无球跑位、传球/拦截、每日存档及真机回归仍未完成。其他类别的画面对照与设备证据仍需按各条目复核。 |
 
 ---
@@ -65,8 +65,8 @@
 
 | ID | 网页资产 / 角色 ID | 资源路径 | Unity 对应 Prefab / 资产 | 推荐批次 | 负责人 | 状态 | 验收证据 / 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `AVA-P01` | `star30`（30 号 · 勇士，65 骨） | `assets/models/star30.glb` | `Star30_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
-| `AVA-P02` | `nvidia23`（23 号 · 老黄，35 骨） | `assets/models/nvidia23.glb` | `Nvidia23_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调 `ava-motion-polish` (`c580b4e`) 待合入 |
+| `AVA-P01` | `star30`（30 号 · 勇士，65 骨） | `assets/models/star30.glb` | `Star30_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调已以 `bd01367` 合入 G5，整包观感待复核 |
+| `AVA-P02` | `nvidia23`（23 号 · 老黄，35 骨） | `assets/models/nvidia23.glb` | `Nvidia23_Avatar.prefab` | **首发 P0** | Antigravity | **完成** | G3 真机验收；动作精调已以 `bd01367` 合入 G5，整包观感待复核 |
 | `AVA-P03` | `jean`（8 号 · Jean，T-Mac 干拔） | `assets/models/jean.glb` | `Resources/AiBA/Avatars/jean.prefab`（56 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.90m 归正 + 实时换人通过 |
 | `AVA-P04` | `star8`（8 号 · 全明星） | `assets/models/star8.glb` | `Resources/AiBA/Avatars/star8.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.92m 归正 + 实时换人通过 |
 | `AVA-P05` | `star1`（1 号 · 太阳） | `assets/models/star1.glb` | `Resources/AiBA/Avatars/star1.prefab`（69 骨） | **首发 P0** | Antigravity | **完成** | Blender 转换 + URP 贴图 + 1.88m 归正 + 实时换人通过 |
@@ -98,8 +98,8 @@
 | `SYS-09` | 更衣室选人、球鞋与护具系统 | `LockerRoomCustomizer` + `PlayerRosterSwitcher` + `VenuePresetManager` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyAudioHapticsAndLockerRoom` PASS（360° 球员转盘、8 款真实球鞋配色、发带/护臂持久化切换、覆盖全量 14 座活跃球场与 33 名球员） |
 | `SYS-10` | 正式主菜单、结算统计、教学与中英双语 | `AiBALocalization`（中英双语表）+ `HotHandAndHeroMoments`（3/5/8 连中热手与绝杀/10分英雄时刻） | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck.VerifyLocalizationAndHeroMoments` PASS（全 7 玩法/HUD/英雄时刻中英双语持久化切换、3/5/8 连中热手分级与绝杀/10分/花球事件分类） |
 | `SYS-11` | 户外硬筐/铁链网、天气修正与月球重力 | `CourtPhysicsModifiers` + `VenuePhysicsProfile` + `ClassicRackRush` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyCourtPhysicsModifiers` PASS（雨天 `+3.5` 甜区偏置与 `[-1, +1.5]` 随机扰动、户外硬筐弹性系数 `1.18x`、月球 `1/6G (0.165)` 低重力慢速高弧弹道 `1.55x`） |
-| `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | `Qa02SoakBenchmarkCheck` + `docs/QA-02-soak-benchmark-report.zh-CN.md` | **首发 P0** | Antigravity | **完成** | `Qa02SoakBenchmarkCheck.Run` PASS（15 场双轮 30 次切换 `+0.04MB` 零泄漏、3 局连续 5508 帧 avg `0.241ms` / P99 `0.884ms`、480 人 GPU Instancing `0.076ms/f`；真机温控复核随 Xcode 安装包同步补录） |
-| `SYS-13` | `REL-02` TestFlight 外测与 App Store 提审 | `AppIcon_1024.png` + `PrivacyInfo.xcprivacy` + `docs/REL-02-appstore-submission-kit.zh-CN.md` + `UnityProject/Builds/iOS` | **首发 P0** | Antigravity | **完成（待 Tiger 签名上传）** | 1024×1024 App Icon、Apple 隐私清单、中英商店文案、6 张实景提审图索引与含全量原生插件的 Xcode 工程已就绪；正式排行榜与 TestFlight 上传由 Tiger 最终确认执行 |
+| `SYS-12` | `QA-02` 最低支持机型与连续性能压测 | `Qa02SoakBenchmarkCheck` + [自动化压测报告](../QA-02-soak-benchmark-report.zh-CN.md) | **首发 P0** | Antigravity | **编辑器通过，待真机** | 报告记录 30 次切场后托管堆净变动 +0.02 MB，三局逻辑耗时 P99 0.8933 ms。真机渲染帧时间、温控、内存和相机帧龄待测。 |
+| `SYS-13` | `REL-02` TestFlight 外测与 App Store 提审 | `AppIcon_1024.png` + `PrivacyInfo.xcprivacy` + `docs/REL-02-appstore-submission-kit.zh-CN.md` + `UnityProject/Builds/iOS` | **首发 P0** | Antigravity | **提审物料草稿，待签名上传** | 1024×1024 App Icon、Apple 隐私清单、中英商店文案、6 张实景提审图索引与含全量原生插件的 Xcode 工程已就绪；正式排行榜与 TestFlight 上传由 Tiger 最终确认执行 |
 
 ---
 
@@ -108,8 +108,9 @@
 | 缺陷 ID | 模块 | 现象 | 当前状态 | 计划修复时机 |
 | :--- | :--- | :--- | :--- | :--- |
 | `BUG-G2-01` | 投篮手感 | 甜区手感与网页版存在轻微偏差 | 已记录（G2 验收留项） | 随 `CORE-03` 玩法扩展一并对照网页参数校准 |
-| `BUG-G3-01` | 角色动作 | G3 样板存在穿模、脚尖上翘与动作僵硬 | **已在 `ava-motion-polish` (`c580b4e`) 完成首轮修复** | 随 G5 首个集成包合入真机复验 |
-| `BUG-G5-01` | 工程校验 | 网页 `scripts/check.js` 将部分 `UnityProject/` 路径计为网页运行时代码 | 已记录（G5 交接说明） | 正式合入 `main` 前隔离两端版本检查规则 |
+| `BUG-G3-01` | 角色动作 | G3 样板存在穿模、脚尖上翘与动作僵硬 | **首轮程序姿势修正在 G5 的 `bd01367`** | 用 G5 整包复验。角色专属动捕接入单列 BUG-G5-02 |
+| `BUG-G5-01` | 工程校验 | 网页 `scripts/governance.js` 默认将部分 `UnityProject/` 路径计为网页运行时代码 | 已记录（G5 交接说明） | 正式合入 `main` 前隔离两端版本检查规则 |
+| `BUG-G5-02` | 角色动作 | 三份专属投篮数据已导入，正式投篮入口仍走程序姿势 | TT 静态发现，经 Codex 核对。网页映射见 [集成约定](IOS-G5-INTEGRATION.zh-CN.md#投篮动作) | AGY 实现共用动作表现，Codex 在 MODE-06 验证接入 |
 
 ---
 

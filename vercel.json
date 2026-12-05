@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "codex/ios-g5-*": false
+    }
+  },
   "cleanUrls": true,
   "trailingSlash": false,
   "headers": [
