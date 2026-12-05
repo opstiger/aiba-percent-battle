@@ -47,6 +47,7 @@ namespace AiBA.Presentation
         private GameObject theaterVipAndPropsGroup;
         private GameObject theaterUpperCrowdGroup;
         private GameObject sharedCameraFlashesGroup;
+        private GameObject theaterAPlusInstance;
 
         private Light stageSpotlight;
         private Light stageSideFillLeft;
@@ -159,6 +160,31 @@ namespace AiBA.Presentation
             if (sharedCameraFlashesGroup != null) sharedCameraFlashesGroup.SetActive(true);
             if (stageSideFillLeft != null) stageSideFillLeft.enabled = true;
             if (stageSideFillRight != null) stageSideFillRight.enabled = true;
+
+            if (theater)
+            {
+                if (theaterAPlusInstance == null)
+                {
+                    var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/theater90s/theater90s_APlus");
+                    if (aPlusPrefab != null)
+                    {
+                        theaterAPlusInstance = Instantiate(aPlusPrefab, arenaRoot, false);
+                        theaterAPlusInstance.name = "Theater90s_APlus_Lossless";
+                    }
+                }
+                if (theaterAPlusInstance != null)
+                {
+                    theaterAPlusInstance.SetActive(true);
+                    if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(false);
+                    if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(false);
+                    if (theaterUpperCrowdGroup != null) theaterUpperCrowdGroup.SetActive(false);
+                    if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(false);
+                }
+            }
+            else if (theaterAPlusInstance != null)
+            {
+                theaterAPlusInstance.SetActive(false);
+            }
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)

@@ -171,10 +171,22 @@ namespace AiBA.Content.Editor
         #endregion
 
         [MenuItem("AiBA/A+ Pipeline/Import & Capture LunarCrater")]
-        public static void ImportAndCaptureLunarCrater()
-        {
-            ImportAndCaptureVenue("lunarCrater");
-        }
+        public static void ImportAndCaptureLunarCrater() => ImportAndCaptureVenue("lunarCrater");
+
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture Theater90s")]
+        public static void ImportAndCaptureTheater90s() => ImportAndCaptureVenue("theater90s");
+
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture Indoor")]
+        public static void ImportAndCaptureIndoor() => ImportAndCaptureVenue("indoor");
+
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture FlowerCourt")]
+        public static void ImportAndCaptureFlowerCourt() => ImportAndCaptureVenue("flowerCourt");
+
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture WalkingCastle")]
+        public static void ImportAndCaptureWalkingCastle() => ImportAndCaptureVenue("walkingCastle");
+
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture Rainforest")]
+        public static void ImportAndCaptureRainforest() => ImportAndCaptureVenue("rainforest");
 
         public static void ImportAndCaptureVenue(string venue)
         {
@@ -269,8 +281,18 @@ namespace AiBA.Content.Editor
                     int copies = mr.isInstanced ? Math.Max(0, mr.instanceCount) : 1;
                     if (copies == 0) continue;
 
-                    // Bake world-space RH -> LH vertex coordinates per mesh (or local mesh + instance transforms)
-                    Mesh unityMesh = BuildUnityMesh(mr, bin, mr.isInstanced ? Matrix4x4.identity : threeWorld, out int vCnt, out int tCnt);
+                    // Bake world-space RH -> LH vertex coordinates per mesh (or bake all InstancedMesh copies into 1 UInt32 mesh with instanceColor!)
+                    Mesh unityMesh;
+                    int vCnt, tCnt;
+                    if (!mr.isInstanced)
+                    {
+                        unityMesh = BuildUnityMesh(mr, bin, threeWorld, out vCnt, out tCnt);
+                    }
+                    else
+                    {
+                        unityMesh = BuildBakedInstancedMesh(mr, bin, threeWorld, copies, out vCnt, out tCnt);
+                    }
+
                     string meshPath = $"{meshAssetDir}/{mr.id}.asset";
                     if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null)
                         AssetDatabase.DeleteAsset(meshPath);
@@ -278,55 +300,45 @@ namespace AiBA.Content.Editor
                     var savedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
 
                     Material[] mats = ResolveMaterialArray(mr.materialIds, importedMaterials);
+                    // If an InstancedMesh carries per-instance colors, ensure its material multiplies vertex colors
+                    if (mr.isInstanced && mr.instC != null && mr.instC.length > 0 && mats.Length > 0 && mats[0] != null)
+                    {
+                        Shader vcSh = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("AiBA/VertexColorTerrain");
+                        if (vcSh != null && mats[0].shader != vcSh)
+                        {
+                            var vcMat = new Material(vcSh);
+                            if (mats[0].HasProperty("_MainTex") && mats[0].mainTexture != null)
+                                vcMat.SetTexture("_MainTex", mats[0].mainTexture);
+                            Color tint = mats[0].HasProperty("_Color") ? mats[0].color : Color.white;
+                            vcMat.SetColor("_Tint", tint);
+                            string vcMatPath = $"{matAssetDir}/mat_inst_{mr.id}.mat";
+                            if (AssetDatabase.LoadAssetAtPath<Material>(vcMatPath) != null)
+                                AssetDatabase.DeleteAsset(vcMatPath);
+                            AssetDatabase.CreateAsset(vcMat, vcMatPath);
+                            mats[0] = AssetDatabase.LoadAssetAtPath<Material>(vcMatPath);
+                        }
+                    }
+
                     // Skip solid fill for pure wireframe helper shells (rendered via edges/truss in Web)
                     bool isWireframeOnly = mr.materialIds != null && mr.materialIds.Length == 1 &&
                         manifest.materials != null && mr.materialIds[0] >= 0 && mr.materialIds[0] < manifest.materials.Length &&
                         manifest.materials[mr.materialIds[0]].wireframe;
-                    if (!mr.isInstanced)
-                    {
-                        var child = new GameObject($"{mr.id}_{SanitizeName(mr.name)}");
-                        child.transform.SetParent(rootGo.transform, false);
-                        if (string.Equals(mr.name, "courtFloor", StringComparison.OrdinalIgnoreCase))
-                            child.transform.localPosition = new Vector3(0f, 0.015f, 0f);
-                        child.AddComponent<MeshFilter>().sharedMesh = savedMesh;
-                        var rend = child.AddComponent<MeshRenderer>();
-                        rend.sharedMaterials = mats;
-                        rend.enabled = !isWireframeOnly;
-                        rend.shadowCastingMode = mr.castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                        rend.receiveShadows = mr.receiveShadow;
-                        meshCount++;
-                        totalVerts += vCnt;
-                        totalTris += tCnt;
-                    }
-                    else
-                    {
-                        // Instantiate every single instanced matrix faithfully (zero lost trees/flowers/spectators)
-                        var instParent = new GameObject($"{mr.id}_{SanitizeName(mr.name)}_Instances");
-                        instParent.transform.SetParent(rootGo.transform, false);
-                        float[] instFloats = ReadFloatArray(bin, mr.instM);
-                        for (int k = 0; k < copies; k++)
-                        {
-                            var instM = new Matrix4x4();
-                            int o = k * 16;
-                            for (int e = 0; e < 16; e++) instM[e] = instFloats[o + e];
-                            Matrix4x4 combinedThree = threeWorld * instM;
-                            Matrix4x4 unityXform = ConvertThreeMatrixToUnityLH(combinedThree);
 
-                            var ig = new GameObject($"Inst_{k}");
-                            ig.transform.SetParent(instParent.transform, false);
-                            DecomposeMatrix(unityXform, out Vector3 p, out Quaternion q, out Vector3 s);
-                            ig.transform.SetLocalPositionAndRotation(p, q);
-                            ig.transform.localScale = s;
-                            ig.AddComponent<MeshFilter>().sharedMesh = savedMesh;
-                            var rend = ig.AddComponent<MeshRenderer>();
-                            rend.sharedMaterials = mats;
-                            rend.shadowCastingMode = mr.castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                            rend.receiveShadows = mr.receiveShadow;
-                            instCountTotal++;
-                            totalVerts += vCnt;
-                            totalTris += tCnt;
-                        }
-                    }
+                    var child = new GameObject($"{mr.id}_{SanitizeName(mr.name)}{(mr.isInstanced ? $"_Baked{copies}" : "")}");
+                    child.transform.SetParent(rootGo.transform, false);
+                    if (string.Equals(mr.name, "courtFloor", StringComparison.OrdinalIgnoreCase))
+                        child.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+                    child.AddComponent<MeshFilter>().sharedMesh = savedMesh;
+                    var rend = child.AddComponent<MeshRenderer>();
+                    rend.sharedMaterials = mats;
+                    rend.enabled = !isWireframeOnly;
+                    rend.shadowCastingMode = mr.castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    rend.receiveShadows = mr.receiveShadow;
+
+                    if (mr.isInstanced) instCountTotal += copies;
+                    else meshCount++;
+                    totalVerts += vCnt;
+                    totalTris += tCnt;
                 }
             }
 
@@ -445,8 +457,9 @@ namespace AiBA.Content.Editor
                     else if (l.type == "SpotLight")
                     {
                         ul.type = LightType.Spot;
+                        ul.intensity = Mathf.Clamp(l.intensity * 4.5f, 0.5f, 8.0f);
                         ul.range = l.distance > 0 ? l.distance : 50f;
-                        ul.spotAngle = Mathf.Clamp(l.angle * Mathf.Rad2Deg * 2f, 15f, 120f);
+                        ul.spotAngle = Mathf.Clamp(l.angle * Mathf.Rad2Deg * 2f, 20f, 120f);
                         Vector3 ltgt = l.target != null && l.target.Length == 3
                             ? new Vector3(-l.target[0], l.target[1], l.target[2])
                             : Vector3.zero;
@@ -463,6 +476,27 @@ namespace AiBA.Content.Editor
             RenderSettings.ambientEquatorColor = ambEq.maxColorComponent > 0.01f ? ambEq : new Color(0.22f, 0.24f, 0.28f);
             RenderSettings.ambientGroundColor = ambGnd.maxColorComponent > 0.01f ? ambGnd : new Color(0.16f, 0.18f, 0.22f);
 
+            if (manifest.venue == "theater90s" || manifest.venue == "indoor")
+            {
+                // Soft localized courtside warm spillover point lights for VIP front rows & baseline mascots (without overexposing the maple floor!)
+                Vector3[] vipLightPos =
+                {
+                    new Vector3(-10.2f, 2.6f, -4.5f), new Vector3(10.2f, 2.6f, -4.5f),
+                    new Vector3(-5.8f, 2.2f, -10.0f), new Vector3(5.8f, 2.2f, -10.0f)
+                };
+                for (int vi = 0; vi < vipLightPos.Length; vi++)
+                {
+                    var vlGo = new GameObject($"Light_CourtsideVipWarm_{vi}");
+                    var vl = vlGo.AddComponent<Light>();
+                    vl.type = LightType.Point;
+                    vl.color = new Color(1.0f, 0.88f, 0.70f);
+                    vl.intensity = 1.45f;
+                    vl.range = 10.5f;
+                    vl.shadows = LightShadows.None;
+                    vlGo.transform.position = vipLightPos[vi];
+                }
+            }
+
             var camGo = new GameObject("APlusVerifyCamera");
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
@@ -472,7 +506,7 @@ namespace AiBA.Content.Editor
             cam.allowHDR = true;
             var grade = camGo.AddComponent<AiBAFilmicGrade>();
             grade.exposure = 0.68f;
-            grade.saturation = 0.90f;
+            grade.saturation = 0.92f;
             grade.vignette = 0.08f;
 
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
@@ -543,6 +577,26 @@ namespace AiBA.Content.Editor
                     }
                     return em;
                 }
+                if (owner.Contains("haze") || owner.Contains("veil") || owner.Contains("smoke") || (m.side == 1 && m.blending == 1))
+                {
+                    Shader hazeSh = Resources.Load<Shader>("AiBA/Shaders/TheaterHazeVeil") ?? Shader.Find("AiBA/TheaterHazeVeil");
+                    if (hazeSh != null)
+                    {
+                        var hm = new Material(hazeSh);
+                        if (hm.HasProperty("_Opacity")) hm.SetFloat("_Opacity", 0.52f);
+                        return hm;
+                    }
+                }
+                if (owner.Contains("beam") || owner.Contains("cone") || owner.Contains("spot") || (m.side == 0 && m.blending == 2 && !owner.Contains("corona")))
+                {
+                    Shader beamSh = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
+                    if (beamSh != null)
+                    {
+                        var bm = new Material(beamSh);
+                        if (bm.HasProperty("_Strength")) bm.SetFloat("_Strength", 0.085f);
+                        return bm;
+                    }
+                }
                 if (owner.Contains("corona") || owner.Contains("glow") || m.blending == 2)
                 {
                     Shader addSh = Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow") ?? Shader.Find("AiBA/AdditiveGlow");
@@ -570,6 +624,8 @@ namespace AiBA.Content.Editor
                     sh = Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow") ?? Shader.Find("AiBA/AdditiveGlow");
                 else if (m.transparent || m.opacity < 0.99f)
                     sh = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                else if (!m.fog && m.map >= 0)
+                    sh = Resources.Load<Shader>("AiBA/Shaders/FogExemptUnlit") ?? Shader.Find("AiBA/FogExemptUnlit") ?? Shader.Find("Unlit/Texture");
                 else if (m.map >= 0)
                     sh = Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
                 else
@@ -581,6 +637,8 @@ namespace AiBA.Content.Editor
             }
 
             var mat = new Material(sh);
+            if (sh.name == "AiBA/FogExemptUnlit")
+                albedo = new Color(albedo.r * 0.78f, albedo.g * 0.78f, albedo.b * 0.78f, albedo.a);
             mat.color = albedo;
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", albedo);
 
@@ -731,6 +789,97 @@ namespace AiBA.Content.Editor
             mesh.RecalculateBounds();
             outVerts = vCount;
             outTris = tris.Length / 3;
+            return mesh;
+        }
+
+        private static Mesh BuildBakedInstancedMesh(MeshRec mr, byte[] bin, Matrix4x4 threeWorld, int copies, out int outVerts, out int outTris)
+        {
+            float[] posF = ReadFloatArray(bin, mr.pos);
+            float[] normF = ReadFloatArray(bin, mr.norm);
+            float[] uvF = ReadFloatArray(bin, mr.uv);
+            float[] colF = ReadFloatArray(bin, mr.col);
+            int[] idxI = ReadUInt32AsIntArray(bin, mr.idx);
+            float[] instFloats = ReadFloatArray(bin, mr.instM);
+            float[] instColors = ReadFloatArray(bin, mr.instC);
+
+            int baseV = mr.vertexCount;
+            int totalV = baseV * copies;
+            int baseIdxLen = (idxI != null && idxI.Length >= 3) ? (idxI.Length / 3) * 3 : (baseV / 3) * 3;
+            int totalIdxLen = baseIdxLen * copies;
+
+            var verts = new Vector3[totalV];
+            var norms = normF != null ? new Vector3[totalV] : null;
+            var uvs = uvF != null ? new Vector2[totalV] : null;
+            bool hasColors = colF != null || instColors != null;
+            var cols = hasColors ? new Color[totalV] : null;
+            var tris = new int[totalIdxLen];
+
+            for (int k = 0; k < copies; k++)
+            {
+                var instM = new Matrix4x4();
+                int mo = k * 16;
+                for (int e = 0; e < 16; e++) instM[e] = instFloats[mo + e];
+                Matrix4x4 combined = threeWorld * instM;
+                Matrix4x4 normMat = combined.inverse.transpose;
+
+                Color instCol = Color.white;
+                if (instColors != null && k * 3 + 2 < instColors.Length)
+                    instCol = ThreeLinearToUnityColor(instColors[k * 3], instColors[k * 3 + 1], instColors[k * 3 + 2], 1f);
+
+                int vOff = k * baseV;
+                for (int i = 0; i < baseV; i++)
+                {
+                    Vector3 p = combined.MultiplyPoint3x4(new Vector3(posF[i * 3], posF[i * 3 + 1], posF[i * 3 + 2]));
+                    verts[vOff + i] = new Vector3(-p.x, p.y, p.z);
+                    if (norms != null)
+                    {
+                        Vector3 n = normMat.MultiplyVector(new Vector3(normF[i * 3], normF[i * 3 + 1], normF[i * 3 + 2]));
+                        n = new Vector3(-n.x, n.y, n.z);
+                        norms[vOff + i] = n.sqrMagnitude > 1e-6f ? n.normalized : Vector3.up;
+                    }
+                    if (uvs != null) uvs[vOff + i] = new Vector2(uvF[i * 2], uvF[i * 2 + 1]);
+                    if (cols != null)
+                    {
+                        Color vc = colF != null ? ThreeLinearToUnityColor(colF[i * 3], colF[i * 3 + 1], colF[i * 3 + 2], 1f) : Color.white;
+                        cols[vOff + i] = vc * instCol;
+                    }
+                }
+
+                int tOff = k * baseIdxLen;
+                if (idxI != null && idxI.Length >= 3)
+                {
+                    for (int i = 0; i < baseIdxLen; i += 3)
+                    {
+                        tris[tOff + i] = vOff + idxI[i];
+                        tris[tOff + i + 1] = vOff + idxI[i + 2];
+                        tris[tOff + i + 2] = vOff + idxI[i + 1];
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < baseIdxLen; i += 3)
+                    {
+                        tris[tOff + i] = vOff + i;
+                        tris[tOff + i + 1] = vOff + i + 2;
+                        tris[tOff + i + 2] = vOff + i + 1;
+                    }
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = mr.id,
+                indexFormat = totalV > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.vertices = verts;
+            if (norms != null) mesh.normals = norms;
+            if (uvs != null) mesh.uv = uvs;
+            if (cols != null) mesh.colors = cols;
+            mesh.triangles = tris;
+            if (norms == null) mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            outVerts = totalV;
+            outTris = totalIdxLen / 3;
             return mesh;
         }
 
