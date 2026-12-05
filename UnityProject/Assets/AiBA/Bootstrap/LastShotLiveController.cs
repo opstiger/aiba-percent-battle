@@ -14,6 +14,8 @@ namespace AiBA.Presentation
     {
         private readonly Dictionary<string, Transform> actorTransforms = new();
         private readonly Dictionary<string, LastShotDefenderMotion> defenderMotions = new();
+        private readonly Dictionary<string, LastShotContestReaction> contestReactions = new();
+        private ShotRandom contestRandom;
         private readonly Dictionary<Transform, ActorMotion> actorMotions = new();
         private TrainingGymShooterAnimator gymShooter;
         private TrainingGymCameraRig cameraRig;
@@ -25,6 +27,7 @@ namespace AiBA.Presentation
         {
             public AvatarShotMotionController Pose;
             public AvatarBodyProfile Profile;
+            public DefenderArmRig ContestArms;
             public Action<float> RunCycle;
             public float Distance;
             public bool IsRunning;
@@ -32,8 +35,55 @@ namespace AiBA.Presentation
             public float LastProgress;
         }
 
+        // Restore the underlying run or idle pose before applying this mode's arm overlay again.
+        private sealed class DefenderArmRig
+        {
+            private readonly Transform[] bones;
+            private readonly Quaternion[] before = new Quaternion[6];
+            private bool applied;
+
+            public DefenderArmRig(Transform model)
+            {
+                var hierarchy = model.GetComponentsInChildren<Transform>(true);
+                string[] names = { "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand" };
+                bones = Array.ConvertAll(names, suffix =>
+                    Array.Find(hierarchy, bone => bone.name.EndsWith(suffix, StringComparison.Ordinal)));
+            }
+
+            public void Restore()
+            {
+                if (!applied) return;
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i] != null) bones[i].localRotation = before[i];
+                applied = false;
+            }
+
+            public void Apply(Transform actor, float weight)
+            {
+                if (weight <= 0) return;
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i] != null) before[i] = bones[i].localRotation;
+                applied = true;
+                Aim(0, actor.TransformDirection(new Vector3(.27f, .96f, .30f)), weight);
+                Aim(1, actor.TransformDirection(new Vector3(.12f, .98f, .25f)), weight);
+                Aim(3, actor.TransformDirection(new Vector3(-.32f, .91f, .39f)), weight);
+                Aim(4, actor.TransformDirection(new Vector3(-.16f, .96f, .27f)), weight);
+            }
+
+            private void Aim(int index, Vector3 direction, float weight)
+            {
+                var bone = bones[index];
+                var child = bones[index + 1];
+                if (bone == null || child == null || (child.position - bone.position).sqrMagnitude < 1e-6f) return;
+                var rotation = Quaternion.FromToRotation(child.position - bone.position, direction);
+                bone.rotation = Quaternion.Slerp(Quaternion.identity, rotation, weight) * bone.rotation;
+            }
+        }
+
         public Func<Transform, Action<float>> BindRunCycle { private get; set; }
         public bool IsReplaying => replayActive;
+        public LastShotContestResult ContestResult => tmacCampaign?.ContestResult ??
+            activeSession?.ContestResult ?? LastShotContestResult.None;
         private readonly Dictionary<string, CourtPoint> sampledPoses = new();
         private readonly LastShotPositionTrail playerPositionTrail = new();
         private GameObject actorsRoot;
@@ -117,7 +167,9 @@ namespace AiBA.Presentation
             ClearActors();
 
             var cfg = LastShotSession.AllChallenges[challengeIndex];
-            activeSession = new LastShotSession(cfg, foulSeed: unchecked((uint)DateTime.UtcNow.Ticks));
+            uint seed = unchecked((uint)DateTime.UtcNow.Ticks);
+            activeSession = new LastShotSession(cfg, foulSeed: seed);
+            contestRandom = new ShotRandom(seed ^ 0xA125E704u);
             activeSession.Start();
             tmacCampaign = cfg.ChallengeId == LastShotSession.TMac35s.ChallengeId
                 ? new LastShotTmacCampaign() : null;
@@ -181,7 +233,8 @@ namespace AiBA.Presentation
             bool began = tmacCampaign != null ? tmacCampaign.BeginCharge() : activeSession.BeginCharge();
             if (began)
             {
-                chargeStartedAt = tmacCampaign != null ? tmacCampaign.StageElapsedSeconds : activeSession.ElapsedSeconds;
+                contestReactions.Clear();
+                chargeStartedAt = ActorTime;
                 IosHapticsBridge.Trigger(HapticCueKind.SweetSpotTick);
             }
         }
@@ -189,9 +242,11 @@ namespace AiBA.Presentation
         public void OnChargeReleased()
         {
             if (!isActive || isPaused || activeSession == null) return;
+            double strength = Phase == LastShotPhase.CatchAndShoot ? ContestStrengthAtRelease() : 0;
+            double roll = strength >= .38 ? contestRandom.Roll() : 1;
             bool released = tmacCampaign != null
-                ? tmacCampaign.ReleaseShot()
-                : activeSession.ReleaseShot(NearestDefenderDistanceToShotOrigin());
+                ? tmacCampaign.ReleaseShot(strength, roll)
+                : activeSession.ReleaseShot(NearestDefenderDistanceToShotOrigin(), strength, roll);
             chargeStartedAt = double.NaN;
             if (released)
             {
@@ -204,6 +259,7 @@ namespace AiBA.Presentation
         {
             if (tmacCampaign != null) tmacCampaign.CancelCharge();
             else activeSession?.CancelCharge();
+            contestReactions.Clear();
             chargeStartedAt = double.NaN;
         }
 
@@ -388,7 +444,11 @@ namespace AiBA.Presentation
             }
             var runCycle = BindRunCycle?.Invoke(model.transform);
             pose.EvaluatePhase(AvatarShotPhase.Catch, 0f, Vector3.zero, Quaternion.identity, false);
-            actorMotions.Add(anchor, new ActorMotion { Pose = pose, Profile = profile, RunCycle = runCycle });
+            actorMotions.Add(anchor, new ActorMotion
+            {
+                Pose = pose, Profile = profile, RunCycle = runCycle,
+                ContestArms = id.StartsWith("foe", StringComparison.Ordinal) ? new DefenderArmRig(model.transform) : null
+            });
             return anchor;
         }
 
@@ -398,10 +458,42 @@ namespace AiBA.Presentation
             : Phase == LastShotPhase.FreeThrowPause || Phase == LastShotPhase.FreeThrowReady ||
               activeSession.IsFreeThrowFlight;
 
+        private double ActorTime => tmacCampaign?.StageElapsedSeconds ?? activeSession.ElapsedSeconds;
+
+        private double ContestStrengthAtRelease()
+        {
+            if (userActor == null) return 0;
+            double strength = 0;
+            foreach (var pair in actorTransforms)
+            {
+                if (!pair.Key.StartsWith("foe", StringComparison.Ordinal)) continue;
+                double rise = contestReactions.TryGetValue(pair.Key, out var reaction) ? reaction.Rise(ActorTime) : 0;
+                strength = Math.Max(strength, LastShotContest.Strength(
+                    Vector3.Distance(Ground(pair.Value.position), Ground(userActor.position)), rise));
+            }
+            return strength;
+        }
+
+        private void ScheduleContest(double actorTime, Vector3 playerPosition)
+        {
+            if (Phase != LastShotPhase.CatchAndShoot || !IsCharging || double.IsNaN(chargeStartedAt) ||
+                contestReactions.Count > 0 || actorTime < chargeStartedAt + LastShotContestReaction.ChargeCueSeconds)
+                return;
+
+            double cue = chargeStartedAt + LastShotContestReaction.ChargeCueSeconds;
+            foreach (var pair in sampledPoses)
+            {
+                if (!pair.Key.StartsWith("foe", StringComparison.Ordinal)) continue;
+                double distance = Vector3.Distance(GroundPosition(pair.Value), playerPosition);
+                contestReactions.Add(pair.Key, new LastShotContestReaction(cue, distance,
+                    contestRandom.Roll(), contestRandom.Roll()));
+            }
+        }
+
         private void SyncActors()
         {
             if (activeSession == null || userActor == null) return;
-            double actorTime = tmacCampaign != null ? tmacCampaign.StageElapsedSeconds : activeSession.ElapsedSeconds;
+            double actorTime = ActorTime;
             activeSession.SampleAllActorsAt(actorTime, sampledPoses);
             Vector3 hoop = new Vector3(TrainingGymConfig.HoopCenter.x, 0f, TrainingGymConfig.HoopCenter.z);
             bool onFreeThrowLine = IsFreeThrowSetup;
@@ -411,6 +503,7 @@ namespace AiBA.Presentation
             if (!double.IsNaN(lastDefenderActorTime) && actorTime + 1e-6 < lastDefenderActorTime)
             {
                 defenderMotions.Clear(); // T-Mac stage clock reset: start defenders from their authored formation.
+                contestReactions.Clear();
                 playerPositionTrail.Clear();
                 onBallReactionStartTime = double.NaN;
             }
@@ -456,12 +549,21 @@ namespace AiBA.Presentation
                         LastShotDefensiveTracking.Rebase(pair.Value, position);
             }
 
+            ScheduleContest(actorTime, playerPosition);
             foreach (var pair in sampledPoses)
             {
-                if (actorTransforms.TryGetValue(pair.Key, out var actor))
+                if (!actorTransforms.TryGetValue(pair.Key, out var actor)) continue;
+                var position = GroundPosition(pair.Value);
+                actorMotions.TryGetValue(actor, out var motion);
+                motion?.ContestArms?.Restore();
+                var reaction = default(LastShotContestReaction);
+                bool hasReaction = !onFreeThrowLine && !replayActive && contestReactions.TryGetValue(pair.Key, out reaction);
+                float hands = hasReaction ? (float)reaction.ArmLift(actorTime) : 0f;
+                PoseActor(actor, position, hoop, false, onFreeThrowLine, hands > 0 ? playerPosition : null);
+                if (hasReaction)
                 {
-                    var position = GroundPosition(pair.Value);
-                    PoseActor(actor, position, hoop, false, onFreeThrowLine);
+                    actor.position += Vector3.up * (float)reaction.JumpHeight(actorTime);
+                    motion?.ContestArms?.Apply(actor, hands);
                 }
             }
             PoseActor(userActor, playerPosition, hoop, true, onFreeThrowLine);
@@ -506,7 +608,7 @@ namespace AiBA.Presentation
             if (!offBall && inPossession && double.IsNaN(onBallReactionStartTime))
             {
                 onBallReactionStartTime = tmacCampaign != null
-                    ? tmacCampaign.CurrentStage.PassAt
+                    ? (tmacCampaign.CurrentStage.SelfDribble ? 0.0 : tmacCampaign.CurrentStage.PassAt)
                     : activeSession.Config.PassAtSeconds;
                 sampled = track.SamplePosition(onBallReactionStartTime);
             }
@@ -514,13 +616,15 @@ namespace AiBA.Presentation
             if ((offBall && (passing || inPossession)) || (!offBall && inPossession))
             {
                 var motion = GetDefenderMotion(track.Id);
-                sampledPoses[track.Id] = motion.Initialized
-                    ? LastShotDefensiveTracking.DecelerateToHold(motion, deltaTime,
-                        LastShotDefensiveTracking.AccelerationMetersPerSecondSquared)
-                    : LastShotDefensiveTracking.Hold(track, sampled, motion);
                 double reactionDelay = offBall ? 0.30 : LastShotDefensiveTracking.ReactionDelaySeconds;
                 if (!LastShotDefensiveTracking.ReactionComplete(actorTime, onBallReactionStartTime, reactionDelay))
+                {
+                    sampledPoses[track.Id] = motion.Initialized
+                        ? LastShotDefensiveTracking.DecelerateToHold(motion, deltaTime,
+                            LastShotDefensiveTracking.AccelerationMetersPerSecondSquared)
+                        : LastShotDefensiveTracking.Hold(track, sampled, motion);
                     return;
+                }
 
                 bool charging = inPossession && IsCharging && !double.IsNaN(chargeStartedAt);
                 double chargeSeconds = charging ? Math.Max(0.0, actorTime - chargeStartedAt) : 0.0;
@@ -550,6 +654,7 @@ namespace AiBA.Presentation
             }
         }
 
+        private static Vector3 Ground(Vector3 p) => new Vector3(p.x, 0, p.z);
         private static Vector3 GroundPosition(CourtPoint p) => new Vector3((float)p.x, 0, (float)p.z);
 
         private void PositionFreeThrowLineup(Vector3 hoop)
@@ -572,10 +677,11 @@ namespace AiBA.Presentation
             sampledPoses[id] = new CourtPoint { x = hoop.x + Mathf.Sin(radians) * radius, z = hoop.z + Mathf.Cos(radians) * radius };
         }
 
-        private void PoseActor(Transform actor, Vector3 position, Vector3 hoop, bool player, bool stationary)
+        private void PoseActor(Transform actor, Vector3 position, Vector3 hoop, bool player, bool stationary,
+            Vector3? contestTarget = null)
         {
             bool rigged = actorMotions.TryGetValue(actor, out var motion);
-            Vector3 delta = position - actor.position;
+            Vector3 delta = position - Ground(actor.position);
             bool running = rigged && !stationary && (!player || IsWaitingForPass) &&
                 delta.sqrMagnitude > 0.000001f && delta.sqrMagnitude < 0.25f;
             Vector3 heading = running ? delta : hoop - position;
@@ -583,6 +689,7 @@ namespace AiBA.Presentation
                 (Phase == LastShotPhase.CatchAndShoot ||
                  activeSession != null && activeSession.IsOffBallChallenge && Phase == LastShotPhase.LivePlay))
                 heading = userActor.position - position;
+            if (contestTarget.HasValue) heading = contestTarget.Value - position;
             Quaternion facing = heading.sqrMagnitude > 0.0001f
                 ? Quaternion.LookRotation(heading, Vector3.up) : actor.rotation;
             actor.SetPositionAndRotation(position, facing);
@@ -655,6 +762,7 @@ namespace AiBA.Presentation
             actorTransforms.Clear();
             actorMotions.Clear();
             defenderMotions.Clear();
+            contestReactions.Clear();
             heldBall = null;
             userActor = null;
             ClearFlightBall();

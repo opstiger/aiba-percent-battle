@@ -276,6 +276,7 @@ namespace AiBA.Gameplay
         public LastShotPossessionResult Result { get; private set; }
         public bool IsOffBallChallenge => Config.ChallengeId == OffBall12s.ChallengeId;
         public BallFlight ShotFlight { get; private set; }
+        public LastShotContestResult ContestResult { get; private set; }
         public double ShotFlightElapsedSeconds { get; private set; }
         public double PassFlightRemainingSeconds { get; private set; }
         public CourtPoint CurrentShotOrigin => shotOrigin;
@@ -325,6 +326,7 @@ namespace AiBA.Gameplay
             foulCallRemainingSeconds = 0.0;
             freeThrowPauseRemainingSeconds = 0.0;
             ShotFlight = null;
+            ContestResult = LastShotContestResult.None;
             ShotFlightElapsedSeconds = 0.0;
             PassFlightRemainingSeconds = 0.0;
             shotOrigin = Config.ShotOrigin;
@@ -369,7 +371,8 @@ namespace AiBA.Gameplay
             return true;
         }
 
-        public bool ReleaseShot(double closestDefenderDistance = double.PositiveInfinity)
+        public bool ReleaseShot(double closestDefenderDistance = double.PositiveInfinity,
+            double contestStrength = 0.0, double contestRoll = 1.0)
         {
             bool freeThrow = Phase == LastShotPhase.FreeThrowReady;
             if ((!freeThrow && Phase != LastShotPhase.CatchAndShoot) || !IsCharging)
@@ -392,16 +395,22 @@ namespace AiBA.Gameplay
             var launch = shotLauncher.Launch(flightOrigin, flightSeconds, powerError, lateral, noise, luck,
                 ShotDifficulty.Normal, new ShotMeter(Power, idealPower));
             ShotFlight = IndoorBallFlight.Simulate(flightOrigin, launch.Velocity, launch.Spin);
-            ShotWillMake = ShotFlight.Made;
+            ContestResult = LastShotContestResult.None;
             IsFreeThrowFlight = freeThrow;
             if (!freeThrow)
             {
-                FieldGoalMade = ShotWillMake;
                 ShootingFoul = !IsOffBallChallenge && closestDefenderDistance <= 3.4 && foulRandom.Roll() < 0.33;
+                if (!ShootingFoul)
+                {
+                    ShotFlight = LastShotContest.Resolve(ShotFlight, launch, flightOrigin, contestStrength, contestRoll, out var contest);
+                    ContestResult = contest;
+                }
+                FieldGoalMade = ShotFlight.Made;
                 FoulAndOne = ShootingFoul && FieldGoalMade;
                 FreeThrowsRemaining = ShootingFoul ? (FoulAndOne ? 1 : 3) : 0;
             }
             ShotFlightElapsedSeconds = 0.0;
+            ShotWillMake = ShotFlight.Made;
             FlightRemainingSeconds = ShotFlight.Duration;
             Phase = LastShotPhase.BallInFlight;
             return true;

@@ -56,6 +56,7 @@ namespace AiBA.Tests.Integration
             VerifyActorSpacing();
             VerifyDefenderTracking();
             VerifyOnBallCloseout();
+            VerifyContest();
 
             var dailyToday = LastShotRules.DailyScenarioForUtcDate(today);
             var dailyTomorrow = LastShotRules.DailyScenarioForUtcDate("2026-12-05");
@@ -334,6 +335,41 @@ namespace AiBA.Tests.Integration
             Debug.Log("[AiBA][MODE-06] PASS web defensive assignments and delayed marking speed/acceleration");
         }
 
+        private static void VerifyContest()
+        {
+            var jump = new LastShotContestReaction(1.0, 1.25, 0, 0);
+            var hands = new LastShotContestReaction(1.0, 3.1, 0, 0);
+            Require(jump.ArmLift(1.07) == 0 && jump.Rise(1.30) > .999 && jump.JumpHeight(1.30) > .3 &&
+                jump.JumpHeight(2.04) == 0, "contest responds after delay, peaks and lands");
+            Require(hands.ArmLift(1.3) > 0 && hands.JumpHeight(1.3) == 0 &&
+                LastShotContest.Strength(1.91, 1) == 0 &&
+                LastShotContest.Strength(1.25, hands.Rise(1.3)) < .72,
+                "out of range is safe and grounded hands cannot block");
+
+            var config = LastShotSession.GameSeven;
+            var blocked = new LastShotSession(config);
+            blocked.Start();
+            blocked.Advance(config.PassAtSeconds + .001);
+            Require(blocked.BeginCharge(), "blocked shot can charge after the catch");
+            blocked.Advance(.78);
+            Require(blocked.ReleaseShot(contestStrength: 1, contestRoll: .2) &&
+                blocked.ContestResult == LastShotContestResult.Blocked && !blocked.ShotFlight.Made,
+                "a physical block replaces the trajectory and cannot score");
+            blocked.Advance(blocked.ShotFlight.Duration + .1);
+            Require(!blocked.FieldGoalMade && blocked.HomeScore == config.ScoreHome, "blocked shot settles without points");
+
+            uint foulSeed = 1;
+            while (new ShotRandom(foulSeed).Roll() >= .33) foulSeed++;
+            var fouled = new LastShotSession(config, foulSeed: foulSeed);
+            fouled.Start();
+            fouled.Advance(config.PassAtSeconds + .001);
+            Require(fouled.BeginCharge(), "fouled shot can charge after the catch");
+            fouled.Advance(.78);
+            Require(fouled.ReleaseShot(1.25, 1, .2) && fouled.ShootingFoul &&
+                fouled.ContestResult == LastShotContestResult.None, "shooting foul takes precedence over a block");
+            Debug.Log("[AiBA][MODE-06] PASS contest reaction, clean block trajectory, no score and foul priority");
+        }
+
         private static void VerifyOnBallCloseout()
         {
             Require(!LastShotDefensiveTracking.ReactionComplete(5.219, 5.0,
@@ -485,7 +521,8 @@ namespace AiBA.Tests.Integration
 
                 Require(campaign.BeginCharge(), "T-Mac stage starts charging");
                 campaign.Advance(0.78);
-                Require(campaign.ReleaseShot(), "T-Mac shot releases before the stage buzzer");
+                Require(campaign.ReleaseShot(contestStrength: i == 1 ? 1.0 : 0.0),
+                    "T-Mac shot releases before the stage buzzer");
                 campaign.Advance(campaign.ShotFlight.Duration + 0.02);
                 if (i == 1)
                 {
@@ -498,7 +535,8 @@ namespace AiBA.Tests.Integration
                         "T-Mac foul call leads to a clock-stopped, player-controlled bonus free throw");
                     Require(campaign.BeginCharge(), "T-Mac bonus free throw accepts the normal charge input");
                     campaign.Advance(0.78);
-                    Require(campaign.ReleaseShot(), "T-Mac bonus free throw launches a real ball flight");
+                    Require(campaign.ReleaseShot(contestStrength: 1) && campaign.ContestResult == LastShotContestResult.None,
+                        "T-Mac bonus free throw ignores contested-shot defense");
                     campaign.Advance(campaign.ShotFlight.Duration + 0.02);
                     Require(campaign.FreeThrowsMade == 1 && campaign.HomeScore == 75,
                         "T-Mac made bonus free throw adds exactly one point");

@@ -82,6 +82,7 @@ namespace AiBA.Gameplay
         public int FreeThrowsMade { get; private set; }
         public int TotalHomePoints => HomeScore - 68;
         public BallFlight ShotFlight { get; private set; }
+        public LastShotContestResult ContestResult { get; private set; }
         public double ShotFlightElapsedSeconds { get; private set; }
 
         private const double ChargeRate = 95.0;
@@ -106,6 +107,7 @@ namespace AiBA.Gameplay
             IsFreeThrowInFlight = false;
             FreeThrowsMade = 0;
             ShotFlight = null;
+            ContestResult = LastShotContestResult.None;
             ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
             Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;
@@ -120,7 +122,7 @@ namespace AiBA.Gameplay
             return true;
         }
 
-        public bool ReleaseShot()
+        public bool ReleaseShot(double contestStrength = 0.0, double contestRoll = 1.0)
         {
             if ((Phase != TmacCampaignPhase.CatchAndShoot && Phase != TmacCampaignPhase.FreeThrowReady) || !IsCharging) return false;
             IsCharging = false;
@@ -140,6 +142,12 @@ namespace AiBA.Gameplay
             var launch = shotLauncher.Launch(origin, ThreePointSpots.FlightSecondsFor(origin), error, lateral, noise, luck,
                 ShotDifficulty.Normal, new ShotMeter(Power, IdealPower));
             ShotFlight = IndoorBallFlight.Simulate(origin, launch.Velocity, launch.Spin);
+            ContestResult = LastShotContestResult.None;
+            if (!IsFreeThrowInFlight && !(CurrentStage.AndOne && ShotFlight.Made))
+            {
+                ShotFlight = LastShotContest.Resolve(ShotFlight, launch, origin, contestStrength, contestRoll, out var contest);
+                ContestResult = contest;
+            }
             ShotFlightElapsedSeconds = 0.0;
             MadeShot = ShotFlight.Made;
             // Every story shot is a three; stage 2's scripted and-one adds the fourth point.
@@ -271,6 +279,7 @@ namespace AiBA.Gameplay
             MadeShot = false;
             IsFreeThrowInFlight = false;
             ShotFlight = null;
+            ContestResult = LastShotContestResult.None;
             ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
             Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;

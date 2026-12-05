@@ -336,7 +336,12 @@ namespace AiBA.Presentation
                         LastShotPhase.CatchAndShoot => lastShotController.IsCharging
                             ? $"Charging {lastShotController.Power:F0}% · Release at 67–82%"
                             : (motionSelected ? "Hands in yellow · Release at 67–82%" : "Hold screen · Release at 67–82%"),
-                        LastShotPhase.BallInFlight => "Shot in flight · wait for the result",
+                        LastShotPhase.BallInFlight => lastShotController.ContestResult switch
+                        {
+                            LastShotContestResult.Blocked => "Shot blocked",
+                            LastShotContestResult.Pressured => "Shot contested",
+                            _ => "Shot in flight · wait for the result"
+                        },
                         LastShotPhase.FoulCall => lastShotController.TmacCampaign != null
                             ? "Shooting foul · bonus free throw incoming"
                             : (lastShotController.Session != null && lastShotController.Session.FoulAndOne
