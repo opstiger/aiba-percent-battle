@@ -38,6 +38,7 @@
 | 6 | **地面颗粒纹理过深、对比度过重** | `regolith_bump.jpg` 有限差分法线扰动系数过大，叠加未柔化的高对比 Albedo 导致坑洞过黑。 | `VertexColorTerrain.shader` 复刻 `world-wonders.js:443` 柔化 Albedo 对比度，凹凸扰动系数控制在 `~1.05`。 |
 | 7 | **发射塔被白布糊住 / 太阳光斑过大** | `lunarSolarShafts` 属于 Additive 叠加 `ShaderMaterial`，默认透明度过高在发射塔前叠成死白锥体；太阳日冕纹理衰减指数 `2.4` 过缓导致光斑大 4 倍。 | 区分 `corona`（陡峭核心 `pow(1-r*2.2, 3.6)` + 极柔外晕）与 `shafts`（超低透明度 `0.032`），结构细节清晰毕现。 |
 | 8 | **角色隐藏连坐球场 / macOS 钥匙串弹窗** | 隐藏 `SkinnedMesh` 时若向上隐藏顶层 `Group` 会连坐球场网格；macOS `Google Chrome for Testing` 默认访问系统钥匙串弹出密码框。 | 仅直接隐藏 `SkinnedMesh` 本体；Chrome 启动参数固定加 `--use-mock-keychain --password-store=basic --no-first-run --mute-audio`，并持续排空 `stderr` 防 pipe 阻塞。 |
+| 9 | **半透明无贴图 `MeshBasicMaterial` 变成不透明纯白块** | Unity Built-in 的 `Unlit/Transparent` 不支持 `_Color` 和 `opacity`，无贴图时直接渲染为 `rgba(1,1,1,1)` 实心白面（如月球发射塔上的 `mesh_133` 透明锥晕）。 | 统一改用自定义 `AiBA/UnlitColorTransparent`（支持 `_Color` 透明度与 `_MainTex`）及 `AiBA/AdditiveGlow`（`Blend SrcAlpha One`），彻底替代 `Unlit/Transparent` 与 `Legacy Shaders/Particles/Additive`。 |
 
 ---
 

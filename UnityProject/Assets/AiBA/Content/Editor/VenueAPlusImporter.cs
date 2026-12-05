@@ -545,15 +545,14 @@ namespace AiBA.Content.Editor
                 }
                 if (owner.Contains("corona") || owner.Contains("glow") || m.blending == 2)
                 {
-                    Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive") ?? Shader.Find("Mobile/Particles/Additive") ?? Shader.Find("Particles/Standard Unlit");
+                    Shader addSh = Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow") ?? Shader.Find("AiBA/AdditiveGlow");
                     var am = new Material(addSh);
                     if (am.HasProperty("_MainTex")) am.SetTexture("_MainTex", radialGlowTex);
                     // Tight crisp solar corona vs ultra-subtle translucent dust shafts (never wash out gantry/derrick!)
                     Color gc = owner.Contains("corona")
-                        ? new Color(1.0f, 0.96f, 0.90f, 0.85f)
-                        : (owner.Contains("horizon") ? new Color(0.16f, 0.30f, 0.56f, 0.10f) : new Color(0.28f, 0.42f, 0.68f, 0.032f));
+                        ? new Color(1.0f, 0.96f, 0.90f, 0.92f)
+                        : (owner.Contains("horizon") ? new Color(0.16f, 0.30f, 0.56f, 0.12f) : new Color(0.32f, 0.48f, 0.78f, 0.06f));
                     am.color = gc;
-                    if (am.HasProperty("_TintColor")) am.SetColor("_TintColor", gc);
                     if (am.HasProperty("_Color")) am.SetColor("_Color", gc);
                     return am;
                 }
@@ -567,8 +566,10 @@ namespace AiBA.Content.Editor
             }
             else if (isBasic)
             {
-                if (m.transparent || m.opacity < 0.99f)
-                    sh = Shader.Find("Unlit/Transparent") ?? Shader.Find("Standard");
+                if (m.blending == 2)
+                    sh = Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow") ?? Shader.Find("AiBA/AdditiveGlow");
+                else if (m.transparent || m.opacity < 0.99f)
+                    sh = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
                 else if (m.map >= 0)
                     sh = Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
                 else
