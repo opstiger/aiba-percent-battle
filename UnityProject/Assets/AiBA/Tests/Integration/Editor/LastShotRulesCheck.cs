@@ -509,15 +509,29 @@ namespace AiBA.Tests.Integration
             campaign.Start();
             Require(campaign.HomeScore == 68 && campaign.AwayScore == 76 && campaign.StageIndex == 0,
                 "T-Mac campaign starts at the frozen 68-76 score");
-            for (int i = 0; i < 4; i++)
+            double[] cutSeconds = { 2.2, 2.8, 2.6, 2.5 };
+            for (int i = 0; i < cutSeconds.Length; i++)
             {
-                if (i == 0)
-                {
-                    campaign.Advance(2.2);
-                    Require(campaign.Phase == TmacCampaignPhase.CatchAndShoot, "stage 1 pass opens the catch-and-shoot window");
-                }
-                else
-                    Require(campaign.Phase == TmacCampaignPhase.CatchAndShoot, "self-dribble stages start with player shot control");
+                var stage = campaign.CurrentStage;
+                Require(campaign.Phase == TmacCampaignPhase.LivePlay && campaign.IsSelfDribbling == (i > 0) &&
+                    !campaign.BeginCharge() && !campaign.ReleaseShot(), "T-Mac cuts before the shot window opens");
+                var start = campaign.SamplePlayerPosition();
+                Require(Math.Abs(start.x - stage.CutStart.x) < 0.001 && Math.Abs(start.z - stage.CutStart.z) < 0.001,
+                    "T-Mac begins the cut at the authored start point");
+                campaign.Advance(cutSeconds[i] * 0.5);
+                var midpoint = campaign.SamplePlayerPosition();
+                double dx = midpoint.x - (start.x + stage.ShotOrigin.x) * 0.5;
+                double dz = midpoint.z - (start.z + stage.ShotOrigin.z) * 0.5;
+                Require(Math.Abs(Math.Sqrt(dx * dx + dz * dz) - 0.32) < 0.001,
+                    "T-Mac mid-cut follows the frozen Web route's 0.32m arc");
+                campaign.Advance(cutSeconds[i] * 0.5 - 0.01);
+                Require(!campaign.BeginCharge(), "T-Mac still cannot charge one hundredth before arrival");
+                campaign.Advance(0.02);
+                var arrival = campaign.SamplePlayerPosition();
+                Require(campaign.Phase == TmacCampaignPhase.CatchAndShoot && !campaign.IsSelfDribbling &&
+                    Math.Abs(arrival.x - stage.ShotOrigin.x) < 0.001 && Math.Abs(arrival.z - stage.ShotOrigin.z) < 0.001 &&
+                    Math.Abs(campaign.ClockSeconds - (stage.ClockStart - cutSeconds[i] - 0.01)) < 0.001,
+                    "arrival plants at the shot point, opens shot input and preserves the running clock");
 
                 Require(campaign.BeginCharge(), "T-Mac stage starts charging");
                 campaign.Advance(0.78);
@@ -568,6 +582,7 @@ namespace AiBA.Tests.Integration
             missedBonus.Advance(2.2);
             ShootTmac(missedBonus, 0.78);
             missedBonus.Advance(LastShotTmacCampaign.Stages[0].InterludeSeconds);
+            missedBonus.Advance(2.8);
             ShootTmac(missedBonus, 0.78);
             missedBonus.Advance(2.8);
             missedBonus.Advance(1.15);

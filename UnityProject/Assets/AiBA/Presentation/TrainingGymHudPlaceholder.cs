@@ -331,6 +331,8 @@ namespace AiBA.Presentation
                             ? "Move sideways to find space · raise both hands to call for the pass"
                             : lastShotController.Phase switch
                     {
+                        LastShotPhase.LivePlay when lastShotController.TmacCampaign?.IsSelfDribbling == true =>
+                            "Dribbling up court · get ready to shoot",
                         LastShotPhase.LivePlay => "Pass incoming · get ready",
                         LastShotPhase.PassInFlight => "Pass in the air · prepare to catch and shoot",
                         LastShotPhase.CatchAndShoot => lastShotController.IsCharging

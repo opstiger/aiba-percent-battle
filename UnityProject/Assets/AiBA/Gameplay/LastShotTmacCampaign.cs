@@ -22,7 +22,8 @@ namespace AiBA.Gameplay
     {
         public readonly double ClockStart;
         public readonly double LiveSeconds;
-        public readonly double PassAt;
+        public readonly double CutSeconds;
+        public readonly CourtPoint CutStart;
         public readonly int HomePoints;
         public readonly bool SelfDribble;
         public readonly bool AndOne;
@@ -32,13 +33,14 @@ namespace AiBA.Gameplay
         public readonly int AwayInterludePoints;
         public readonly string InterludeType;
 
-        public TmacStageDefinition(double clockStart, double liveSeconds, double passAt,
+        public TmacStageDefinition(double clockStart, double liveSeconds, double cutSeconds, CourtPoint cutStart,
             int homePoints, bool selfDribble, bool andOne, CourtPoint shotOrigin, double interludeSeconds,
             double clockAfterInterlude, int awayInterludePoints, string interludeType)
         {
             ClockStart = clockStart;
             LiveSeconds = liveSeconds;
-            PassAt = passAt;
+            CutSeconds = cutSeconds;
+            CutStart = cutStart;
             HomePoints = homePoints;
             SelfDribble = selfDribble;
             AndOne = andOne;
@@ -59,10 +61,10 @@ namespace AiBA.Gameplay
     {
         public static readonly TmacStageDefinition[] Stages =
         {
-            new TmacStageDefinition(39.0, 4.8, 2.2, 3, false, false, new CourtPoint { x = 1.1, y = 0, z = -0.475 }, 3.8, 31.0, 2, "foe_ft"),
-            new TmacStageDefinition(31.0, 6.7, 99.0, 4, true, true, new CourtPoint { x = -4.9, y = 0, z = -1.875 }, 3.8, 16.0, 2, "foe_ft"),
-            new TmacStageDefinition(16.0, 4.8, 99.0, 3, true, false, new CourtPoint { x = -5.3, y = 0, z = -0.675 }, 4.2, 7.5, 0, "steal"),
-            new TmacStageDefinition(7.5, 5.8, 99.0, 3, true, false, new CourtPoint { x = 5.5, y = 0, z = -0.875 }, 3.4, 0.0, 0, "buzzer_win")
+            new TmacStageDefinition(39.0, 4.8, 2.2, new CourtPoint { x = -4.2, z = -1.775 }, 3, false, false, new CourtPoint { x = 1.1, y = 0, z = -0.475 }, 3.8, 31.0, 2, "foe_ft"),
+            new TmacStageDefinition(31.0, 6.7, 2.8, new CourtPoint { x = -2.0, z = 6.225 }, 4, true, true, new CourtPoint { x = -4.9, y = 0, z = -1.875 }, 3.8, 16.0, 2, "foe_ft"),
+            new TmacStageDefinition(16.0, 4.8, 2.6, new CourtPoint { x = -1.8, z = 7.225 }, 3, true, false, new CourtPoint { x = -5.3, y = 0, z = -0.675 }, 4.2, 7.5, 0, "steal"),
+            new TmacStageDefinition(7.5, 5.8, 2.5, new CourtPoint { x = 5.6, z = 5.725 }, 3, true, false, new CourtPoint { x = 5.5, y = 0, z = -0.875 }, 3.4, 0.0, 0, "buzzer_win")
         };
 
         public int StageIndex { get; private set; } = -1;
@@ -74,6 +76,30 @@ namespace AiBA.Gameplay
         public TmacCampaignPhase Phase { get; private set; } = TmacCampaignPhase.Idle;
         public TmacStageDefinition CurrentStage => Stages[Math.Max(0, StageIndex)];
         public CourtPoint ShotOrigin => CurrentStage.ShotOrigin;
+        public bool IsCutting => Phase == TmacCampaignPhase.LivePlay;
+        public bool IsSelfDribbling => IsCutting && CurrentStage.SelfDribble;
+
+        public CourtPoint SamplePlayerPosition()
+        {
+            if (!IsCutting) return ShotOrigin;
+
+            var start = CurrentStage.CutStart;
+            var end = ShotOrigin;
+            double progress = StageElapsedSeconds / CurrentStage.CutSeconds;
+            double eased = progress * progress * (3 - 2 * progress);
+            double dx = end.x - start.x;
+            double dz = end.z - start.z;
+            double distance = Math.Sqrt(dx * dx + dz * dz);
+            double sideX = -dz / distance;
+            double sideZ = dx / distance;
+            double outward = sideX * end.x + sideZ * end.z > 0 ? 1 : -1;
+            double arc = Math.Sin(Math.PI * progress) * 0.32 * outward;
+            return new CourtPoint
+            {
+                x = start.x + dx * eased + sideX * arc,
+                z = start.z + dz * eased + sideZ * arc,
+            };
+        }
         public int HomePointsThisStage => StageIndex < 0 ? 0 : CurrentStage.HomePoints;
         public bool IsCharging { get; private set; }
         public bool MadeShot { get; private set; }
@@ -110,7 +136,7 @@ namespace AiBA.Gameplay
             ContestResult = LastShotContestResult.None;
             ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
-            Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;
+            Phase = TmacCampaignPhase.LivePlay;
         }
 
         public bool BeginCharge()
@@ -215,7 +241,7 @@ namespace AiBA.Gameplay
 
             StageElapsedSeconds += dtSeconds;
             ClockSeconds = Math.Max(0.0, ClockSeconds - dtSeconds);
-            if (Phase == TmacCampaignPhase.LivePlay && StageElapsedSeconds >= CurrentStage.PassAt)
+            if (Phase == TmacCampaignPhase.LivePlay && StageElapsedSeconds >= CurrentStage.CutSeconds)
                 Phase = TmacCampaignPhase.CatchAndShoot;
 
             if (Phase == TmacCampaignPhase.CatchAndShoot)
@@ -282,7 +308,7 @@ namespace AiBA.Gameplay
             ContestResult = LastShotContestResult.None;
             ShotFlightElapsedSeconds = 0.0;
             IsCharging = false;
-            Phase = CurrentStage.SelfDribble ? TmacCampaignPhase.CatchAndShoot : TmacCampaignPhase.LivePlay;
+            Phase = TmacCampaignPhase.LivePlay;
         }
     }
 }

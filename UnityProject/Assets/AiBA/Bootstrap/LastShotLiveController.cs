@@ -512,7 +512,7 @@ namespace AiBA.Presentation
             lastDefenderActorTime = actorTime;
 
             CourtPoint origin = onFreeThrowLine ? LastShotSession.FreeThrowOrigin
-                : tmacCampaign != null ? tmacCampaign.ShotOrigin : activeSession.CurrentShotOrigin;
+                : tmacCampaign != null ? tmacCampaign.SamplePlayerPosition() : activeSession.CurrentShotOrigin;
             var playerPosition = GroundPosition(origin);
             if (replayActive)
                 playerPosition = GroundPosition(GetShotFlight().SampleAt(0).Position);
@@ -608,7 +608,7 @@ namespace AiBA.Presentation
             if (!offBall && inPossession && double.IsNaN(onBallReactionStartTime))
             {
                 onBallReactionStartTime = tmacCampaign != null
-                    ? (tmacCampaign.CurrentStage.SelfDribble ? 0.0 : tmacCampaign.CurrentStage.PassAt)
+                    ? tmacCampaign.CurrentStage.CutSeconds
                     : activeSession.Config.PassAtSeconds;
                 sampled = track.SamplePosition(onBallReactionStartTime);
             }
@@ -682,9 +682,11 @@ namespace AiBA.Presentation
         {
             bool rigged = actorMotions.TryGetValue(actor, out var motion);
             Vector3 delta = position - Ground(actor.position);
-            bool running = rigged && !stationary && (!player || IsWaitingForPass) &&
-                delta.sqrMagnitude > 0.000001f && delta.sqrMagnitude < 0.25f;
-            Vector3 heading = running ? delta : hoop - position;
+            bool onStoryCut = player && tmacCampaign?.IsCutting == true;
+            bool moving = delta.sqrMagnitude > 0.000001f && delta.sqrMagnitude < 0.25f;
+            bool running = rigged && !stationary && moving && (!player || IsWaitingForPass || onStoryCut);
+            Vector3 heading = running ? delta
+                : onStoryCut ? GroundPosition(tmacCampaign.ShotOrigin) - position : hoop - position;
             if (!player && actor.name.EndsWith("_foe0", StringComparison.Ordinal) && userActor != null &&
                 (Phase == LastShotPhase.CatchAndShoot ||
                  activeSession != null && activeSession.IsOffBallChallenge && Phase == LastShotPhase.LivePlay))
@@ -728,6 +730,15 @@ namespace AiBA.Presentation
         private void SyncHeldBall()
         {
             if (heldBall == null) return;
+            if (tmacCampaign?.IsSelfDribbling == true)
+            {
+                float bounce = Mathf.Abs(Mathf.Sin((float)ActorTime * 10.5f));
+                heldBall.SetActive(true);
+                heldBall.transform.position = userActor.position + userActor.forward * .42f + userActor.right * .24f
+                    + Vector3.up * (.16f + .52f * bounce);
+                return;
+            }
+
             Transform holder = null;
             if (Phase == LastShotPhase.CatchAndShoot || Phase == LastShotPhase.FreeThrowReady) holder = userActor;
             if (Phase == LastShotPhase.LivePlay) actorTransforms.TryGetValue("ally0", out holder);
@@ -737,7 +748,7 @@ namespace AiBA.Presentation
                 var position = BallHandPosition(holder);
                 if (!activeSession.IsOffBallChallenge && Phase == LastShotPhase.LivePlay)
                 {
-                    double passAt = tmacCampaign != null ? tmacCampaign.CurrentStage.PassAt : activeSession.Config.PassAtSeconds;
+                    double passAt = tmacCampaign != null ? tmacCampaign.CurrentStage.CutSeconds : activeSession.Config.PassAtSeconds;
                     double elapsed = tmacCampaign != null ? tmacCampaign.StageElapsedSeconds : activeSession.ElapsedSeconds;
                     float progress = Mathf.Clamp01((float)(1.0 - (passAt - elapsed) / 0.48));
                     position = PassPosition(position, BallHandPosition(userActor), progress);
