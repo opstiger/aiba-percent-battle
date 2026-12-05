@@ -21,9 +21,11 @@ Shader "AiBA/VertexColorTerrain"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fwdbase
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
+            #include "AutoLight.cginc"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
@@ -50,6 +52,7 @@ Shader "AiBA/VertexColorTerrain"
                 float3 normalWS : TEXCOORD1;
                 float3 worldPos : TEXCOORD3;
                 UNITY_FOG_COORDS(2)
+                SHADOW_COORDS(4)
             };
 
             v2f vert(appdata v)
@@ -61,6 +64,7 @@ Shader "AiBA/VertexColorTerrain"
                 o.normalWS = UnityObjectToWorldNormal(v.normal);
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
+                TRANSFER_SHADOW(o);
                 return o;
             }
 
@@ -76,7 +80,8 @@ Shader "AiBA/VertexColorTerrain"
                 float3 n = normalize(i.normalWS + bumpDelta);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 float ndotl = saturate(dot(n, l));
-                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.78 + 0.16);
+                fixed shadow = SHADOW_ATTENUATION(i);
+                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.82 * shadow + 0.12);
                 fixed3 baseCol = tex.rgb * i.color.rgb * _Tint.rgb;
 
                 if (_HasOverlay > 0.5)
@@ -101,4 +106,5 @@ Shader "AiBA/VertexColorTerrain"
             ENDCG
         }
     }
+    Fallback "Diffuse"
 }

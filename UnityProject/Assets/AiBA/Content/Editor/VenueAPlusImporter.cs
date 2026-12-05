@@ -366,6 +366,12 @@ namespace AiBA.Content.Editor
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
 
+            // Ensure high-resolution real-time shadows cover the entire venue (rocks, hoop, lander, court)
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            QualitySettings.shadowDistance = 120f;
+            QualitySettings.shadowCascades = 4;
+
             // Apply exact Web background, fog, ambient & lights
             Color bg = ParseHex(manifest.audit?.background, Color.black);
             if (manifest.audit?.fog != null && !string.IsNullOrEmpty(manifest.audit.fog.type))
@@ -416,9 +422,11 @@ namespace AiBA.Content.Editor
                     var lgo = new GameObject($"Light_{l.name}");
                     var ul = lgo.AddComponent<Light>();
                     ul.color = lc;
-                    ul.intensity = Mathf.Clamp(l.intensity * 1.12f, 0.05f, 4.5f);
-                    ul.shadows = l.castShadow ? LightShadows.Soft : LightShadows.None;
-                    ul.shadowStrength = 0.72f;
+                    ul.intensity = Mathf.Clamp(l.intensity * 1.15f, 0.05f, 4.5f);
+                    ul.shadows = l.castShadow ? (manifest.venue == "lunarCrater" ? LightShadows.Hard : LightShadows.Soft) : LightShadows.None;
+                    ul.shadowStrength = manifest.venue == "lunarCrater" ? 0.85f : 0.72f;
+                    ul.shadowBias = 0.03f;
+                    ul.shadowNormalBias = 0.25f;
 
                     Vector3 lpos = l.position != null && l.position.Length == 3
                         ? new Vector3(-l.position[0], l.position[1], l.position[2])

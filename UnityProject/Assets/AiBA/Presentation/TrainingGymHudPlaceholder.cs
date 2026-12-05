@@ -320,14 +320,31 @@ namespace AiBA.Presentation
                 GUI.color = prevColor;
 
                 string statusLine = isLastShot
-                    ? lastShotController.Phase switch
+                    ? lastShotController.PassWasIntercepted
+                        ? "Pass intercepted · possession lost"
+                        : lastShotController.IsWaitingForPass && activeMode == GameModeKind.LastShot
+                            ? "Move sideways to find space · raise both hands to call for the pass"
+                            : lastShotController.Phase switch
                     {
                         LastShotPhase.LivePlay => "Pass incoming · get ready",
+                        LastShotPhase.PassInFlight => "Pass in the air · prepare to catch and shoot",
                         LastShotPhase.CatchAndShoot => lastShotController.IsCharging
                             ? $"Charging {lastShotController.Power:F0}% · Release at 67–82%"
                             : (motionSelected ? "Hands in yellow · Release at 67–82%" : "Hold screen · Release at 67–82%"),
                         LastShotPhase.BallInFlight => "Shot in flight · wait for the result",
+                        LastShotPhase.FoulCall => lastShotController.TmacCampaign != null
+                            ? "Shooting foul · bonus free throw incoming"
+                            : (lastShotController.Session != null && lastShotController.Session.FoulAndOne
+                                ? "Shooting foul · and-one free throw incoming"
+                                : "Shooting foul · three free throws incoming"),
+                        LastShotPhase.FreeThrowPause => lastShotController.TmacCampaign != null
+                            ? "Bonus free throw · prepare to shoot"
+                            : "Free throw settled · preparing the next attempt",
+                        LastShotPhase.FreeThrowReady => lastShotController.TmacCampaign != null
+                            ? "Bonus free throw · hold to charge, release in the green zone"
+                            : $"Free throw {lastShotController.Session.FreeThrowsTaken + 1} / {lastShotController.Session.FreeThrowsTaken + lastShotController.Session.FreeThrowsRemaining} · hold to charge",
                         LastShotPhase.Interlude => "Next possession incoming",
+                        LastShotPhase.Overtime => "Tie game · overtime",
                         _ => "Last Shot"
                     }
                     : !session.HasHeldBall
@@ -442,7 +459,12 @@ namespace AiBA.Presentation
                     GameModeKind.RackRushSpeed100 => passed ? "100 PTS CLEAR!" : "SPEED 100",
                     GameModeKind.PercentBattle => passed ? "BATTLE VICTORY!" : "CPU REACHED 100",
                     GameModeKind.ThreePointContest => passed ? "CONTEST WINNER" : "CONTEST COMPLETE",
-                    GameModeKind.LastShot => passed ? "GAME WINNER!" : "LAST SHOT COMPLETE",
+                    GameModeKind.LastShot => passed ? "GAME WINNER!" :
+                        lastShotController != null && lastShotController.PassWasIntercepted ? "PASS INTERCEPTED" :
+                        lastShotController != null && lastShotController.Phase == LastShotPhase.Overtime
+                            ? "TIE GAME · OVERTIME" :
+                        lastShotController != null && lastShotController.Phase == LastShotPhase.BuzzerExpired
+                            ? "BUZZER EXPIRED" : "LAST SHOT COMPLETE",
                     _ => passed ? "LEVEL CLEAR" : "RUN COMPLETE"
                 };
                 var profile = persistence.GetProfile();
@@ -466,6 +488,8 @@ namespace AiBA.Presentation
                 string summary = isLastShot ? $"{headline}{replayNote}" :
                     $"{headline}\nMade: {session.Makes} / {session.Attempts} ({acc:F0}%){syncNote}{replayNote}";
                 var buttons = new System.Collections.Generic.List<(string label, System.Action action)>();
+                if (isLastShot && lastShotController != null && lastShotController.HasShotReplay)
+                    buttons.Add(("Replay Shot", () => lastShotController.ReplayLastShot()));
                 if (replayBridge != null && replayBridge.ShowReplayAction)
                 {
                     buttons.Add((replayBridge.ReplayActionLabel, () => replayBridge.ReplayAction(Camera.main, presenter?.FlightBallTransform)));
