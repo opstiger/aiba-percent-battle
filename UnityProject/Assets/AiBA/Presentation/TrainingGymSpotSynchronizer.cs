@@ -68,7 +68,10 @@ namespace AiBA.Presentation
             int key = (isBattle ? 100 : 0) + spotIdx;
             if (key == lastSpotIndex) return;
             lastSpotIndex = key;
-            ApplySpot(spotIdx, isBattle);
+            if (!liveDriver.IsInMenu && liveDriver.Session.IsContestDeepShot)
+                ApplyCustomOrigin(liveDriver.Session.CurrentShooterOrigin, false, moveRack: false);
+            else
+                ApplySpot(spotIdx, isBattle);
         }
 
         public void ApplySpot(int spotIndex, bool battleMode = false)
@@ -79,7 +82,7 @@ namespace AiBA.Presentation
             ApplyCustomOrigin(origin, spotIndex == 2);
         }
 
-        public void ApplyCustomOrigin(CourtPoint origin, bool useDefaultTopPose)
+        public void ApplyCustomOrigin(CourtPoint origin, bool useDefaultTopPose, bool moveRack = true)
         {
             Vector3 hoopGround = new Vector3(TrainingGymConfig.HoopCenter.x, 0f, TrainingGymConfig.HoopCenter.z);
             Vector3 shooterPos = new Vector3((float)origin.x, 0f, (float)origin.z);
@@ -110,7 +113,7 @@ namespace AiBA.Presentation
             if (anim != null)
                 anim.transform.SetPositionAndRotation(shooterPos, faceHoop);
 
-            if (rackVisual != null)
+            if (rackVisual != null && moveRack)
                 rackVisual.transform.SetPositionAndRotation(shooterPos + right * 0.92f - fwd * 0.15f, faceHoop);
 
             if (qingziRoot != null)

@@ -17,6 +17,9 @@ namespace AiBA.Bootstrap
         private RackRushCommandAdapter commands;
         private RackRushScenePresenter presenter;
         private RackRushSession session;
+        private ContestTournamentSession contestTournament;
+        private long handledContestRunId = -1;
+        private string activeContestPlayerId = "curry";
         private ILastShotLiveController lastShotController;
         private bool lastShotPaused;
         private string runRecordKey;
@@ -31,6 +34,7 @@ namespace AiBA.Bootstrap
             GetComponent<SandboxScoreSync>()?.RetryNow();
         }
         private readonly List<RackRushFlightPose> flightPoses = new();
+        private MaterialPropertyBlock deepBallTint;
         private readonly List<Transform> extraFlightBalls = new();
         private readonly Dictionary<int, Vector3> releaseOffsets = new();
         private readonly HotHandAndHeroMoments hotHand = new();
@@ -38,6 +42,11 @@ namespace AiBA.Bootstrap
         private float heroBannerRemaining;
 
         public RackRushSession Session => session;
+        public ContestTournamentSession ContestTournament => contestTournament;
+        public void SetContestPlayerId(string playerId)
+        {
+            if (!string.IsNullOrWhiteSpace(playerId)) activeContestPlayerId = playerId;
+        }
         public ILastShotLiveController LastShotController => lastShotController;
         public HotHandAndHeroMoments HotHand => hotHand;
         public string HeroBannerText => heroBannerRemaining > 0f ? heroBannerText : string.Empty;
@@ -131,7 +140,33 @@ namespace AiBA.Bootstrap
 
         private void Update() => Advance(Time.deltaTime);
 
-        public void StartInteractiveRun() => commands.RequestStart(presenter.ActiveRunId + 1);
+        public void StartInteractiveRun()
+        {
+            if (SelectedMode == GameModeKind.ThreePointContest)
+                StartNewContestTournament();
+            else
+                commands.RequestStart(presenter.ActiveRunId + 1);
+        }
+
+        public void StartNewContestTournament()
+        {
+            if (session == null || session.Mode != GameModeKind.ThreePointContest) return;
+            contestTournament = new ContestTournamentSession(seed ^ (uint)(presenter.ActiveRunId + 1), ShotDifficulty.Normal);
+            contestTournament.Start(activeContestPlayerId);
+            handledContestRunId = -1;
+            session.ConfigureContestTieBreak(false);
+            if (session.Current.runId == 0) commands.RequestStart(presenter.ActiveRunId + 1);
+            else commands.RequestRetry(presenter.ActiveRunId + 1);
+        }
+
+        public bool AdvanceContestTournament()
+        {
+            if (contestTournament == null || !contestTournament.AdvanceToNextRound()) return false;
+            session.ConfigureContestTieBreak(contestTournament.IsTieBreakRound, contestTournament.TiebreakDeepSpotIndex);
+            handledContestRunId = -1;
+            commands.RequestRetry(presenter.ActiveRunId + 1);
+            return true;
+        }
 
         public void RetryInteractiveRun()
         {
@@ -268,6 +303,11 @@ namespace AiBA.Bootstrap
             commands.SyncClockTick(snapshot.tick, session.AcceptsInput, snapshot.paused);
             if (snapshot.phase == RackRushPhase.Finished)
             {
+                if (session.Mode == GameModeKind.ThreePointContest && contestTournament != null && handledContestRunId != snapshot.runId)
+                {
+                    handledContestRunId = snapshot.runId;
+                    contestTournament.CompleteRound(snapshot.totalScore);
+                }
                 IosHapticsBridge.Trigger(HapticCueKind.BuzzerRumble);
                 RestoreSleepTimeout();
                 if (!resultSaved) SaveResult(snapshot);
@@ -339,10 +379,33 @@ namespace AiBA.Bootstrap
             presenter.TryApplyNotice(notice);
         }
 
+        private void SyncContestBallTint(GameObject ball, bool deep)
+        {
+            var renderer = ball.GetComponent<Renderer>();
+            if (renderer == null) return;
+            if (!deep)
+            {
+                if (renderer.HasPropertyBlock()) renderer.SetPropertyBlock(null);
+                return;
+            }
+
+            if (deepBallTint == null)
+            {
+                deepBallTint = new MaterialPropertyBlock();
+                var green = new Color(.40f, .88f, .54f);
+                deepBallTint.SetColor("_Color", green);
+                deepBallTint.SetColor("_BaseColor", green);
+            }
+            renderer.SetPropertyBlock(deepBallTint);
+        }
+
         private void SyncBalls()
         {
             if (heldBallVisual != null)
+            {
                 heldBallVisual.SetActive(session.HasHeldBall || session.ReleasePending);
+                SyncContestBallTint(heldBallVisual, session.IsContestDeepShot);
+            }
 
             var template = presenter.FlightBallTransform;
             if (template == null) return;
@@ -370,6 +433,8 @@ namespace AiBA.Bootstrap
                     if (progress >= 1) releaseOffsets.Remove(pose.ShotId);
                 }
                 flight.position = position;
+                SyncContestBallTint(flight.gameObject, session.Mode == GameModeKind.ThreePointContest &&
+                    ClassicRackRush.IsContestDeepBall(pose.ShotId));
                 flight.gameObject.SetActive(true);
             }
 

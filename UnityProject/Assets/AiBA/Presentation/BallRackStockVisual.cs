@@ -7,7 +7,7 @@ namespace AiBA.Presentation
     /// <summary>
     /// Syncs the 3D 5-ball shooting rack meshes in TrainingGym.unity directly to
     /// live C# RackRushSession.RackStock (0..5) AND applies 1:1 ABA tricolor Money Ball
-    /// styling (5th ball on normal racks; all 5 balls on 3PT Contest Money Rack Spot 3).
+    /// styling (fifth ball on a normal rack and every ball on the selected money rack).
     /// </summary>
     public sealed class BallRackStockVisual : MonoBehaviour
     {
@@ -53,15 +53,17 @@ namespace AiBA.Presentation
             int stock = rackBalls.Length;
             GameModeKind mode = GameModeKind.RackRushClassic;
             int spotIdx = 2;
+            int moneyRack = -1;
 
             if (liveDriver != null && liveDriver.Session != null && !liveDriver.IsInMenu)
             {
                 stock = Mathf.Clamp(liveDriver.Session.RackStock, 0, rackBalls.Length);
                 mode = liveDriver.Session.Mode;
                 spotIdx = liveDriver.Session.ActiveSpotIndex;
+                moneyRack = liveDriver.Session.ContestMoneyRackIndex;
             }
 
-            bool allMoney = mode == GameModeKind.ThreePointContest && spotIdx == 3;
+            bool allMoney = mode == GameModeKind.ThreePointContest && spotIdx == moneyRack;
             bool lastIsMoney = mode != GameModeKind.FreePractice;
             int styleKey = ((int)mode << 8) | (spotIdx << 2) | (allMoney ? 2 : 0) | (lastIsMoney ? 1 : 0);
 
