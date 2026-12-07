@@ -2,6 +2,15 @@ using UnityEngine;
 
 namespace AiBA.Runtime
 {
+    /// <summary>
+    /// 训练馆镜头预设。取值本身是 Unity 内部标识，不是 Web 契约；
+    /// 与 Web <c>CAM.mode</c> 的 1:1 映射由 <see cref="TrainingGymCameraRig.WebCameraModeOf"/> 承担。
+    /// Web 真源 <c>availableCameraModes()</c>（src/rendering/camera.js:83）给出的轮换表是
+    /// <c>[0, 1, 2, CAM_SHOULDER, 3, 4]</c> — 即 3 个固定镜头 + 转播过肩 + 2 个自定义槽，共 6 项；
+    /// 对应到本枚举的 <see cref="TrainingGymCameraRig.WebCameraCycle"/>。
+    /// <see cref="Front"/> / <see cref="SideClear"/> / <see cref="PregameOrbit"/> 是 Unity 自建的
+    /// 调试机位，已从正式轮换表下线（Web 无对应镜头）。
+    /// </summary>
     public enum GymCameraPreset
     {
         Match = 0,
@@ -9,7 +18,16 @@ namespace AiBA.Runtime
         SideClear = 2,
         FirstPerson = 3,
         BroadcastCorner = 4,
-        PregameOrbit = 5
+        PregameOrbit = 5,
+
+        /// <summary>Web <c>CAM_SHOULDER = 5</c>｜转播过肩（参与正式轮换）。</summary>
+        Shoulder = 6,
+
+        /// <summary>Web <c>CAM.mode = 3</c>｜自定义视角 1（参与正式轮换）。</summary>
+        CustomViewA = 7,
+
+        /// <summary>Web <c>CAM.mode = 4</c>｜自定义视角 2（参与正式轮换）。</summary>
+        CustomViewB = 8
     }
 
     public readonly struct ShootingSpotSpec

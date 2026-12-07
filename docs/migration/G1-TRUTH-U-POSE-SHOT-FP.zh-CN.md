@@ -54,6 +54,17 @@
 5. **消费点。** 正式比赛视角切换 → TrainingGymCameraRig → 活跃射手/相机；FPS 显示部件须由最终姿态同步并覆盖切人、装备、隐藏演出、切回第三人称。
 6. **验收。** 23 号及 star30 在持球、举球、离手对照正侧与竖屏第一人称；投篮腕 NDC 差 ≤画面宽高 3%，双前臂可见，球角直径 10.7–12.5°。TT-AVA-05 为 star30 参考，23 号取本人的 Web 同帧。真实路径与 iPhone 画面仍待采集。
 
+## U-POSE-03 三项真机缺陷 · 根因与落地（2026-12-07）
+
+| # | 现象 | 根因（代码级） | 落地修复 |
+|---|---|---|---|
+| ① | 站立待机脚踝角度异常 | `AvatarShotMotionController.EvaluatePhase` 的 `LockFootToBindSole`（世界空间 bind-sole）写在骨骼混合**之前**；只要 `blendFactor < 0.999`（待机 `idleClock` 0.35 速度、相位切换、Catch 稳态都会命中），随后的「全部骨骼 Slerp 回 prev」会把脚的 localRotation 搅回去，脚掌不再平贴 | 混合结束后再执行一次 `LockFootToBindSole(Right/LeftFoot, airbornePlantarDeg)`，保证最终写入世界空间朝向；`airbornePlantarDeg` 在 Release/FollowThrough 仍按原曲线，不会把腾空姿态锁死 |
+| ② | 拿球/蓄力期间篮球消失，出手才出现 | 持球是默认射手的层级子物体，切人时 `PlayerRosterSwitcher.SelectPlayer` 先 `defaultSceneShooter.SetActive(false)`，球随之隐藏；飞行球要等出手才创建 → 蓄力全程无球 | 新增 `DetachHeldBallFrom(shooter)`，切人前把在用的球 `SetParent(null, true)` 提升到场景根（保持世界变换），绑定到新射手后 `SetActive(true)`；回切默认射手同样先摘球，杜绝球被挂在已隐藏的层级下 |
+| ③ | 手掌手指跟球面穿模 | 贴合基准（`palmFraction` 0.68/0.38、掌法线 `up*.86+forward*.51`、Slerp 0.35）是按 star30 一套手型标定；卡片里 0.2226 m 是 Web handRoot→ballGrip 局部模长，未经坐标/骨骼映射不能套给每个 FBX 腕骨 | `EnforceFingerBallSurfaceClearance` 增加自适应兜底：小穿透沿掌法线推开；推开量 > 3 cm 说明该角色基准不成立，改为「球面贴到穿透最深的指关节 + `minSafeRadius`」，零穿透且不浮空 |
+
+- 编译状态：`Unity 6000.3.29f1 -batchmode -quit` 通过，0 error CS。
+- 待办：`UPoseShotFpParityCheck` 与真机截帧仍需在 11 个角色上逐一复跑，③ 的自适应分支要在实测数据里确认触发率（若普遍触发，说明 palmFraction 需要按角色表改成实测值）。
+
 ## G1 待补与交接
 
 - 2026-12-07 执行现有 `tools/capture-fz03.mjs --characters nvidia23`，Chrome `--mute-audio` 并预注静音脚本，结束后浏览器关闭。四阶段正侧八帧及遥测在 `artifacts/g1-pose-web23/`，运行源文件与冻结 Web 对照文件无 Git 差异。该脚本的角色样本在 indoor 的三分大赛 round 状态，使用合成按键并切机位采集，作为基线诊断，不代表月球百分竞速正式路径或 iPhone 结果。
@@ -70,6 +81,7 @@
   | Presenter.FlightBallTransform 的 GameObject | 74390 | false / false | TrainingGymRoot |
 
   `artifacts/g1-unity-instance/aiba-g1-unity-instance.log` 记录了同一进程发出蓄力/松手命令前后的帧和位置。探针经组件 API 开局，尚无 UI 手点证据；首次探针未记录 phase、命令序号或发球结果，不能判定蓄力和离手已真实发生。补录这些字段的重跑因另一项 Unity 导出持锁而等待，未改共享工程。该隔离副本包含采集时工作区内容，涉及的场景、23 prefab、Driver、Presenter、Roster、Animator 和动作控制器文件 SHA-256 与本地 4a30c809 时一致；不将它冒充 36 号设备构建。
+- 同一隔离副本重跑先等待 `IsPregameLocked=false`（9.2 秒），之后通过实际 `RackRushCommandAdapter` 输入并记录：Ready 帧 545，23 号实例 **-20936**，23 自带持球 **-21102**（inactive）；Driver 和 Presenter 同指旧射手持球 **31238**（activeSelf=true、activeInHierarchy=false），FlightBall **31106**（inactive）。BeginCharge sequence=2 后帧 572 为 Charging；Release sequence=3 后帧 574 为 Flight、attempts=1，FlightBall 31106 activeInHierarchy=true。23 自带球与原射手球在蓄力期均不可见。原始日志与对应探针在 `artifacts/g1-unity-instance/recheck-after-pregame.log`、`G1ObjectProbe-final.cs`。复现从真实训练馆与驱动器 API 进入，手点 UI、iPhone 构建与飞行轨迹视觉仍待独立验证。
 - 补齐当前球员、持球、飞球、球架球的实际实例关系，确认 23 号自身 profile 与 driver 是否指向同一对象。
 - 补冻结 Web 的 23 号正/侧/背待机和关键帧坐标、NDC、实际按键时间，验证 .2226 m 在不同骨架的适用性。不得将 star30 推导表直接作为 23 号实测。
 - 补 Web 球资产完整来源和设备录制方案。共同矩阵由集成 owner 核验签字后，四卡进入实现；验收由 Marvis 独立执行。

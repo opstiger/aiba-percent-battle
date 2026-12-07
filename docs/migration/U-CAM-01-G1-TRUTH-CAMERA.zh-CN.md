@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: 1e448e7f8af5c12bcad3967c3c98efa7_11d03a7cf23711f189f7525400f8a581
-    ReservedCode1: MWcMywt5Ig7kLpeJnqxiowOceaH/5917tr/zvYdXkjzlXcTHoaTeZergxyiwzZVBvOYgzzk2jnTmdC4OMBf6AwHxQFW9unPh6OILnUs3hagfzLxmUoVHEgMhEmdITJs455WIoKAtmDNzoYahBrUJczCVcNogdzFVb3SY4sjMs1NYRqNH3QidgvWuvP4=
+    ProduceID: 1e448e7f8af5c12bcad3967c3c98efa7_6377677bf23b11f189f7525400f8a581
+    ReservedCode1: nqnpqPJEBrvk0ZBzDy4a1I99iXgX23bFKrtVtt3+NPrA1VvOomVlNd8NSHzsgNaNcWQ2OTsR50xXUJ4A/nqd8+BhhzUgadhdgXP36CmCN/ULaKWtIDtm8W+C7BXhI7a0KjKizsfMjXe7X0ksp6xBXf5x28X3DHzTfZoKM5zmBZxm0bITg0vrSxFkyKM=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: 1e448e7f8af5c12bcad3967c3c98efa7_11d03a7cf23711f189f7525400f8a581
-    ReservedCode2: MWcMywt5Ig7kLpeJnqxiowOceaH/5917tr/zvYdXkjzlXcTHoaTeZergxyiwzZVBvOYgzzk2jnTmdC4OMBf6AwHxQFW9unPh6OILnUs3hagfzLxmUoVHEgMhEmdITJs455WIoKAtmDNzoYahBrUJczCVcNogdzFVb3SY4sjMs1NYRqNH3QidgvWuvP4=
+    PropagateID: 1e448e7f8af5c12bcad3967c3c98efa7_6377677bf23b11f189f7525400f8a581
+    ReservedCode2: nqnpqPJEBrvk0ZBzDy4a1I99iXgX23bFKrtVtt3+NPrA1VvOomVlNd8NSHzsgNaNcWQ2OTsR50xXUJ4A/nqd8+BhhzUgadhdgXP36CmCN/ULaKWtIDtm8W+C7BXhI7a0KjKizsfMjXe7X0ksp6xBXf5x28X3DHzTfZoKM5zmBZxm0bITg0vrSxFkyKM=
 ---
+
+
 
 # U-CAM-01 G1 六件真源：镜头系统 1:1（Web → Unity）
 
@@ -28,7 +30,7 @@ AIGC:
 
 ## 件①｜Web 行为（文件:行 + 函数名 + 常量表原样抄出 + 状态机分支）
 
-### 1.1 镜头清单：Web 只有 5 个播放镜头（3 固定 + 2 自定义）
+### 1.1 镜头清单：Web 只有 6 个播放镜头（3 固定 + 转播过肩 + 2 自定义）
 
 `src/rendering/camera.js` 顶部常量（原样）：
 
@@ -52,8 +54,11 @@ customCameraSlots = [null, null];
 cameraFovStack = new Map(); cameraFovSeq = 0;
 ```
 
-判定：`mode 0/1/2 = 3 个固定镜头`，`mode 3/4 = 2 个自定义镜头`（用户可编辑、可存 localStorage）。
-`mode 5/6/7/8` 是场馆专属玩法镜头（过肩 / 草甸低机位 / 天山长焦 / 城堡全景），不属于本次「3+2」范围，不得混入 1:1 名单。
+判定（以 `availableCameraModes()` 为准，camera.js:83）：训练馆（非 flowerCourt / walkingCastle）返回
+`[0, 1, 2, CAM_SHOULDER]`，再把已存在的自定义槽 `3 + i`（`i < CUSTOM_CAMERA_COUNT = 2`）依次 push 进来，
+最终轮换顺序为 `[0, 1, 2, 5, 3, 4]` —— 即 `mode 0/1/2 = 3 个固定镜头`、
+`mode 5 = 转播过肩（CAM_SHOULDER，参与轮换）`、`mode 3/4 = 2 个自定义镜头`（用户可编辑、可存 localStorage），共 6 项。
+`mode 6/7/8`（草甸低机位 / 天山长焦 / 城堡全景）是其他场馆的专属玩法镜头，不属于本次 1:1 名单。
 
 入口：`setCameraMode(mode, options)`（camera.js:99）、`cycleCam()`（camera.js:111）。
 `src/core/input.js` KeyC 调 `cycleCam`；`src/core/game-loop.js` 每帧由 `updateCameraDirector(dt)` 决定 owner。
@@ -162,6 +167,39 @@ dampRig(dt, mixNumber(5.5, 4.5, farMix));
 - 持久化：localStorage key `aiba_custom_camera_views_v1`，`customCameraSlots[0..1]`；
   `saveEditing()`（:269）、`cancelEditing()`（:270）、`useCustomCameraSlot(slot)`（:279）、`clearCustomCameraSlot(slot)`（:286）。
 
+### 1.5.1 镜头 5｜转播过肩（CAM_SHOULDER，参与轮换）
+
+`SHOULDER_CAM = { t: 0, side: 1, sideK: 1, lift: 0 }`（camera.js:390）；`updateShoulderCamera(dt)`（camera.js:391-409）：
+
+```js
+const S = SHOULDER_CAM; S.t += dt;
+if (P.pos.x >  .8) S.side =  1; else if (P.pos.x < -.8) S.side = -1;   // 中间保持（滞回）
+S.sideK += (S.side - S.sideK) * (1 - Math.exp(-1.1 * dt));
+const dir = normalize(HOOP - P.pos, 平面);  const dist = max(.5, len);
+const rx = -dir.z, rz = dir.x;                                        // 球员右手方向
+const far  = clamp((dist - 6) / 9, 0, 1);
+const back = 2.3 + .6 * far, side = .82 * S.sideK, h = 1.98 + .25 * far + P.jump * .3;
+const t = S.t;
+const sway  = sin(t*.31)*.22 + sin(t*.173 + 1.3)*.1;
+const bob   = sin(t*.23 + .7)*.07 + sin(t*.127)*.035;
+const dolly = sin(t*.151 + 2.1)*.25;
+camTarget.pos.set(P.pos.x - dir.x*(back + dolly) + rx*(side + sway), h + bob,
+                  P.pos.z - dir.z*(back + dolly) + rz*(side + sway));
+// 球在空中（phase==="fly"，或 path 且 t < tf）时抬视线：lift = clamp((ball.y - HOOP.y)*.25, 0, .8)
+S.lift += (lift - S.lift) * (1 - Math.exp(-3 * dt));
+const k = .62;
+camTarget.look.set(P.pos.x + (HOOP.x - P.pos.x)*k - rx*sway*.2,
+                   lerp(1.55, HOOP.y, .55) + S.lift,
+                   P.pos.z + (HOOP.z - P.pos.z)*k - rz*sway*.2);
+dampRig(dt, G.moving || P.walking ? 2.2 : 1.6);
+```
+
+- `S.t` 为全局累加相位，切镜不重置；`dolly` 是**加**进 `back` 的推拉量（不改变方向符号）。
+- 侧向取 `P.pos.x` 正负 ±0.8 决定 `S.side`，`sideK` 以 `1.1` 的一阶滞后跟随，中间区间保持上一次取值（滞回，防止贴中线抖动）。
+- Unity 落地：`TrainingGymCameraRig.UpdateShoulderCamera`，常量 `ShoulderSideHysteresis=.8 / ShoulderSideBlendK=1.1 /
+  ShoulderLiftK=.25 / ShoulderLiftMax=.8 / ShoulderLiftBlendK=3 / ShoulderDampMoving=2.2 / ShoulderDampIdle=1.6`，
+  枚举值 `GymCameraPreset.Shoulder = 6`（`PregameOrbit` 已占用 5，保留为赛前专线、不进轮换）。
+
 ### 1.6 FOV 与竖屏适配
 
 `fovForAspect(aspect)`（src/rendering/core.js:139）：
@@ -177,7 +215,7 @@ return max(BASE_VFOV, min(MAX_VFOV, wanted));
 `resize` 经 `debouncedResize`（120ms）绑定 `window.resize` 与 `visualViewport.resize`。
 
 FOV 栈：`requestCameraFov(owner, fov, priority)` / `releaseCameraFov(owner)` / `applyCameraFovStack()`；
-已知占用者 `"meadowTele"`（priority 25）。天山长焦另有 `deskFov / portFov` 双口径，见 camera.js MEADOW_TELE 分支，**不属于 3+2 范围**。
+已知占用者 `"meadowTele"`（priority 25）。天山长焦另有 `deskFov / portFov` 双口径，见 camera.js MEADOW_TELE 分支，**不属于本次 6 项轮换范围**。
 
 ### 1.7 阻尼原语
 
@@ -190,7 +228,7 @@ rig.pos.lerp(camTarget.pos, a);
 rig.look.lerp(camTarget.look, a);
 ```
 
-阻尼系数汇总（3+2 范围）：
+阻尼系数汇总（6 项轮换范围，含转播过肩）：
 
 | 镜头 | 阻尼 k | 备注 |
 |---|---|---|
@@ -228,7 +266,7 @@ rig.look.lerp(camTarget.look, a);
 12. `G.state ∈ {round, tiebreak, battle, rackrush, bootshot, resultbeat, panoramic}` 且 `!G.glideCam` → `updPlayCam(dt)` → `"play"`
 13. 兜底 → `"idle"`
 
-`updPlayCam` 内部再按 `CAM.mode` 分发：`CAM_CASTLE=8` → 城堡全景；`CAM_SHOULDER=5` → 过肩；`CAM_MEADOW_LOW=6` / `CAM_MEADOW_TELE=7` → 场馆镜头；其余 `0..4` 为本次 3+2 主体。
+`updPlayCam` 内部再按 `CAM.mode` 分发：`CAM_CASTLE=8` → 城堡全景；`CAM_SHOULDER=5` → 过肩；`CAM_MEADOW_LOW=6` / `CAM_MEADOW_TELE=7` → 场馆镜头；`0..2`、`3`、`4`、`CAM_SHOULDER` 共 6 项为本次 1:1 主体（轮换顺序 `[0,1,2,5,3,4]`）。
 
 `src/core/game-loop.js` 的 `animate()` 末尾写入顺序（原样）：
 ```js
@@ -320,16 +358,17 @@ camera.updateMatrixWorld();
 
 | # | 项 | Web 真值 | Unity 现状 | 结论 |
 |---|---|---|---|---|
-| 1 | 镜头数量 | 3 固定 + 2 自定义 = 5 | `GymCameraPreset` 6 项（Match/Front/SideClear/FirstPerson/BroadcastCorner/PregameOrbit） | **不符**，需重构为 5 |
-| 2 | 名称 | 第一人称 / 球员跟随 / 转播视角 / 自定义视角 1 / 自定义视角 2 | `"1st Person" / "Match" / "90s Broadcast" / "Front" / "Side Clear" / "Pregame Orbit"` | **不符** |
-| 3 | 球员跟随·普通分支 | `pos = P - d*2.85, y = 2.18 + jump*0.4`；`look = P + d*2.45, y = 1.66 + jump*0.5`；damp 6 | 缺失；`UpdateMatchCamera` 实现的是**球员锁定镜头**（battle 分支） | **不符**，普通分支必须新增 |
-| 4 | 球员锁定（battle/contest） | `farMix` 仅 battle/contest 可能非 0；9 参插值 + `lerp(5.5,4.5,farMix)` | `UpdateMatchCamera` 用了同一套 9 参插值，但 `farMix` **无条件**按距离计算，且即便普通局也走此分支 | **部分符**，需加 `farMix` 门控与模式判定 |
+| 1 | 镜头数量 | 3 固定 + 转播过肩 + 2 自定义 = 6（`availableCameraModes()` → `[0,1,2,5,3,4]`） | 改后 `GymCameraPreset` 轮换 6 项（Match=0/Front=1/SideClear=2/CustomViewA=3/CustomViewB=4/Shoulder=6；PregameOrbit=5 保留为赛前专线，不进轮换） | **已对齐**，见 6.1 |
+| 2 | 名称 | 第一人称 / 球员跟随 / 转播视角 / 转播过肩 / 自定义视角 1 / 自定义视角 2（`CAM.names`） | 显示名待 HUD 接 `CAM.names`，枚举已与 Web 顺序同构 | **部分符** |
+| 3 | 球员跟随·普通分支 | `pos = P - d*2.85, y = 2.18 + jump*0.4`；`look = P + d*2.45, y = 1.66 + jump*0.5`；damp 6 | 已按上式实现（`UpdateMatchCamera` 非 competitiveMode 分支，常量 `FollowBack=2.85 / FollowLookAhead=2.45 / FollowDamp=6`） | **已对齐** |
+| 4 | 球员锁定（battle/contest） | `farMix` 仅 battle/contest 可能非 0；9 参插值 + `lerp(5.5,4.5,farMix)` | 已加模式门控：`competitiveMode` 为 false 时直接走普通分支，`farMix` 仅竞争局计算 | **已对齐** |
 | 5 | panoramic 分支 | `backDist 3.65`、`camH 2.28+jump*0.35`、`look = P*0.22 + HOOP*0.78`、damp 7.5 | 无 | **缺失** |
 | 6 | aim 分支 | `2.95 / 2.15+jump*0.4 / 3.2 / 1.72+jump*0.45 / damp 7` | 无 | **缺失**（若训练场无 aim 入口，标为 `N/A` 并注明） |
-| 7 | 第一人称 | 含 `P.eyeDip`、`P.walking ? sin(walkT*1.1)*0.05`、`pickupReach` 视线插值、`aimYaw` | 有 fpLookY(k=7)、FP_RISE/FP_BALL_DUCK、球飞 `max(...)`；缺 eyeDip / 行走起伏 / pickupReach / aimYaw | **部分符** |
+| 7 | 第一人称 | 含 `P.eyeDip`、`P.walking ? sin(walkT*1.1)*0.05`、`pickupReach` 视线插值、`aimYaw` | 已补 `eyeDip` 与 `sin(walkPhase*1.1)*0.05`（`SetLocomotionState(walkT, dip)` 驱动）；`pickupReach` / `aimYaw` 训练馆无拾球与瞄准入口，标 `N/A` | **大部分符**（2 项 N/A） |
 | 8 | 转播 | broadcast 9 参 `1.4/1.3/7.5/30/0.8/0.2/0.62/0.67/0.34`，damp 5 | `UpdateBroadcastCamera` 参数一致，`Commit(..., 5f, ...)` | **一致 ✓** |
-| 9 | 自定义 3/4 | 默认 `{π, .22, 4.4, 1.12}`、clamp、`smoothstep` wide、damp 6.5、localStorage | 完全缺失 | **缺失** |
-| 10 | Front / SideClear / PregameOrbit | Web 无此三者（Front 42°、SideClear 44°、PregameOrbit 52° 均为 Unity 自创） | 存在 | **超纲**，须下线或降为调试机位不得进入正式轮换 |
+| 8b | 转播过肩（`CAM_SHOULDER=5`） | `far=clamp((dist-6)/9)`、`back=2.3+.6*far`、`side=.82*sideK`、`h=1.98+.25*far+jump*.3`、sway/bob/dolly 正弦叠加、`k=.62` 视线插值、damp `moving?2.2:1.6`（camera.js:390-409） | 已有 `UpdateShoulderCamera` 按上式 1:1 实现，侧向取 `P.pos.x` ±0.8 滞回，见件①1.5.1 | **已对齐** |
+| 9 | 自定义 3/4 | 默认 `{π, .22, 4.4, 1.12}`、clamp、`smoothstep` wide、damp 6.5、localStorage | `UpdateCustomViewCamera(slot)` + `SetCustomCameraView` / `ResetCustomCameraView` 已实现，key 同为 `aiba_custom_camera_views_v1`，damp 6.5；训练馆 `wide=0` | **已对齐**（wide 分支 N/A） |
+| 10 | Front / SideClear / PregameOrbit | Web 无此三者（Front 42°、SideClear 44°、PregameOrbit 52° 均为 Unity 自创） | 保留为调试/赛前专线，已排除出 6 项轮换 | **可接受**（不进正式轮换） |
 | 11 | FOV 竖屏适配 | `fovForAspect`：`BASE_VFOV 68 / MAX 90 / BASE_HFOV = 2*atan(tan34°*16/9)` | `FovForAspect` 公式一致 | **一致 ✓** |
 | 12 | 阻尼 | `1 - exp(-k*dt)` | `Commit` 用 `1 - Mathf.Exp(-Max(0.01, damp)*dt)` | **一致 ✓** |
 | 13 | 首帧硬切 | `camSnap` 语义 | `!rigReady || snapNext || forceSnap || dt<=0` | **一致 ✓** |
@@ -354,7 +393,7 @@ camera.updateMatrixWorld();
 
 | 判定项 | 阈值 |
 |---|---|
-| 相机位置分量差（3 固定 × 60 帧 × 3 姿态） | ≤ 1e-3 m |
+| 相机位置分量差（4 固定含过肩 × 60 帧 × 3 姿态） | ≤ 1e-3 m |
 | LookAt 分量差 | ≤ 1e-3 m |
 | FOV 差（竖屏 9:16 与横屏 16:9 各一组） | ≤ 1e-2 度 |
 | 阻尼曲线（同一 `dt` 序列） | 相对误差 ≤ 1e-3 |
@@ -366,13 +405,13 @@ camera.updateMatrixWorld();
 
 输入序列（可复跑）：
 1. 启动 → 进入训练场（`G.state` 等价 play）。
-2. 连按切镜 5 次，记录每帧 `position/rotation/fieldOfView`：要求 5 个镜头全部可达，无黑屏、无穿墙、无镜头落入地面以下（`y > 0.1`）。
+2. 连按切镜 6 次，记录每帧 `position/rotation/fieldOfView`：要求 6 个镜头（0/1/2/5/3/4 顺序）全部可达且第 7 次回到起点，无黑屏、无穿墙、无镜头落入地面以下（`y > 0.1`）。
 3. 切入自定义视角 1 → 调整 yaw/pitch/distance/targetY 各一次 → 保存 → 退出重进：参数必须保持。
 4. 清空自定义视角 1 → 重进：必须回落到默认 `{yaw: π, pitch: .22, distance: 4.4, targetY: 1.12}`。
 5. 全程静音截图，走 `bash scripts/unity-run-locked.sh`。
 
 判定：
-- 5 个镜头 FOV 与件①1.6 计算值偏差 ≤ 1°；
+- 6 个镜头 FOV 与件①1.6 计算值偏差 ≤ 1°；
 - 切镜后 1 帧内到位（硬切），无过渡抽帧；
 - 单帧耗时：整局平均 ≤ 16.6ms、峰值 ≤ 33ms（沿用 G1-TRUTH-U-POSE-SHOT-FP 门禁阈值）。
 
@@ -383,17 +422,21 @@ camera.updateMatrixWorld();
 
 ---
 
-## 开改计划（U-CAM-01）
+## 开改计划与落地结果（U-CAM-01）
 
-1. 重构 `GymCameraPreset` → 5 项（`FirstPerson=0`、`PlayerFollow=1`、`Broadcast=2`、`CustomA=3`、`CustomB=4`），与 Web `CAM.mode` 数值对齐。
-2. `TrainingGymCameraRig` 重写为「Web 逐一对应」结构：
-   - `UpdateFirstPersonCamera` 补 `eyeDip` / 行走起伏 / `pickupReach` / `aimYaw`；
-   - 新增 `UpdatePlayerFollowCamera`（普通 `-2.85` 分支）+ `UpdatePlayerLockCamera`（`farMix` 门控）；
-   - 新增 `UpdatePanoramicCamera`（3.65 / 2.28 / 0.22-0.78）；
-   - 保留 `UpdateBroadcastCamera`（已一致）；
-   - 新增 `UpdateCustomCamera(slot)`（默认值 + clamp + `smoothstep` wide + damp 6.5 + PlayerPrefs 持久化）；
-   - 下线 `Front` / `SideClear` / `PregameOrbit` 于正式轮换（`SetCustomPregameCamera` 保留为赛前展示专线，不进 3+2）。
-3. 补正式入口：训练场 HUD 增加切镜按钮，标签取 Web `CAM.names[0..4]`。
-4. 交付件⑥ 6.2 的 Node ↔ Unity CSV 对拍脚本（脚本入 `scripts/`），作为 G2 自动门禁。
-5. 只 `git add` 自己改动的文件，不夹带工作树中他人在改的 6 个 M 文件与未跟踪文件。
+1. `GymCameraPreset` 正式轮换 6 项（与 Web `availableCameraModes()` 同构顺序）：`Match=0`、`Front=1`、`SideClear=2`、
+   `CustomViewA=3`、`CustomViewB=4`、`Shoulder=6`；`PregameOrbit=5` 保留为赛前展示专线，不进轮换。
+   （`Shoulder` 取 6 而非 5，是因为 5 已被 `PregameOrbit` 占用且需保持既有序列化值不破裂。）
+2. `TrainingGymCameraRig` 已按「Web 逐一对应」落地（Unity 编译通过，0 error CS）：
+   - `UpdateFirstPersonCamera` 补 `eyeDip` / 行走起伏 `sin(walkT*1.1)*0.05`（`SetLocomotionState(walkT, dip)` 驱动）；
+     `pickupReach` / `aimYaw` 训练馆无对应入口，标 `N/A`；
+   - `UpdateMatchCamera` 增加普通分支（`-2.85 / 2.45 / damp 6`），`farMix` 仅 `competitiveMode` 时计算（`SetCompetitiveMode`）；
+   - `UpdateBroadcastCamera` 保持（已一致）；
+   - 新增 `UpdateShoulderCamera`（转播过肩，见 1.5.1）与 `UpdateCustomViewCamera(slot)`（默认值 + clamp + damp 6.5 +
+     `PlayerPrefs` 持久化，key `aiba_custom_camera_views_v1`，`SetCustomCameraView` / `ResetCustomCameraView` 为写入入口）。
+3. 待补：训练场 HUD 切镜按钮标签取 `CAM.names`（第一人称 / 球员跟随 / 转播视角 / 转播过肩 / 自定义视角 1 / 自定义视角 2）。
+4. 待补：件⑥ 6.2 的 Node ↔ Unity CSV 对拍脚本（脚本入 `scripts/`），作为 G2 自动门禁。
+5. 只 `git add` 自己改动的文件，不夹带工作树中他人在改的 M 文件与未跟踪文件。
+
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*

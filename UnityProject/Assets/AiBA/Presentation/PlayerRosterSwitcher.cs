@@ -76,6 +76,20 @@ namespace AiBA.Presentation
             SelectPlayer((activeIndex + 1) % Wave1Roster.Length);
         }
 
+        /// <summary>
+        /// U-POSE-03 ② 拿球/蓄力期间篮球消失：持球是默认射手的层级子物体，
+        /// 切人时 <c>defaultSceneShooter.SetActive(false)</c> 会把球一起隐藏，
+        /// 而飞行球要等出手才出现 —— 于是蓄力全程无球。
+        /// 切人前把在用的那颗球提升到场景根，保持世界变换不变，之后由
+        /// <c>AvatarShotMotionController.PositionHeldBall</c> 每帧定位到射手手上。
+        /// </summary>
+        private void DetachHeldBallFrom(GameObject shooter)
+        {
+            if (sceneHeldBall == null || shooter == null) return;
+            if (!sceneHeldBall.IsChildOf(shooter.transform)) return;
+            sceneHeldBall.SetParent(null, true);
+        }
+
         public void SelectPlayer(int index)
         {
             CaptureDefaultShooter();
@@ -93,10 +107,14 @@ namespace AiBA.Presentation
             var camRig = FindFirstObjectByType<TrainingGymCameraRig>();
             if (activeIndex == 0 && defaultSceneShooter != null)
             {
+                DetachHeldBallFrom(defaultSceneShooter);
                 defaultSceneShooter.SetActive(true);
                 var defaultProfile = defaultSceneShooter.GetComponent<AvatarBodyProfile>();
                 if (defaultProfile != null && sceneHeldBall != null)
+                {
                     defaultProfile.heldBall = sceneHeldBall;
+                    sceneHeldBall.gameObject.SetActive(true);
+                }
                 camRig?.SetShooterAnchor(defaultSceneShooter.transform);
                 return;
             }
@@ -112,6 +130,7 @@ namespace AiBA.Presentation
                 return;
             }
 
+            DetachHeldBallFrom(defaultSceneShooter);
             if (defaultSceneShooter != null) defaultSceneShooter.SetActive(false);
 
             spawnedShooter = Instantiate(prefab, shooterAnchorPos, shooterAnchorRot);
@@ -124,7 +143,10 @@ namespace AiBA.Presentation
                 if (profile.heldBall != null && profile.heldBall != sceneHeldBall)
                     profile.heldBall.gameObject.SetActive(false);
                 if (sceneHeldBall != null)
+                {
                     profile.heldBall = sceneHeldBall;
+                    sceneHeldBall.gameObject.SetActive(true);
+                }
             }
 
             var motion = spawnedShooter.GetComponent<AvatarShotMotionController>();

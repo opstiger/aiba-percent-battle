@@ -412,6 +412,16 @@ namespace AiBA.Runtime
             }
             hasPrevBlendedPose = true;
 
+            // U-POSE-03 ① 待机脚踝角度异常：上面的 LockFootToBindSole 写在混合之前，
+            // 只要 blendFactor < 0.999（待机 0.35 速度的 idleClock、相位切换、Catch 稳态都会走这里）
+            // 就会被“所有骨骼 Slerp 回 prev”重新搅乱，导致站立时脚掌不再平贴地面。
+            // 因此混合结束后必须再锁一次，保证最终写入的是世界空间 bind-sole 朝向（Web tripo-avatar.js:851 语义）。
+            if (clampedBlend < 0.999f)
+            {
+                LockFootToBindSole("RightFoot", airbornePlantarDeg);
+                LockFootToBindSole("LeftFoot", airbornePlantarDeg);
+            }
+
             // Ground soles flush to y = 0 during grounded phases (also forces Edit-mode skinning sync)
             bool grounded = phase != AvatarShotPhase.Release && phase != AvatarShotPhase.FollowThrough;
             if (grounded)
@@ -680,6 +690,7 @@ namespace AiBA.Runtime
             };
             Vector3 ballPos = ball.position;
             float maxRightPen = 0f;
+            Vector3 deepestJoint = Vector3.zero;
             for (int i = 0; i < rJoints.Length; i++)
             {
                 Transform j = GetBone(rJoints[i]);
@@ -688,12 +699,23 @@ namespace AiBA.Runtime
                 if (d < minSafeRadius)
                 {
                     float pen = minSafeRadius - d;
-                    if (pen > maxRightPen) maxRightPen = pen;
+                    if (pen > maxRightPen)
+                    {
+                        maxRightPen = pen;
+                        deepestJoint = j.position;
+                    }
                 }
             }
             if (maxRightPen > 0.0005f)
             {
-                ballPos += palmUp * maxRightPen;
+                // U-POSE-03 ③ 手指/手掌穿模：贴合基准 (0.2226 一类的 Web 局部模长、palmFraction 0.68/0.38)
+                // 是拿 star30 一套手型标定的，其余 10 个角色腕骨长度与指骨朝向不同，直接套用会穿模。
+                // 小穿透时沿掌法线推开即可；一旦推开量超过 3cm，说明该角色的贴合基准本身不成立，
+                // 此时改为“把球面贴在穿透最深的那个指关节上”，既保证零穿透，也不会把球推成浮空。
+                const float RebaseThreshold = 0.03f;
+                ballPos = maxRightPen > RebaseThreshold
+                    ? deepestJoint + palmUp * minSafeRadius
+                    : ballPos + palmUp * maxRightPen;
                 ball.position = ballPos;
             }
 
