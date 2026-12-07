@@ -1,0 +1,13 @@
+U-LOOK-01 frozen Web stills (Playwright + system Chrome channel, 720x1280)
+URL: index.html?physics=real&seed=7&intro=0&quality=hd
+Cameras intended to match Unity ULook01ParityCapture (ball FOV34 / hoop FOV40).
+Script: scripts/u-look-01-web-stills.mjs
+Captured:
+  - web-indoor-ball-closeup-720x1280.png
+  - web-indoor-hoop-net-45-720x1280.png
+  - web-theater90s-hoop-net-45-720x1280.png
+INCOMPLETE / blocked:
+  - web-walkingCastle-hoop-chain-45-720x1280.png (setScenePreset/startPractice hung under headless Chrome+swiftshader on walkingCastle/flowerCourt; killed after long wait)
+  - web-flowerCourt-hoop-chain-45-720x1280.png (setScenePreset/startPractice hung under headless Chrome+swiftshader on walkingCastle/flowerCourt; killed after long wait)
+Note: first launch attempt without chrome channel failed; retry with channel:"chrome" succeeded for indoor/theater.
+Unity stills: graphics batchmode (NOT -nographics); -nographics produced solid gray and was discarded.

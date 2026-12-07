@@ -8,6 +8,8 @@ Shader "AiBA/VertexColorTerrain"
         _OverlayTex ("World Markings Overlay", 2D) = "black" {}
         _OverlayBounds ("Overlay Bounds (x,z,w,h)", Vector) = (0, 0, 1, 1)
         _HasOverlay ("Has Overlay", Float) = 0
+        _SoftenAlbedo ("Soften Albedo (Lunar)", Range(0, 1)) = 0
+        _AlphaOverlayMainTex ("Alpha Overlay MainTex (Chalk Lines)", Float) = 0
         _Tint ("Tint", Color) = (1, 1, 1, 1)
     }
     SubShader
@@ -34,6 +36,8 @@ Shader "AiBA/VertexColorTerrain"
             sampler2D _OverlayTex;
             float4 _OverlayBounds;
             float _HasOverlay;
+            float _SoftenAlbedo;
+            float _AlphaOverlayMainTex;
             fixed4 _Tint;
 
             struct appdata
@@ -71,9 +75,9 @@ Shader "AiBA/VertexColorTerrain"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                // Soften high-contrast albedo craters so lunar dust matches Web's smooth powdery grain (world-wonders.js:443)
-                fixed3 softTex = lerp(fixed3(0.52, 0.53, 0.55), tex.rgb, 0.52);
-                // Subtle finite-difference grayscale bump perturbation (avoid overly dark crater rims)
+                // Optional lunar dust softening (only active when _SoftenAlbedo > 0)
+                fixed3 softTex = _SoftenAlbedo > 0.01 ? lerp(tex.rgb, fixed3(0.52, 0.53, 0.55), _SoftenAlbedo) : tex.rgb;
+                // Subtle finite-difference grayscale bump perturbation
                 float eps = 0.0025;
                 float hC = tex2D(_BumpMap, i.uv).r;
                 float hR = tex2D(_BumpMap, i.uv + float2(eps, 0.0)).r;
@@ -83,8 +87,11 @@ Shader "AiBA/VertexColorTerrain"
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 float ndotl = saturate(dot(n, l));
                 fixed shadow = SHADOW_ATTENUATION(i);
-                fixed3 lit = UNITY_LIGHTMODEL_AMBIENT.rgb + _LightColor0.rgb * (ndotl * 0.72 * shadow + 0.14);
-                fixed3 baseCol = softTex * i.color.rgb * _Tint.rgb;
+                fixed3 ambient = ShadeSH9(half4(n, 1.0));
+                fixed3 lit = ambient + _LightColor0.rgb * (ndotl * 0.78 * shadow + 0.14);
+                fixed3 baseCol = _AlphaOverlayMainTex > 0.5
+                    ? lerp(i.color.rgb * _Tint.rgb, tex.rgb, tex.a)
+                    : (softTex * i.color.rgb * _Tint.rgb);
 
                 if (_HasOverlay > 0.5)
                 {

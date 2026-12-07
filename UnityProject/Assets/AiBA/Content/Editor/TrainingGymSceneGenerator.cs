@@ -72,7 +72,7 @@ namespace AiBA.Content.Editor
             Material trussMat = CreateMat("ArenaTrussDark", new Color(0.11f, 0.12f, 0.15f), 0.35f, 0.4f);
             Material lightBankMat = CreateEmissiveMat("ArenaLightBank", new Color(1f, 0.96f, 0.88f));
             Material darkSteelMat = CreateMat("BackstopSteel", new Color(0.16f, 0.17f, 0.20f), 0.45f, 0.5f);
-            Material rimMat = CreateMat("RimOrange", new Color(0.90f, 0.30f, 0.07f), 0.55f, 0.35f);
+            Material rimMat = CreateMat("RimOrange", new Color(0xE0 / 255f, 0x48 / 255f, 0x19 / 255f), 0.72f, 0.32f); // Web 0xe04819
             Material netMat = CreateMat("HoopNetWhite", new Color(0.92f, 0.92f, 0.90f), 0.15f);
             Material glassMat = CreateGlassMat("BackboardGlass");
             Material whiteLineMat = CreateMat("BackboardSquareWhite", new Color(0.94f, 0.95f, 0.96f), 0.2f);
@@ -403,35 +403,35 @@ namespace AiBA.Content.Editor
                 var bs = (GameObject)PrefabUtility.InstantiatePrefab(backstopAsset);
                 bs.name = "ModernBackstopMesh";
                 bs.transform.SetParent(hoopRoot.transform, false);
-                bs.transform.position = new Vector3(0f, 0f, hc.z - 0.45f);
+                bs.transform.position = new Vector3(0f, 0f, TrainingGymConfig.BoardZ);
                 bs.transform.rotation = Quaternion.identity;
             }
             else
             {
-                CreateBox("BackstopBaseFallback", hoopRoot.transform, new Vector3(0f, 0.75f, hc.z - 2.35f), new Vector3(1.1f, 1.5f, 1.6f), darkSteelMat);
+                CreateBox("BackstopBaseFallback", hoopRoot.transform, new Vector3(0f, 0.75f, TrainingGymConfig.BoardZ - 1.90f), new Vector3(1.1f, 1.5f, 1.6f), darkSteelMat);
             }
 
             // Tempered glass backboard (1.83m x 1.07m) + perimeter frame + shooter's square
-            float bbZ = hc.z - 0.45f;
-            CreateBox("BackboardGlass", hoopRoot.transform, new Vector3(0f, 3.43f, bbZ), new Vector3(1.83f, 1.07f, 0.04f), glassMat);
-            CreateBox("FrameTop", hoopRoot.transform, new Vector3(0f, 3.97f, bbZ), new Vector3(1.88f, 0.05f, 0.06f), darkSteelMat);
-            CreateBox("FrameBottom", hoopRoot.transform, new Vector3(0f, 2.89f, bbZ), new Vector3(1.88f, 0.06f, 0.06f), darkSteelMat);
-            CreateBox("FrameLeft", hoopRoot.transform, new Vector3(-0.92f, 3.43f, bbZ), new Vector3(0.05f, 1.07f, 0.06f), darkSteelMat);
-            CreateBox("FrameRight", hoopRoot.transform, new Vector3(0.92f, 3.43f, bbZ), new Vector3(0.05f, 1.07f, 0.06f), darkSteelMat);
+            float bbZ = TrainingGymConfig.BoardZ;
+            CreateBox("BackboardGlass", hoopRoot.transform, new Vector3(0f, TrainingGymConfig.BoardCenter.y, bbZ), new Vector3(1.83f, 1.07f, 0.04f), glassMat);
+            CreateBox("FrameTop", hoopRoot.transform, new Vector3(0f, TrainingGymConfig.BoardCenter.y + 0.54f, bbZ), new Vector3(1.88f, 0.05f, 0.06f), darkSteelMat);
+            CreateBox("FrameBottom", hoopRoot.transform, new Vector3(0f, TrainingGymConfig.BoardCenter.y - 0.54f, bbZ), new Vector3(1.88f, 0.06f, 0.06f), darkSteelMat);
+            CreateBox("FrameLeft", hoopRoot.transform, new Vector3(-0.92f, TrainingGymConfig.BoardCenter.y, bbZ), new Vector3(0.05f, 1.07f, 0.06f), darkSteelMat);
+            CreateBox("FrameRight", hoopRoot.transform, new Vector3(0.92f, TrainingGymConfig.BoardCenter.y, bbZ), new Vector3(0.05f, 1.07f, 0.06f), darkSteelMat);
 
             // White shooter's square (0.61m wide x 0.46m tall)
             float sqZ = bbZ + 0.025f;
-            CreateBox("SquareTop", hoopRoot.transform, new Vector3(0f, 3.53f, sqZ), new Vector3(0.61f, 0.035f, 0.01f), whiteLineMat);
-            CreateBox("SquareBottom", hoopRoot.transform, new Vector3(0f, 3.07f, sqZ), new Vector3(0.61f, 0.035f, 0.01f), whiteLineMat);
-            CreateBox("SquareLeft", hoopRoot.transform, new Vector3(-0.29f, 3.30f, sqZ), new Vector3(0.035f, 0.46f, 0.01f), whiteLineMat);
-            CreateBox("SquareRight", hoopRoot.transform, new Vector3(0.29f, 3.30f, sqZ), new Vector3(0.035f, 0.46f, 0.01f), whiteLineMat);
+            CreateBox("SquareTop", hoopRoot.transform, new Vector3(0f, TrainingGymConfig.BoardCenter.y + 0.10f, sqZ), new Vector3(0.61f, 0.035f, 0.01f), whiteLineMat);
+            CreateBox("SquareBottom", hoopRoot.transform, new Vector3(0f, TrainingGymConfig.BoardCenter.y - 0.36f, sqZ), new Vector3(0.61f, 0.035f, 0.01f), whiteLineMat);
+            CreateBox("SquareLeft", hoopRoot.transform, new Vector3(-0.29f, TrainingGymConfig.BoardCenter.y - 0.13f, sqZ), new Vector3(0.035f, 0.46f, 0.01f), whiteLineMat);
+            CreateBox("SquareRight", hoopRoot.transform, new Vector3(0.29f, TrainingGymConfig.BoardCenter.y - 0.13f, sqZ), new Vector3(0.035f, 0.46f, 0.01f), whiteLineMat);
 
-            // Exact Torus Rim (R=0.30m, tube=0.035m, inner diameter=0.53m)
+            // U-LOOK-01 visual torus (Web RIM R=0.30, tube=0.0135); physics tube 0.035 stays in TrainingGymConfig.RimTubeRadius
             var rimGo = new GameObject("RimTorus");
             rimGo.transform.SetParent(hoopRoot.transform, false);
             rimGo.transform.position = hc;
             rimGo.AddComponent<MeshFilter>().sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{MatDir}/RimTorusMesh.asset")
-                ?? BuildTorusMesh(TrainingGymConfig.RimCenterlineRadius, TrainingGymConfig.RimTubeRadius, 32, 12);
+                ?? BuildTorusMesh(TrainingGymConfig.RimCenterlineRadius, TrainingGymConfig.VisualRimTubeRadius, 44, 12);
             rimGo.AddComponent<MeshRenderer>().sharedMaterial = rimMat;
 
             // Stylized multi-strand hoop net silhouette
@@ -441,15 +441,16 @@ namespace AiBA.Content.Editor
             for (int i = 0; i < 12; i++)
             {
                 float ang = i * Mathf.PI * 2f / 12f;
-                float topR = TrainingGymConfig.RimInnerRadius;
-                float botR = 0.16f;
+                float topR = TrainingGymConfig.NetTopRadius;
+                float botR = TrainingGymConfig.NetBottomRadius;
                 Vector3 pTop = new Vector3(Mathf.Cos(ang) * topR, -0.02f, Mathf.Sin(ang) * topR);
                 Vector3 pBot = new Vector3(Mathf.Cos(ang + 0.18f) * botR, -0.44f, Mathf.Sin(ang + 0.18f) * botR);
                 var strand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 strand.name = $"NetStrand_{i}";
                 strand.transform.SetParent(netRoot.transform, false);
                 strand.transform.localPosition = (pTop + pBot) * 0.5f;
-                strand.transform.localScale = new Vector3(0.012f, Vector3.Distance(pTop, pBot) * 0.5f, 0.012f);
+                float rope = TrainingGymConfig.NetRopeRadius * 2f;
+                strand.transform.localScale = new Vector3(rope, Vector3.Distance(pTop, pBot) * 0.5f, rope);
                 strand.transform.up = (pTop - pBot).normalized;
                 Object.DestroyImmediate(strand.GetComponent<Collider>());
                 strand.GetComponent<Renderer>().sharedMaterial = netMat;

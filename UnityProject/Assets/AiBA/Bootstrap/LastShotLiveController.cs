@@ -130,6 +130,17 @@ namespace AiBA.Presentation
         public double Power => tmacCampaign != null ? tmacCampaign.Power : activeSession != null ? activeSession.Power : 0.0;
         public LastShotPhase Phase => tmacCampaign != null ? ToLastShotPhase(tmacCampaign.Phase) : activeSession != null ? activeSession.Phase : LastShotPhase.Idle;
         public string ActiveChallengeTitle => LastShotSession.AllChallenges[challengeIndex].Title;
+        public bool IsOfficialAttempt => officialAttempt;
+        public string DailyAttemptStatusLabel => officialAttempt ? "今日正式挑战" : "练习模式 · 不计成绩";
+        public string HomeTeamLabel => LastShotSession.AllChallenges[challengeIndex].ChallengeId == "ls-tmac-35s" ? "休斯顿火箭" : "你的球队";
+        public string AwayTeamLabel => LastShotSession.AllChallenges[challengeIndex].ChallengeId switch
+        {
+            "ls-finals-98" => "卫冕冠军",
+            "ls-game7" => "宿敌",
+            "ls-corner-buried" => "主场球队",
+            "ls-tmac-35s" => "圣安东尼奥马刺",
+            _ => "宿敌"
+        };
 
         public void SelectNextChallenge()
         {
@@ -218,8 +229,17 @@ namespace AiBA.Presentation
             replayElapsedSeconds = 0.0;
             ClearFlightBall();
             flightBall = CreateBall("LastShot_Replay_Ball");
+            if (cameraRig != null) cameraRig.SetBallAnchor(flightBall.transform);
             SyncReplayBall(shotFlight);
             return true;
+        }
+
+        public void StopReplay()
+        {
+            if (!replayActive) return;
+            replayActive = false;
+            ClearFlightBall();
+            if (cameraRig != null) cameraRig.SetBallAnchor(null);
         }
 
         public void OnChargePressed()
@@ -761,7 +781,27 @@ namespace AiBA.Presentation
         {
             if (actorMotions.TryGetValue(holder, out var motion) && motion.Profile != null &&
                 motion.Profile.rightHandBone != null)
-                return motion.Profile.rightHandBone.position + holder.forward * 0.14f;
+            {
+                var profile = motion.Profile;
+                Transform rh = profile.rightHandBone;
+                Transform lh = profile.leftHandBone;
+                float ballR = TrainingGymConfig.BallRadius;
+                float offset = profile.handBallNormalOffsetMeters;
+                if (motion.LastPhase == AvatarShotPhase.Release)
+                {
+                    Vector3 push = (Vector3.up * 0.72f + holder.forward * 0.69f).normalized;
+                    return rh.position + push * (ballR + offset);
+                }
+                Vector3 cradle = lh != null
+                    ? (motion.LastPhase == AvatarShotPhase.Charge
+                        ? Vector3.Lerp(rh.position, lh.position, 0.38f)
+                        : (rh.position + lh.position) * 0.5f)
+                    : rh.position;
+                Vector3 dir = motion.LastPhase == AvatarShotPhase.Charge
+                    ? (Vector3.up * 0.58f + holder.forward * 0.81f).normalized
+                    : (holder.forward * 0.78f + Vector3.up * 0.62f).normalized;
+                return cradle + dir * (ballR * 0.62f + offset);
+            }
             return holder.position + Vector3.up * 1.45f + holder.forward * 0.35f;
         }
 
@@ -790,6 +830,7 @@ namespace AiBA.Presentation
             ClearFlightBall();
             if (tmacCampaign?.ShotFlight == null && activeSession?.ShotFlight == null) return;
             flightBall = CreateBall("LastShot_Live_Ball");
+            if (cameraRig != null) cameraRig.SetBallAnchor(flightBall.transform);
         }
 
         private void SpawnPassBall()
@@ -797,6 +838,7 @@ namespace AiBA.Presentation
             if (!actorTransforms.TryGetValue("ally0", out var passer) || passer == null || userActor == null) return;
             ClearFlightBall();
             flightBall = CreateBall("LastShot_Pass_Ball");
+            if (cameraRig != null) cameraRig.SetBallAnchor(flightBall.transform);
             passBallStart = BallHandPosition(passer);
             passBallEnd = BallHandPosition(userActor);
             passBallElapsed = 0f;
@@ -814,9 +856,8 @@ namespace AiBA.Presentation
                 if (Application.isPlaying) Destroy(collider);
                 else DestroyImmediate(collider);
             }
-            if (basketballMaterial == null)
-                basketballMaterial = MakeMat(new Color(0.92f, 0.29f, 0.045f));
-            ball.GetComponent<Renderer>().sharedMaterial = basketballMaterial;
+            if (!BasketballFactory.Apply(ball))
+                ball.GetComponent<Renderer>().sharedMaterial = MakeMat(new Color(0.92f, 0.29f, 0.045f));
             return ball;
         }
 
@@ -863,6 +904,8 @@ namespace AiBA.Presentation
 
         private void ClearFlightBall()
         {
+            if (cameraRig != null)
+                cameraRig.SetBallAnchor(heldBall != null && heldBall.activeInHierarchy ? heldBall.transform : null);
             if (flightBall == null) return;
             if (Application.isPlaying) Destroy(flightBall);
             else DestroyImmediate(flightBall);

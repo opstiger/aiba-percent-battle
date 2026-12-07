@@ -43,13 +43,21 @@ namespace AiBA.Bootstrap
         public PanoramicArcController Panoramic => match.Panoramic;
         public VenuePhysicsProfile PhysicsProfile => match.PhysicsProfile;
         public void SetPhysicsProfile(VenuePhysicsProfile profile) => match.SetPhysicsProfile(profile);
+        public void SetGearModifiers(double aimMultiplier, double chargeMultiplier, double clutchBonus) =>
+            match.SetGearModifiers(aimMultiplier, chargeMultiplier, clutchBonus);
         public int ActiveBattleSpotPoints => match.ActiveBattleSpotPoints;
         public int OpponentScore => match.OpponentScore;
         public int OpponentSpotIndex => match.OpponentSpotIndex;
+        /// <summary>TT-05: visual-opponent driving (see ClassicRackRush.OpponentVisualDriven).</summary>
+        public bool OpponentVisualDriven { get => match.OpponentVisualDriven; set => match.OpponentVisualDriven = value; }
+        public bool TryClaimOpponentSuperChance() => match.TryClaimOpponentSuperChance();
+        public void ReportOpponentShotResult(int spotIndex, bool made) => match.ReportOpponentShotResult(spotIndex, made);
         public bool SuperChanceOpen => match.SuperChanceOpen;
         public int SuperStreak => match.SuperStreak;
         public int CurrentStreak => match.CurrentStreak;
         public int BestStreak => match.BestStreak;
+        public int PreferredRackSpot => match.PreferredRackSpot;
+        public void SetRackRushSpot(int spotIndex) => match.SetRackRushSpot(spotIndex);
         public void SetPracticeSpot(int spotIndex) => match.SetPracticeSpot(spotIndex);
         public bool TrySetBattleSpot(int spotIndex) => match.TrySetBattleSpot(spotIndex);
         public bool TryJumpToSuperSpot() => match.TryJumpToSuperSpot();
@@ -57,11 +65,19 @@ namespace AiBA.Bootstrap
         public RackRushSnapshot Current => match.Snapshot();
         public bool AcceptsInput => active && !match.IsFinished;
         public bool CanShoot => AcceptsInput && match.CanShoot;
+        /// <summary>TT-06: passthrough for ClassicRackRush.Charging (warmup end gate).</summary>
+        public bool Charging => active && match.Charging;
+        /// <summary>TT-07: panoramic call-for-ball driving + station lock (see ClassicRackRush.PanoramicCallForBallDriven / PanoramicStationLocked).</summary>
+        public bool PanoramicCallForBallDriven { get => match.PanoramicCallForBallDriven; set => match.PanoramicCallForBallDriven = value; }
+        public bool PanoramicStationLocked { get => match.PanoramicStationLocked; set => match.PanoramicStationLocked = value; }
+        public bool ServePanoramicBall() => match.ServePanoramicBall();
         public bool HasHeldBall => active && match.HasHeldBall;
         public bool ReleasePending => active && match.ReleasePending;
         public bool IsMoneyBallInHand => active && match.IsMoneyBallInHand;
         public bool BallInFlight => active && match.BallInFlight;
         public double Charge01 => active ? match.Power / 100 : 0;
+        public double CurrentIdealPower => match.CurrentIdealPower;
+        public double CurrentSweetZone => match.CurrentSweetZone;
         public bool PowerMeterVisible => active && match.PowerMeterVisible;
         public int RackStock => match.RackStock;
         public int Attempts => match.Attempts;

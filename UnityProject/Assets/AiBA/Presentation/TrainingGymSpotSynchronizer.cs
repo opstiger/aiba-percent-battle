@@ -111,7 +111,11 @@ namespace AiBA.Presentation
                 anim.transform.SetPositionAndRotation(shooterPos, faceHoop);
 
             if (rackVisual != null)
-                rackVisual.transform.SetPositionAndRotation(shooterPos + right * 0.92f - fwd * 0.15f, faceHoop);
+            {
+                CurryPreviewRackGeometry.Mount(shooterPos, TrainingGymConfig.HoopCenter, 1,
+                    out var rackPosition, out var rackRotation);
+                rackVisual.transform.SetPositionAndRotation(rackPosition, rackRotation);
+            }
 
             if (qingziRoot != null)
             {
@@ -121,7 +125,7 @@ namespace AiBA.Presentation
                     qingziRoot.SetPositionAndRotation(shooterPos + right * 1.48f + fwd * 0.25f, Quaternion.LookRotation(-right, Vector3.up));
             }
 
-            if (cam != null && (cameraRig == null || cameraRig.ActivePreset.ToString() == "Match"))
+            if (cam != null && cameraRig == null)
             {
                 if (useDefaultTopPose)
                 {

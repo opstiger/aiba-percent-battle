@@ -300,7 +300,10 @@ async function main() {
     report.venueViews = venueShots.metrics;
 
     // Event-calibrated captures for 3 body types
-    const charIds = ["star30", "nvidia23", "husky"];
+    const charIds = argValue("--characters", "star30,nvidia23,husky")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
     for (const id of charIds) {
       await page.evaluate((cid) => {
         const star = LEGENDS.find((e) => e.id === cid);

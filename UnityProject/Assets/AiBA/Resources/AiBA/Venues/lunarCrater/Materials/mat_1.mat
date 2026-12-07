@@ -32,15 +32,17 @@ Material:
         m_Scale: {x: 14, y: 14}
         m_Offset: {x: 0, y: 0}
     - _OverlayTex:
-        m_Texture: {fileID: 2800000, guid: 311b0cc23b42545a1b5625543e55d2c4, type: 3}
+        m_Texture: {fileID: 2800000, guid: 098e4766e8cea49c1bdc5a933a54b4ef, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _AlphaOverlayMainTex: 0
     - _BumpScale: 0.46
     - _HasOverlay: 1
+    - _SoftenAlbedo: 0
     m_Colors:
-    - _OverlayBounds: {r: -22, g: -25, b: 32, a: 48}
+    - _OverlayBounds: {r: -16, g: -13, b: 32, a: 36}
     - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

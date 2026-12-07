@@ -4,7 +4,8 @@
   "references": [
     "AiBA.Runtime",
     "AiBA.Presentation",
-    "AiBA.Bootstrap"
+    "AiBA.Bootstrap",
+    "AiBA.Gameplay"
   ],
   "includePlatforms": [
     "Editor"

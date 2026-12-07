@@ -39,6 +39,23 @@
 | 7 | **发射塔被白布糊住 / 太阳光斑过大** | `lunarSolarShafts` 属于 Additive 叠加 `ShaderMaterial`，默认透明度过高在发射塔前叠成死白锥体；太阳日冕纹理衰减指数 `2.4` 过缓导致光斑大 4 倍。 | 区分 `corona`（陡峭核心 `pow(1-r*2.2, 3.6)` + 极柔外晕）与 `shafts`（超低透明度 `0.032`），结构细节清晰毕现。 |
 | 8 | **角色隐藏连坐球场 / macOS 钥匙串弹窗** | 隐藏 `SkinnedMesh` 时若向上隐藏顶层 `Group` 会连坐球场网格；macOS `Google Chrome for Testing` 默认访问系统钥匙串弹出密码框。 | 仅直接隐藏 `SkinnedMesh` 本体；Chrome 启动参数固定加 `--use-mock-keychain --password-store=basic --no-first-run --mute-audio`，并持续排空 `stderr` 防 pipe 阻塞。 |
 | 9 | **半透明无贴图 `MeshBasicMaterial` 变成不透明纯白块** | Unity Built-in 的 `Unlit/Transparent` 不支持 `_Color` 和 `opacity`，无贴图时直接渲染为 `rgba(1,1,1,1)` 实心白面（如月球发射塔上的 `mesh_133` 透明锥晕）。 | 统一改用自定义 `AiBA/UnlitColorTransparent`（支持 `_Color` 透明度与 `_MainTex`）及 `AiBA/AdditiveGlow`（`Blend SrcAlpha One`），彻底替代 `Unlit/Transparent` 与 `Legacy Shaders/Particles/Additive`。 |
+| 10 | **木甲板/地面整块发黑（`N·L ≈ 0`）** | Three.js 的 `bumpMap` 可能是普通 sRGB 纹理或灰度高度图；直接赋给 Unity `Standard._BumpMap`（要求切线空间紫色法线图）会导致 `UnpackNormal` 算出朝地下法线，整块甲板死黑（如 `walkingCastle` 的 `castleRoofCourt`）。 | 仅 `AiBA/VertexColorTerrain`（有限差分高度采样）绑定 `m.bumpMap`；`Standard` 材质严禁绑定原始 `bumpMap`。 |
+| 11 | **草坪球场出现大块浅灰穿插片 / 白线拉成山谷大弧** | `flowerCourt` 的 `meadowTurfFurShells` 依赖 `onBeforeCompile` discard 生成草毛，失去 discard 后变成不透明灰片；`placeSurface:flowerCourt` 在 Web 中按世界坐标 `(-16, -13, 32, 36)` 投影而非地形 UV。 | 保留 Gate 1 计数前提下关闭 `FurShell` 渲染器；`VertexColorTerrain` 新增 `_SoftenAlbedo` 参数化开关并按 Web 精确边界 `(-16, -13, 32, 36)` 投射 `_OverlayTex`。 |
+| 12 | **户外双面叶片背面消失 / 吉卜力天球缩在场中** | Unity `Standard` 默认 `Cull Back` 会剔除双面棕榈/蕨类叶片背面；`walkingCastle` 的 `castleHighlandSky` 是半径 1 的相机中心天球（`clip.xyww`）。 | 新增 `AiBA/FoliageCutout`（`Cull Off` + `_AlphaMap` + 阴影 + 雾）、`AiBA/AlpineSky` 与 `AiBA/PanoramaSky`（相机中心 `clip.xyww` + 镜像球面全景 UV）。 |
+| 13 | **超大规模场景（>50 MB）提取在 CDP 阶段超时** | `walkingCastle`（88 MB）与 `rainforest`（251 MB）通过 CDP `Runtime.evaluate` `returnByValue` 回传巨型 JSON 会触发 WebSocket 序列化超时。 | 在 `aiba-venue-extractor.mjs` 本地静态服新增 `POST /__aplus_upload`，浏览器通过 localhost HTTP 直传 JSON，251 MB 场景 16 秒提取完成。 |
+
+---
+
+## 三、首发六场地交付总览（6 / 6 全部完成）
+
+| 场地 | Commit SHA | Gate 1（网格 / 实例 / 顶点） | Gate 2（材质 / 贴图 / Shader） | Gate 3 视觉实测 | 运行时世界原点接线 |
+|---|---|---|---|---|---|
+| `lunarCrater`（月球陨石坑） | `0f4ddfd` | 347 / 0 / 158,497 (PASS) | 94 / 17 / 6 (PASS) | PSNR 19.07–20.35 dB | `VenuePresetManager.cs` |
+| `theater90s`（复古球场） | `7c85dd0` | 628 / 25,152 / 5,466,574 (PASS) | 396 / 73 / 3 (PASS) | cam0 SSIM 0.8548 / 24.14 dB | `IndoorArenaAtmosphere.cs` |
+| `indoor`（湖人馆） | `e8a430b` | 743 / 25,152 / 5,483,926 (PASS) | 413 / 70 / 2 (PASS) | cam0 SSIM 0.7728 / 18.88 dB | `IndoorArenaAtmosphere.cs` |
+| `flowerCourt`（新疆鲜花球场） | `a72b0b5` | 431 / 16,458 / 1,120,923 (PASS) | 75 / 18 / 8 (PASS) | cam4 18.15 dB / cam2 SSIM 0.7111 | `VenuePresetManager.cs` |
+| `walkingCastle`（哈尔移动城堡） | `9cc9915` | 528 / 15,064 / 3,291,429 (PASS) | 256 / 16 / 30 (PASS) | cam4 19.21 dB / SSIM 0.8183 | `VenuePresetManager.cs` |
+| `rainforest`（热带雨林） | `7cc45da` | 230 / 9,968 / 6,607,680 (PASS) | 74 / 23 / 6 (PASS) | cam4 18.96 dB / cam1 18.39 dB | `VenuePresetManager.cs` |
 
 ---
 

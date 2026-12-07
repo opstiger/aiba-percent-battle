@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: mat_0
+  m_Shader: {fileID: 4800000, guid: e320200c59cbd4bb397ca78641a9e1a4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _CloudStrength: 0.32
+    m_Colors:
+    - _CloudColor: {r: 0.78, g: 0.8, b: 0.84, a: 1}
+    - _HorizonColor: {r: 0.7058824, g: 0.6039216, b: 0.6392157, a: 1}
+    - _MidColor: {r: 0.4862745, g: 0.52156866, b: 0.61960787, a: 1}
+    - _ZenithColor: {r: 0.21176471, g: 0.28627452, b: 0.40392157, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

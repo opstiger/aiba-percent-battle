@@ -39,6 +39,8 @@ namespace AiBA.Presentation
         /// <summary>Flattened Unity-space quaternions: length == ParsedFrameCount * Bones.Length.</summary>
         public Quaternion[] FrameQuaternions;
         public int ParsedFrameCount;
+        /// <summary>Frame indices from the pack header: gather, dip, setPoint, release, apex, land, end.</summary>
+        public Dictionary<string, int> Markers;
 
         public bool HasSkeletalFrames => Bones != null && Bones.Length > 0 && FrameQuaternions != null && ParsedFrameCount > 0;
 
@@ -138,7 +140,8 @@ namespace AiBA.Presentation
                 Bones = bones,
                 RawByteLength = ta.bytes != null ? ta.bytes.Length : json.Length,
                 FrameQuaternions = quats,
-                ParsedFrameCount = parsedFrames
+                ParsedFrameCount = parsedFrames,
+                Markers = ParseMarkers(clipSlice)
             };
             Cache[id] = clip;
             return true;
@@ -228,6 +231,102 @@ namespace AiBA.Presentation
                 driven++;
             }
             return driven;
+        }
+
+        /// <summary>
+        /// Binds a motion clip's bones to a rig and records each bone's rest rotation relative to the rig root
+        /// (derived from skinned bind poses). Shot clips store samples relative to the bind orientation, so
+        /// playback must compose rigRoot * sample * restRotation, exactly like the frozen web applyDance.
+        /// </summary>
+        public static bool TryBindClipBones(Transform rigRoot, MotionPackId id, out Transform[] bones, out Quaternion[] bindRotations)
+        {
+            bones = null;
+            bindRotations = null;
+            if (rigRoot == null || !TryLoad(id, out var clip) || !clip.HasSkeletalFrames) return false;
+
+            bones = new Transform[clip.Bones.Length];
+            bindRotations = new Quaternion[bones.Length];
+            foreach (var skin in rigRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (skin.sharedMesh == null) continue;
+                var skinBones = skin.bones;
+                var bindPoses = skin.sharedMesh.bindposes;
+                var skinToRig = rigRoot.worldToLocalMatrix * skin.localToWorldMatrix;
+                for (int i = 0; i < Math.Min(skinBones.Length, bindPoses.Length); i++)
+                {
+                    var bone = skinBones[i];
+                    if (bone == null || bone.parent == null) continue;
+                    int index = Array.IndexOf(clip.Bones, NormalizeMixamoBoneName(bone.name));
+                    if (index < 0 || bones[index] != null) continue;
+                    bones[index] = bone;
+                    bindRotations[index] = (skinToRig * bindPoses[i].inverse).rotation;
+                }
+            }
+
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Samples a bind-relative clip (see TryBindClipBones) and writes the resulting local rotations.
+        /// driveMask may exclude bones (e.g. arms for the web's shotClipBodyOnly layer).
+        /// </summary>
+        public static int ApplyBoundPose(Transform rigRoot, MotionPackId id, Transform[] bones, Quaternion[] bindRotations,
+            float t01, float blendWeight, bool loop = false, bool[] driveMask = null)
+        {
+            if (rigRoot == null || bones == null || bindRotations == null) return 0;
+            if (!TryLoad(id, out var clip) || !clip.HasSkeletalFrames) return 0;
+            if (bones.Length != clip.Bones.Length || bindRotations.Length != bones.Length) return 0;
+            float w = Mathf.Clamp01(blendWeight);
+            if (w <= 0.001f) return 0;
+
+            int driven = 0;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var bone = bones[i];
+                if (bone == null || bone.parent == null) continue;
+                if (driveMask != null && i < driveMask.Length && !driveMask[i]) continue;
+                var delta = clip.SampleBone(i, t01, loop);
+                // Clip order lists parents before children, so parent.rotation already carries this frame's pose.
+                var target = rigRoot.rotation * delta * bindRotations[i];
+                var local = Quaternion.Inverse(bone.parent.rotation) * target;
+                bone.localRotation = w >= 0.999f ? local : Quaternion.Slerp(bone.localRotation, local, w);
+                driven++;
+            }
+            return driven;
+        }
+
+        private static Dictionary<string, int> ParseMarkers(string json)
+        {
+            var markers = new Dictionary<string, int>(StringComparer.Ordinal);
+            int key = json.IndexOf("\"markers\"", StringComparison.Ordinal);
+            if (key < 0) return markers;
+            int lb = json.IndexOf('{', key);
+            int rb = lb >= 0 ? json.IndexOf('}', lb) : -1;
+            if (lb < 0 || rb < 0) return markers;
+
+            int p = lb + 1;
+            while (p < rb)
+            {
+                int q0 = json.IndexOf('"', p);
+                if (q0 < 0 || q0 >= rb) break;
+                int q1 = json.IndexOf('"', q0 + 1);
+                if (q1 < 0 || q1 >= rb) break;
+                string name = json.Substring(q0 + 1, q1 - q0 - 1);
+                int colon = json.IndexOf(':', q1);
+                if (colon < 0 || colon >= rb) break;
+                int start = colon + 1;
+                while (start < rb && json[start] != '-' && (json[start] < '0' || json[start] > '9')) start++;
+                int end = start;
+                while (end < rb && (json[end] == '-' || (json[end] >= '0' && json[end] <= '9'))) end++;
+                if (end > start && int.TryParse(json.Substring(start, end - start), out int frame))
+                    markers[name] = frame;
+                p = end > start ? end : q1 + 1;
+            }
+            return markers;
         }
 
         private static string NormalizeMixamoBoneName(string raw)

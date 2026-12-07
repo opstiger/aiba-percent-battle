@@ -96,21 +96,27 @@ namespace AiBA.Presentation
 
         private Rect CardBounds(Rect safe, float scale)
         {
+            // 1:1 Web #visionPreview mobile dock: left:10px, bottom:122px, width:142-176px (styles.css:526)
+            float width = Mathf.Clamp(safe.width * 0.38f, 142f * scale, 188f * scale);
+            float h;
             if (preview == null)
             {
                 bool denied = Model.State == VisionSessionState.PermissionDenied;
                 bool showSettings = denied && (CameraSettingsRequested != null || MotionRequested != null);
-                float h = denied ? (showSettings ? 236f : 180f) : 196f;
-                return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, Mathf.Min(safe.width - 20f * scale, 252f * scale), h * scale);
+                h = denied ? (showSettings ? 210f * scale : 168f * scale) : 176f * scale;
             }
-            float width = Mathf.Min(safe.width * 0.48f, 252f * scale);
-            float imageHeight = (width - 16f * scale) * preview.height / preview.width;
-            bool showPreviewFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
-            return new Rect(safe.x + 10f * scale, safe.y + 123f * scale, width, imageHeight + (showPreviewFallback ? 180f : 120f) * scale);
+            else
+            {
+                float imageHeight = (width - 12f * scale) * preview.height / Mathf.Max(1, preview.width);
+                bool showPreviewFallback = Model.State == VisionSessionState.TrackingLost || Model.State == VisionSessionState.Calibrating;
+                h = imageHeight + (showPreviewFallback ? 156f : 104f) * scale;
+            }
+            float y = Mathf.Max(safe.y + 84f * scale, safe.yMax - 122f * scale - h);
+            return new Rect(safe.x + 10f * scale, y, width, h);
         }
 
         private Rect StripBounds(Rect safe, float scale) =>
-            new Rect(safe.x, safe.y + 123f * scale, 48f * scale, 96f * scale);
+            new Rect(safe.x + 6f * scale, Mathf.Max(safe.y + 110f * scale, safe.center.y - 48f * scale), 28f * scale, 96f * scale);
 
         private Rect SafeBounds()
         {
@@ -139,12 +145,11 @@ namespace AiBA.Presentation
                 Model.State == VisionSessionState.TouchFallback ||
                 Model.State == VisionSessionState.PermissionDenied;
             var btnStyle = PhoneMenu.ButtonStyle(scale);
-            if (ShowToggle && MotionRequested != null &&
-                PhoneMenu.Button(ToggleBounds(safe, scale), Model.State == VisionSessionState.PermissionDenied ? "Open Settings" : touchMode ? "Motion Camera" : "Use Touch", btnStyle))
+            // Keep cover menu & touch gameplay clutter-free like Web (no floating "Motion Camera" pill over shooter/menu)
+            if (ShowToggle && MotionRequested != null && !touchMode &&
+                PhoneMenu.Button(ToggleBounds(safe, scale), "Use Touch", btnStyle))
             {
-                if (Model.State == VisionSessionState.PermissionDenied) CameraSettingsRequested?.Invoke();
-                else if (touchMode) MotionRequested.Invoke();
-                else SwitchToTouchFallback();
+                SwitchToTouchFallback();
             }
 
             if (driver != null && driver.IsInMenu && Model.State == VisionSessionState.PermissionDenied)
@@ -170,47 +175,77 @@ namespace AiBA.Presentation
             if (Model.State == VisionSessionState.Off) return;
 
             Rect card = CardBounds(safe, scale);
-            PhoneMenu.Fill(card, PhoneMenu.Panel);
-            PhoneMenu.Fill(new Rect(card.x, card.y, card.width, 3f * scale), PhaseColor(Model.MotionPhase, Model.State));
+            Color accent = PhaseColor(Model.MotionPhase, Model.State);
+            // 1:1 Web #visionPreview shell: #050912 fill, 2px solid accent border, 5px hard drop shadow (styles.css:146-147)
+            Shade(new Rect(card.x + 5f * scale, card.y + 5f * scale, card.width, card.height), new Color(0f, 0f, 0f, 0.72f));
+            Shade(card, accent);
+            float bw = Mathf.Max(2f, 2f * scale);
+            Shade(new Rect(card.x + bw, card.y + bw, card.width - bw * 2f, card.height - bw * 2f), new Color(0.020f, 0.035f, 0.071f, 0.96f));
+
+            // 1:1 .visionHead header bar (#0a111d, 25px height): "● LOCAL POSE" + ⌄ fold + × close (index.html:78)
+            float headH = 26f * scale;
+            Rect headRect = new Rect(card.x + bw, card.y + bw, card.width - bw * 2f, headH);
+            Shade(headRect, new Color(0.039f, 0.067f, 0.114f, 1f));
+            Shade(new Rect(headRect.x, headRect.yMax, headRect.width, 1f), new Color(1f, 1f, 1f, 0.14f));
+
+            var headDotStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(9f * scale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = accent }
+            };
+            var headTxtStyle = new GUIStyle(headDotStyle)
+            {
+                normal = { textColor = new Color(0.663f, 0.773f, 0.839f, 1f) } // #a9c5d6
+            };
+            GUI.Label(new Rect(headRect.x + 6f * scale, headRect.y, 12f * scale, headH), "●", headDotStyle);
+            GUI.Label(new Rect(headRect.x + 16f * scale, headRect.y, headRect.width - 68f * scale, headH), "LOCAL POSE", headTxtStyle);
+
+            float headBtnW = 24f * scale;
+            bool canCollapse = Model.State == VisionSessionState.TrackingActive && !Model.IsForceExpanded;
+            Rect closeRect = new Rect(headRect.xMax - headBtnW, headRect.y, headBtnW, headH);
+            Shade(closeRect, new Color(0.067f, 0.098f, 0.145f, 1f));
+            GUI.Label(closeRect, "×", new GUIStyle(headTxtStyle) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(14f * scale) });
+            if (GUI.Button(closeRect, GUIContent.none, GUIStyle.none))
+                SwitchToTouchFallback();
+
+            if (canCollapse)
+            {
+                Rect foldRect = new Rect(closeRect.x - headBtnW - 1f, headRect.y, headBtnW, headH);
+                Shade(foldRect, new Color(0.067f, 0.098f, 0.145f, 1f));
+                GUI.Label(foldRect, "⌄", new GUIStyle(headTxtStyle) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(13f * scale) });
+                if (GUI.Button(foldRect, GUIContent.none, GUIStyle.none))
+                    SetCollapsed(true);
+            }
 
             var titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(16 * scale),
+                fontSize = Mathf.RoundToInt(12.5f * scale),
                 fontStyle = FontStyle.Bold,
-                normal = { textColor = PhaseColor(Model.MotionPhase, Model.State) }
+                normal = { textColor = accent }
             };
             var bodyStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(14.5f * scale),
+                fontSize = Mathf.RoundToInt(11f * scale),
                 wordWrap = true,
                 normal = { textColor = Color.white }
             };
             string phaseLabel = Model.State switch
             {
-                VisionSessionState.Initializing => "Starting camera…",
-                VisionSessionState.PermissionDenied => "Camera access off",
-                VisionSessionState.TrackingLost => "Tracking lost",
-                VisionSessionState.Calibrating => "Finding hands…",
+                VisionSessionState.Initializing => "等待启动…",
+                VisionSessionState.PermissionDenied => "摄像头权限未开",
+                VisionSessionState.TrackingLost => "目标脱离画面",
+                VisionSessionState.Calibrating => "举手校准中…",
                 _ => Model.MotionPhase switch
                 {
-                    VisionMotionPhase.Charging => "Charging",
-                    VisionMotionPhase.Release => "Shot released",
-                    _ => firstHand.HasValue && secondHand.HasValue ? "2/2 hands" : (firstHand.HasValue || secondHand.HasValue ? "1/2 hands" : "Show hands")
+                    VisionMotionPhase.Charging => "蓄力中 · 保持动作",
+                    VisionMotionPhase.Release => "已出手!",
+                    _ => firstHand.HasValue && secondHand.HasValue ? "双手已就位 (2/2)" : (firstHand.HasValue || secondHand.HasValue ? "单手就位 (1/2)" : "请举起双手")
                 }
             };
-            bool canCollapse = Model.State == VisionSessionState.TrackingActive && !Model.IsForceExpanded;
-            float titleW = canCollapse ? card.width - 58f * scale : card.width - 20f * scale;
-            GUI.Label(new Rect(card.x + 10f * scale, card.y + 10 * scale, titleW, 30 * scale),
+            GUI.Label(new Rect(card.x + 8f * scale, headRect.yMax + 4f * scale, card.width - 16f * scale, 20f * scale),
                 phaseLabel, titleStyle);
-
-            // Collapse button (allowed only when TrackingActive and not force-expanded)
-            if (canCollapse)
-            {
-                if (PhoneMenu.Button(new Rect(card.xMax - 49 * scale, card.y + 4 * scale, 44 * scale, 42 * scale), "−", btnStyle))
-                {
-                    SetCollapsed(true);
-                }
-            }
 
             if (preview != null)
             {
@@ -218,20 +253,21 @@ namespace AiBA.Presentation
                 return;
             }
 
-            GUI.Label(new Rect(card.x + 10 * scale, card.y + 44 * scale, card.width - 20 * scale, 64 * scale), Model.GuidanceBanner, bodyStyle);
+            float bodyY = headRect.yMax + 28f * scale;
+            GUI.Label(new Rect(card.x + 8f * scale, bodyY, card.width - 16f * scale, 52f * scale), Model.GuidanceBanner, bodyStyle);
 
             float btnY;
             if (Model.State == VisionSessionState.PermissionDenied)
             {
-                btnY = card.y + 116 * scale;
+                btnY = bodyY + 56f * scale;
                 if (CameraSettingsRequested != null || MotionRequested != null)
                 {
-                    if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 48 * scale), "Open Settings", btnStyle, true))
+                    if (PhoneMenu.Button(new Rect(card.x + 10 * scale, btnY, card.width - 20 * scale, 42 * scale), "打开设置", btnStyle, true))
                     {
                         if (CameraSettingsRequested != null) CameraSettingsRequested.Invoke();
                         else MotionRequested?.Invoke();
                     }
-                    btnY += 56 * scale;
+                    btnY += 48f * scale;
                 }
             }
             else
@@ -240,13 +276,13 @@ namespace AiBA.Presentation
                 float meterVal = Model.State == VisionSessionState.Calibrating
                     ? Model.CalibrationProgress01
                     : Model.TrackingConfidence01;
-                Rect bar = new Rect(card.x + 10 * scale, card.y + 114 * scale, card.width - 20 * scale, 10 * scale);
+                Rect bar = new Rect(card.x + 8 * scale, bodyY + 54f * scale, card.width - 16 * scale, 9 * scale);
                 Color prev = GUI.color;
                 GUI.Box(bar, GUIContent.none);
                 GUI.color = PhaseColor(Model.MotionPhase, Model.State);
                 GUI.DrawTexture(new Rect(bar.x + 2, bar.y + 2, (bar.width - 4) * meterVal, bar.height - 4), Texture2D.whiteTexture);
                 GUI.color = prev;
-                btnY = card.y + 134 * scale;
+                btnY = bodyY + 72f * scale;
             }
 
             // Touch fallback button on PermissionDenied / TrackingLost / Calibrating
@@ -308,7 +344,7 @@ namespace AiBA.Presentation
                 normal = { textColor = Color.white }
             };
             GUI.Label(new Rect(toast.x + 12f * scale, toast.y, toast.width - 18f * scale, toast.height),
-                "Touch active · Hold screen to shoot", style);
+                "已切回触屏 · 按住屏幕蓄力出手", style);
         }
 
         private void DrawCameraPreview(Rect card, float scale, GUIStyle label, GUIStyle btnStyle)
@@ -389,34 +425,42 @@ namespace AiBA.Presentation
 
         private void DrawCollapsedStrip(Rect safeGui, float scale)
         {
-            // Compact 16x96 left-edge tracking indicator strip (cyan -> yellow -> green)
+            // 1:1 Web #visionStrip: compact vertical left-edge tab with status dot + stacked POSE text
             Rect hitArea = StripBounds(safeGui, scale);
-            Rect strip = new Rect(hitArea.x + 6f * scale, hitArea.y, 16f * scale, hitArea.height);
-            GUI.Box(strip, GUIContent.none);
+            Color accent = PhaseColor(Model.MotionPhase, Model.State);
+            Shade(new Rect(hitArea.x + 2f * scale, hitArea.y + 2f * scale, hitArea.width, hitArea.height), new Color(0f, 0f, 0f, 0.7f));
+            Shade(hitArea, accent);
+            Shade(new Rect(hitArea.x + 2f, hitArea.y + 2f, hitArea.width - 4f, hitArea.height - 4f), new Color(0.024f, 0.043f, 0.082f, 0.94f));
 
-            float fillH = (strip.height - 4f) * Mathf.Clamp01(Model.TrackingConfidence01);
-            Color prev = GUI.color;
-            GUI.color = PhaseColor(Model.MotionPhase, Model.State);
-            GUI.DrawTexture(new Rect(strip.x + 2f, strip.yMax - 2f - fillH, strip.width - 4f, fillH), Texture2D.whiteTexture);
-            GUI.color = prev;
+            float dotSz = 7f * scale;
+            Shade(new Rect(hitArea.center.x - dotSz * 0.5f, hitArea.y + 10f * scale, dotSz, dotSz), accent);
+
+            var poseStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(9.5f * scale),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.84f, 0.93f, 1f, 1f) }
+            };
+            GUI.Label(new Rect(hitArea.x, hitArea.y + 22f * scale, hitArea.width, 66f * scale), "P\nO\nS\nE", poseStyle);
 
             if (GUI.Button(hitArea, GUIContent.none, GUIStyle.none))
-            {
                 SetCollapsed(false);
-            }
         }
 
         private static Color PhaseColor(VisionMotionPhase phase, VisionSessionState state)
         {
+            // 1:1 Web styles.css:145-152 phase accents (#70e8ff align, #ffd23f hold/armed, #7CFC6B charging, #fff release, #ff5d4d error)
             if (state == VisionSessionState.PermissionDenied || state == VisionSessionState.TrackingLost)
-                return new Color(1f, 0.36f, 0.32f, 1f);
+                return new Color(1f, 0.365f, 0.302f, 1f); // #ff5d4d
             if (state == VisionSessionState.TouchFallback)
                 return new Color(0.68f, 0.78f, 0.96f, 1f);
             return phase switch
             {
-                VisionMotionPhase.Charging => new Color(1f, 0.84f, 0.22f, 1f),
-                VisionMotionPhase.Release => new Color(0.28f, 0.92f, 0.48f, 1f),
-                _ => new Color(0.24f, 0.86f, 0.96f, 1f)
+                VisionMotionPhase.Charging => new Color(0.486f, 0.988f, 0.420f, 1f), // #7CFC6B
+                VisionMotionPhase.Release => Color.white,                             // #ffffff
+                VisionMotionPhase.Ready => new Color(1f, 0.824f, 0.247f, 1f),       // #ffd23f
+                _ => new Color(0.439f, 0.910f, 1f, 1f)                              // #70e8ff
             };
         }
     }

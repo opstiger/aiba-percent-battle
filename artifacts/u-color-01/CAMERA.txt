@@ -1,0 +1,8 @@
+U-COLOR-01 Unity stills
+resolution: 720x1280 portrait
+cam: (0.35, 1.85, 6.2) LookAt (0, 1.55, -2.5) FOV 58
+venues: indoor theater90s lunarCrater walkingCastle flowerCourt rainforest christmasEve
+grade: AiBAFilmicGrade.ApplyVenuePreset after VenuePresetManager.ApplyVenue
+MUST run WITHOUT -nographics
+NOT device 1:1; NOT G4; Editor RenderTexture only
+Web paired stills: see WEB-STILLS.txt

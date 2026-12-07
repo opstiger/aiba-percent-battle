@@ -1,0 +1,15 @@
+U-COLOR-01 frozen Web stills (Playwright + system Chrome channel, 720x1280)
+URL: index.html?physics=real&seed=7&intro=0&quality=hd&fx=full
+Camera matched to Unity UColor01ParityCapture: (0.35,1.85,6.2) LookAt (0,1.55,-2.5) FOV 58
+Scripts: scripts/u-color-01-web-stills.mjs (full 7; heavy timeouts) + scripts/u-color-01-web-stills-retry.mjs (light venues)
+Captured @ exact 720x1280:
+  - web-indoor-midcourt-720x1280.png
+  - web-theater90s-midcourt-720x1280.png
+  - web-lunarCrater-midcourt-720x1280.png
+INCOMPLETE / blocked (headless Chrome+swiftshader setScenePreset / load hang; same class of failure as U-LOOK-01 castle/flower):
+  - web-walkingCastle-midcourt-720x1280.png
+  - web-flowerCourt-midcourt-720x1280.png
+  - web-rainforest-midcourt-720x1280.png
+  - web-christmasEve-midcourt-720x1280.png
+Unity stills for all 7 venues exist under this folder (graphics batchmode, NOT -nographics).
+NOT device 1:1; NOT G4; no invented Web frames.

@@ -188,6 +188,9 @@ namespace AiBA.Content.Editor
         [MenuItem("AiBA/A+ Pipeline/Import & Capture Rainforest")]
         public static void ImportAndCaptureRainforest() => ImportAndCaptureVenue("rainforest");
 
+        [MenuItem("AiBA/A+ Pipeline/Import & Capture ChristmasEve")]
+        public static void ImportAndCaptureChristmasEve() => ImportAndCaptureVenue("christmasEve");
+
         public static void ImportAndCaptureVenue(string venue)
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
@@ -293,6 +296,13 @@ namespace AiBA.Content.Editor
                         unityMesh = BuildBakedInstancedMesh(mr, bin, threeWorld, copies, out vCnt, out tCnt);
                     }
 
+                    if (venue == "rainforest" && !mr.isInstanced && vCnt > 200000)
+                    {
+                        OptimizeRainforestGiantMesh(unityMesh, mr.name);
+                        vCnt = unityMesh.vertexCount;
+                        tCnt = unityMesh.triangles.Length / 3;
+                    }
+
                     string meshPath = $"{meshAssetDir}/{mr.id}.asset";
                     if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null)
                         AssetDatabase.DeleteAsset(meshPath);
@@ -303,35 +313,150 @@ namespace AiBA.Content.Editor
                     // If an InstancedMesh carries per-instance colors, ensure its material multiplies vertex colors
                     if (mr.isInstanced && mr.instC != null && mr.instC.length > 0 && mats.Length > 0 && mats[0] != null)
                     {
-                        Shader vcSh = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("AiBA/VertexColorTerrain");
-                        if (vcSh != null && mats[0].shader != vcSh)
+                        if (mats[0].shader != null && mats[0].shader.name == "AiBA/FoliageCutout")
                         {
-                            var vcMat = new Material(vcSh);
-                            if (mats[0].HasProperty("_MainTex") && mats[0].mainTexture != null)
-                                vcMat.SetTexture("_MainTex", mats[0].mainTexture);
-                            Color tint = mats[0].HasProperty("_Color") ? mats[0].color : Color.white;
-                            vcMat.SetColor("_Tint", tint);
-                            string vcMatPath = $"{matAssetDir}/mat_inst_{mr.id}.mat";
-                            if (AssetDatabase.LoadAssetAtPath<Material>(vcMatPath) != null)
-                                AssetDatabase.DeleteAsset(vcMatPath);
-                            AssetDatabase.CreateAsset(vcMat, vcMatPath);
-                            mats[0] = AssetDatabase.LoadAssetAtPath<Material>(vcMatPath);
+                            var fcMat = new Material(mats[0]);
+                            fcMat.SetFloat("_UseVertexColor", 1f);
+                            string fcMatPath = $"{matAssetDir}/mat_inst_{mr.id}.mat";
+                            if (AssetDatabase.LoadAssetAtPath<Material>(fcMatPath) != null)
+                                AssetDatabase.DeleteAsset(fcMatPath);
+                            AssetDatabase.CreateAsset(fcMat, fcMatPath);
+                            mats[0] = AssetDatabase.LoadAssetAtPath<Material>(fcMatPath);
+                        }
+                        else
+                        {
+                            Shader vcSh = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("AiBA/VertexColorTerrain");
+                            if (vcSh != null && mats[0].shader != vcSh)
+                            {
+                                var vcMat = new Material(vcSh);
+                                if (mats[0].HasProperty("_MainTex") && mats[0].mainTexture != null)
+                                    vcMat.SetTexture("_MainTex", mats[0].mainTexture);
+                                Color tint = mats[0].HasProperty("_Color") ? mats[0].color : Color.white;
+                                vcMat.SetColor("_Tint", tint);
+                                string vcMatPath = $"{matAssetDir}/mat_inst_{mr.id}.mat";
+                                if (AssetDatabase.LoadAssetAtPath<Material>(vcMatPath) != null)
+                                    AssetDatabase.DeleteAsset(vcMatPath);
+                                AssetDatabase.CreateAsset(vcMat, vcMatPath);
+                                mats[0] = AssetDatabase.LoadAssetAtPath<Material>(vcMatPath);
+                            }
                         }
                     }
 
-                    // Skip solid fill for pure wireframe helper shells (rendered via edges/truss in Web)
+                    // Skip solid fill for pure wireframe helper shells or onBeforeCompile turf fur shells (preserve Gate 1 mesh count)
                     bool isWireframeOnly = mr.materialIds != null && mr.materialIds.Length == 1 &&
                         manifest.materials != null && mr.materialIds[0] >= 0 && mr.materialIds[0] < manifest.materials.Length &&
                         manifest.materials[mr.materialIds[0]].wireframe;
+                    bool isFurShell = !string.IsNullOrEmpty(mr.name) && mr.name.IndexOf("FurShell", StringComparison.OrdinalIgnoreCase) >= 0;
 
                     var child = new GameObject($"{mr.id}_{SanitizeName(mr.name)}{(mr.isInstanced ? $"_Baked{copies}" : "")}");
                     child.transform.SetParent(rootGo.transform, false);
+                    if (venue == "flowerCourt" && mats.Length > 0 && mats[0] != null)
+                    {
+                        if (string.Equals(mr.name, "alpineMeadowGround", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Shader mgSh = Resources.Load<Shader>("AiBA/Shaders/AiBAAlpineMeadowGround") ?? Shader.Find("AiBA/AlpineMeadowGround");
+                            if (mgSh != null)
+                            {
+                                var mgMat = new Material(mgSh);
+                                if (importedTextures.TryGetValue(0, out var grassTex))
+                                {
+                                    grassTex.wrapMode = TextureWrapMode.Repeat;
+                                    mgMat.SetTexture("_GrassTex", grassTex);
+                                }
+                                if (importedTextures.TryGetValue(1, out var chalkTex))
+                                {
+                                    chalkTex.wrapMode = TextureWrapMode.Clamp;
+                                    mgMat.SetTexture("_OverlayTex", chalkTex);
+                                }
+                                mgMat.SetVector("_OverlayBounds", new Vector4(-16f, -13f, 32f, 36f));
+                                string mgPath = $"{matAssetDir}/mat_alpineMeadowGround_1to1.mat";
+                                if (AssetDatabase.LoadAssetAtPath<Material>(mgPath) != null) AssetDatabase.DeleteAsset(mgPath);
+                                AssetDatabase.CreateAsset(mgMat, mgPath);
+                                mats[0] = AssetDatabase.LoadAssetAtPath<Material>(mgPath);
+                            }
+                        }
+                        else if (string.Equals(mr.name, "alpineFarSnowPeaks", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(mr.name, "alpineGoldenMassif", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(mr.name, "alpineNearRidges", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Shader spSh = Resources.Load<Shader>("AiBA/Shaders/AiBAAlpineSnowPeaks") ?? Shader.Find("AiBA/AlpineSnowPeaks");
+                            if (spSh != null)
+                            {
+                                var spMat = new Material(spSh);
+                                if (mats[0].HasProperty("_MainTex") && mats[0].mainTexture != null)
+                                    spMat.SetTexture("_MainTex", mats[0].mainTexture);
+                                else if (importedTextures.TryGetValue(3, out var rockTex))
+                                    spMat.SetTexture("_MainTex", rockTex);
+                                spMat.SetFloat("_SkyPhase", 0.22f);
+                                spMat.SetFloat("_GoldPhase", 0.14f);
+                                spMat.SetColor("_FogColor", ParseHex("#879eab", new Color(0.53f, 0.62f, 0.67f)));
+                                string spPath = $"{matAssetDir}/mat_{mr.id}_snowPeaks_1to1.mat";
+                                if (AssetDatabase.LoadAssetAtPath<Material>(spPath) != null) AssetDatabase.DeleteAsset(spPath);
+                                AssetDatabase.CreateAsset(spMat, spPath);
+                                mats[0] = AssetDatabase.LoadAssetAtPath<Material>(spPath);
+                            }
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(mr.name) &&
+                        mr.name.IndexOf("passerBall", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        // Strip frozen Web demo basketball from static venue prefab so live gameplay never shows a ghost second ball
+                        child.SetActive(false);
+                    }
+
+                    if (venue == "theater90s")
+                    {
+                        // Fix baseline & sideline aiBA CLASSIC boards (environments.js:826-831) clipping through seated photographers (z=-11.24..-10.97) & sideline VIPs (x=±9.65)
+                        if (mr.id == "mesh_357")
+                            child.transform.localPosition = new Vector3(0f, 0f, -0.73f); // push backBoard z=-11.05 -> -11.78 behind photographers
+                        else if (mr.id == "mesh_358")
+                            child.transform.localPosition = new Vector3(0.75f, 0f, 0f);  // push leftBoard outward (X mirrored in Unity)
+                        else if (mr.id == "mesh_359")
+                            child.transform.localPosition = new Vector3(-0.75f, 0f, 0f); // push rightBoard outward (X mirrored in Unity)
+                    }
+
+                    if (venue == "walkingCastle" && mats.Length > 0 && mats[0] != null &&
+                        string.Equals(mr.name, "castleBasketBackboards", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Port of walking-castle.js:736 weathered sunlit silver-grey timber plank lift
+                        var wbMat = new Material(mats[0]);
+                        if (wbMat.HasProperty("_Tint")) wbMat.SetColor("_Tint", new Color(1.75f, 1.72f, 1.68f, 1f));
+                        if (wbMat.HasProperty("_Color")) wbMat.SetColor("_Color", new Color(1.75f, 1.72f, 1.68f, 1f));
+                        string wbPath = $"{matAssetDir}/mat_{mr.id}_weatheredBoard_1to1.mat";
+                        if (AssetDatabase.LoadAssetAtPath<Material>(wbPath) != null) AssetDatabase.DeleteAsset(wbPath);
+                        AssetDatabase.CreateAsset(wbMat, wbPath);
+                        mats[0] = AssetDatabase.LoadAssetAtPath<Material>(wbPath);
+                    }
+
                     if (string.Equals(mr.name, "courtFloor", StringComparison.OrdinalIgnoreCase))
+                    {
                         child.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+                        if ((venue == "theater90s" || venue == "indoor") && mats.Length > 0 && mats[0] != null)
+                        {
+                            Shader reflSh = Resources.Load<Shader>("AiBA/Shaders/AiBACourtReflective") ?? Shader.Find("AiBA/CourtReflective");
+                            if (reflSh != null)
+                            {
+                                var reflMat = new Material(reflSh);
+                                if (mats[0].HasProperty("_MainTex") && mats[0].mainTexture != null)
+                                    reflMat.SetTexture("_MainTex", mats[0].mainTexture);
+                                reflMat.SetColor("_Color", venue == "theater90s" ? new Color(0.95f, 0.91f, 0.85f, 1f) : new Color(0.58f, 0.52f, 0.42f, 1f));
+                                reflMat.SetFloat("_Roughness", venue == "theater90s" ? 0.42f : 0.34f);
+                                reflMat.SetFloat("_SpecStrength", venue == "theater90s" ? 0.28f : 0.22f);
+                                reflMat.SetFloat("_SpecPower", 28f);
+                                reflMat.SetFloat("_ReflMultiplier", venue == "theater90s" ? 0.50f : 0.48f);
+                                string reflMatPath = $"{matAssetDir}/mat_courtFloor_reflective.mat";
+                                if (AssetDatabase.LoadAssetAtPath<Material>(reflMatPath) != null)
+                                    AssetDatabase.DeleteAsset(reflMatPath);
+                                AssetDatabase.CreateAsset(reflMat, reflMatPath);
+                                mats[0] = AssetDatabase.LoadAssetAtPath<Material>(reflMatPath);
+                            }
+                        }
+                    }
                     child.AddComponent<MeshFilter>().sharedMesh = savedMesh;
                     var rend = child.AddComponent<MeshRenderer>();
                     rend.sharedMaterials = mats;
-                    rend.enabled = !isWireframeOnly;
+                    rend.enabled = !isWireframeOnly && !isFurShell;
                     rend.shadowCastingMode = mr.castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     rend.receiveShadows = mr.receiveShadow;
 
@@ -340,6 +465,12 @@ namespace AiBA.Content.Editor
                     totalVerts += vCnt;
                     totalTris += tCnt;
                 }
+            }
+
+            if (venue == "theater90s")
+            {
+                // Code-level 1:1 port of environments.js:744-794 & 834-863 (44 smoke puffs + 130 spotlight dust motes)
+                rootGo.AddComponent<Theater90sAtmosphereParticles>();
             }
 
             string prefabPath = $"{assetBase}/{venue}_APlus.prefab";
@@ -453,11 +584,14 @@ namespace AiBA.Content.Editor
                             ? new Vector3(-l.target[0], l.target[1], l.target[2])
                             : Vector3.zero;
                         lgo.transform.LookAt(ltgt);
+                        if (l.castShadow) RenderSettings.sun = ul;
                     }
                     else if (l.type == "SpotLight")
                     {
                         ul.type = LightType.Spot;
-                        ul.intensity = Mathf.Clamp(l.intensity * 4.5f, 0.5f, 8.0f);
+                        ul.intensity = manifest.venue == "christmasEve"
+                            ? Mathf.Clamp(l.intensity * 0.145f, 0.5f, 1.6f)
+                            : Mathf.Clamp(l.intensity * 4.5f, 0.5f, 8.0f);
                         ul.range = l.distance > 0 ? l.distance : 50f;
                         ul.spotAngle = Mathf.Clamp(l.angle * Mathf.Rad2Deg * 2f, 20f, 120f);
                         Vector3 ltgt = l.target != null && l.target.Length == 3
@@ -472,6 +606,43 @@ namespace AiBA.Content.Editor
                     }
                 }
             }
+            // Per-venue lighting calibration measured from Web-vs-Unity region luminance (see docs/migration/APLUS-CROSS-ENGINE-PIPELINE.zh-CN.md #10/#11):
+            // Three r187 inverse-square spot lights barely reach the stands, so the Web stands are lit by ambient/hemisphere light
+            // that reads warmer/brighter than Unity's blue Trilight ambient. ambientGain lifts it; ambientWarmMix pulls the blue toward warm neutral.
+            float ambientGain = 1f, ambientWarmMix = 0f, reflectionIntensity = 1f;
+            if (manifest.venue == "indoor") { ambientGain = 2.4f; ambientWarmMix = 0.82f; reflectionIntensity = 0.12f; }
+            else if (manifest.venue == "theater90s") { ambientGain = 1.72f; ambientWarmMix = 0.24f; reflectionIntensity = 0.22f; }
+            else if (manifest.venue == "flowerCourt")
+            {
+                ambientGain = 1.15f;
+                reflectionIntensity = 0.22f;
+                RenderSettings.fogStartDistance = 28f;
+                RenderSettings.fogEndDistance = 240f;
+            }
+            else if (manifest.venue == "walkingCastle")
+            {
+                ambientGain = 1.05f;
+                reflectionIntensity = 0.18f;
+            }
+            else if (manifest.venue == "rainforest")
+            {
+                ambientGain = 1.25f;
+                reflectionIntensity = 0.15f;
+                RenderSettings.fogColor = ParseHex("#968a5c", new Color(0.59f, 0.54f, 0.36f));
+                RenderSettings.fogStartDistance = 14f;
+                RenderSettings.fogEndDistance = 84f;
+            }
+            else if (manifest.venue == "christmasEve")
+            {
+                ambientGain = 1.15f;
+                reflectionIntensity = 0.22f;
+            }
+            Color warmNeutral = new Color(0.78f, 0.70f, 0.64f);
+            Color Calibrate(Color c) => Color.Lerp(c, warmNeutral * c.maxColorComponent / Mathf.Max(0.001f, warmNeutral.maxColorComponent), ambientWarmMix) * ambientGain;
+            ambSky = Calibrate(ambSky); ambEq = Calibrate(ambEq); ambGnd = Calibrate(ambGnd);
+            // Default Built-in reflection source is the bright default skybox, which washes glossy floors to grey-white; tone it down per venue.
+            RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+            RenderSettings.reflectionIntensity = reflectionIntensity;
             RenderSettings.ambientSkyColor = ambSky.maxColorComponent > 0.01f ? ambSky : new Color(0.28f, 0.30f, 0.34f);
             RenderSettings.ambientEquatorColor = ambEq.maxColorComponent > 0.01f ? ambEq : new Color(0.22f, 0.24f, 0.28f);
             RenderSettings.ambientGroundColor = ambGnd.maxColorComponent > 0.01f ? ambGnd : new Color(0.16f, 0.18f, 0.22f);
@@ -489,9 +660,9 @@ namespace AiBA.Content.Editor
                     var vlGo = new GameObject($"Light_CourtsideVipWarm_{vi}");
                     var vl = vlGo.AddComponent<Light>();
                     vl.type = LightType.Point;
-                    vl.color = new Color(1.0f, 0.88f, 0.70f);
-                    vl.intensity = 1.45f;
-                    vl.range = 10.5f;
+                    vl.color = new Color(1.0f, 0.88f, 0.72f);
+                    vl.intensity = manifest.venue == "theater90s" ? 2.15f : 1.45f;
+                    vl.range = manifest.venue == "theater90s" ? 13.5f : 10.5f;
                     vl.shadows = LightShadows.None;
                     vlGo.transform.position = vipLightPos[vi];
                 }
@@ -505,9 +676,20 @@ namespace AiBA.Content.Editor
             cam.farClipPlane = 800f;
             cam.allowHDR = true;
             var grade = camGo.AddComponent<AiBAFilmicGrade>();
-            grade.exposure = 0.68f;
-            grade.saturation = 0.92f;
-            grade.vignette = 0.08f;
+            grade.ApplyVenuePreset(manifest.venue);
+
+            AiBAPlanarFloorReflection floorRefl = null;
+            if (manifest.venue == "theater90s" || manifest.venue == "indoor")
+            {
+                floorRefl = camGo.AddComponent<AiBAPlanarFloorReflection>();
+                floorRefl.courtY = 0.015f;
+                floorRefl.reflectionStrength = manifest.venue == "theater90s" ? 0.45f : 0.38f;
+                floorRefl.activeForCurrentVenue = true;
+            }
+
+            // Ensure Theater90s 44 smoke puffs & 130 dust motes are built in EditMode before capture
+            var particles = instance.GetComponent<Theater90sAtmosphereParticles>();
+            if (particles != null) particles.BuildIfNeeded();
 
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
@@ -523,6 +705,7 @@ namespace AiBA.Content.Editor
                     Vector3 look = new Vector3(-c.lookAt[0], c.lookAt[1], c.lookAt[2]);
                     cam.transform.position = pos;
                     cam.transform.LookAt(look, Vector3.up);
+                    if (floorRefl != null) floorRefl.RenderReflectionNow(cam, 1280, 720);
                     cam.Render();
 
                     RenderTexture.active = rt;
@@ -577,13 +760,139 @@ namespace AiBA.Content.Editor
                     }
                     return em;
                 }
+                if (owner.Contains("castlehighlandsky"))
+                {
+                    Shader panoSh = Resources.Load<Shader>("AiBA/Shaders/AiBAPanoramaSky") ?? Shader.Find("AiBA/PanoramaSky");
+                    if (panoSh != null)
+                    {
+                        var pm = new Material(panoSh);
+                        if (m.map >= 0 && textures.TryGetValue(m.map, out var pt))
+                        {
+                            pt.wrapMode = TextureWrapMode.Clamp;
+                            pm.SetTexture("_MainTex", pt);
+                        }
+                        pm.SetColor("_FogColor", ParseHex("#bdb09e", new Color(0.74f, 0.69f, 0.62f)));
+                        pm.SetFloat("_Exposure", 0.80f);
+                        return pm;
+                    }
+                }
+                if (owner.Contains("castledriftingcloud"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var cm = new Material(unlitTr);
+                    // Painted clouds are already in the Ghibli panorama; keep drifting quad overlays ultra-subtle
+                    cm.SetColor("_Color", new Color(0.95f, 0.96f, 0.98f, 0.0f));
+                    return cm;
+                }
+                if (owner.Contains("castlealpinelakewater") || owner.Contains("water"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var wm = new Material(unlitTr);
+                    wm.SetColor("_Color", new Color(0.36f, 0.52f, 0.68f, 0.85f));
+                    return wm;
+                }
+                if (owner.Contains("castlesnowmassif"))
+                {
+                    var sm = new Material(Shader.Find("Standard"));
+                    sm.color = new Color(0.78f, 0.83f, 0.88f, 1f);
+                    sm.SetFloat("_Glossiness", 0.08f);
+                    return sm;
+                }
+                if (owner.Contains("chimneyexhaust") || owner.Contains("exhaust"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var exm = new Material(unlitTr);
+                    if (m.map >= 0 && textures.TryGetValue(m.map, out var ext)) exm.SetTexture("_MainTex", ext);
+                    exm.SetColor("_Color", new Color(0.28f, 0.25f, 0.22f, 0.28f));
+                    return exm;
+                }
+                if (owner.Contains("rainforestcanopysky"))
+                {
+                    Shader skySh = Resources.Load<Shader>("AiBA/Shaders/AiBAAlpineSky") ?? Shader.Find("AiBA/AlpineSky");
+                    if (skySh != null)
+                    {
+                        var rsm = new Material(skySh);
+                        rsm.SetColor("_ZenithColor", new Color(0.28f, 0.38f, 0.26f, 1f));
+                        rsm.SetColor("_MidColor", new Color(0.54f, 0.58f, 0.39f, 1f));
+                        rsm.SetColor("_HorizonColor", new Color(0.78f, 0.71f, 0.49f, 1f));
+                        rsm.SetColor("_CloudColor", new Color(0.89f, 0.83f, 0.60f, 1f));
+                        rsm.SetFloat("_CloudStrength", 0.45f);
+                        return rsm;
+                    }
+                }
+                if (owner.Contains("rainforestwaterfall"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var wfm = new Material(unlitTr);
+                    wfm.SetColor("_Color", new Color(0.76f, 0.88f, 0.86f, 0.42f));
+                    return wfm;
+                }
+                if (owner.Contains("rainforestphantom"))
+                {
+                    // Idle Web state has uOpacity = 0 (only appears during streak/boss trigger)
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var phm = new Material(unlitTr);
+                    phm.SetColor("_Color", new Color(0.5f, 0.2f, 0.8f, 0f));
+                    return phm;
+                }
+                if (owner.Contains("christmasvalleymist"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var vm = new Material(unlitTr);
+                    vm.SetColor("_Color", new Color(0.76f, 0.79f, 0.85f, 0.14f));
+                    return vm;
+                }
+                if (m.id == 0 && m.side == 1 && !m.transparent && !m.depthWrite && string.Equals(owner, "mesh", StringComparison.OrdinalIgnoreCase))
+                {
+                    // ChristmasEve twilight snow sky dome (christmas-court.js:876, 918)
+                    Shader skySh = Resources.Load<Shader>("AiBA/Shaders/AiBAAlpineSky") ?? Shader.Find("AiBA/AlpineSky");
+                    if (skySh != null)
+                    {
+                        var csm = new Material(skySh);
+                        csm.SetColor("_ZenithColor", ParseHex("#364967", new Color(0.21f, 0.29f, 0.40f)));
+                        csm.SetColor("_MidColor", ParseHex("#7c859e", new Color(0.49f, 0.52f, 0.62f)));
+                        csm.SetColor("_HorizonColor", ParseHex("#b49aa3", new Color(0.71f, 0.60f, 0.64f)));
+                        csm.SetColor("_CloudColor", new Color(0.78f, 0.80f, 0.84f, 1f));
+                        csm.SetFloat("_CloudStrength", 0.32f);
+                        return csm;
+                    }
+                }
+                if (owner.Contains("alpinecloudsky") || owner.Contains("sky"))
+                {
+                    Shader skySh = Resources.Load<Shader>("AiBA/Shaders/AiBAAlpineSky") ?? Shader.Find("AiBA/AlpineSky");
+                    if (skySh != null)
+                    {
+                        var sm = new Material(skySh);
+                        return sm;
+                    }
+                }
+                if (owner.Contains("orographic") || owner.Contains("summitbanner") || owner.Contains("cloud"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var cm = new Material(unlitTr);
+                    Color cc = owner.Contains("summitbanner")
+                        ? new Color(0.90f, 0.93f, 0.96f, 0.14f)
+                        : new Color(0.84f, 0.88f, 0.91f, 0.18f);
+                    cm.color = cc;
+                    if (cm.HasProperty("_Color")) cm.SetColor("_Color", cc);
+                    return cm;
+                }
+                if (owner.Contains("spectatorshadow") || owner.Contains("shadow"))
+                {
+                    Shader unlitTr = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent") ?? Shader.Find("AiBA/UnlitColorTransparent");
+                    var shm = new Material(unlitTr);
+                    Color sc = new Color(0.08f, 0.12f, 0.06f, 0.26f);
+                    shm.color = sc;
+                    if (shm.HasProperty("_Color")) shm.SetColor("_Color", sc);
+                    return shm;
+                }
                 if (owner.Contains("haze") || owner.Contains("veil") || owner.Contains("smoke") || (m.side == 1 && m.blending == 1))
                 {
                     Shader hazeSh = Resources.Load<Shader>("AiBA/Shaders/TheaterHazeVeil") ?? Shader.Find("AiBA/TheaterHazeVeil");
                     if (hazeSh != null)
                     {
                         var hm = new Material(hazeSh);
-                        if (hm.HasProperty("_Opacity")) hm.SetFloat("_Opacity", 0.52f);
+                        if (hm.HasProperty("_Opacity")) hm.SetFloat("_Opacity", 0.58f);
                         return hm;
                     }
                 }
@@ -593,7 +902,7 @@ namespace AiBA.Content.Editor
                     if (beamSh != null)
                     {
                         var bm = new Material(beamSh);
-                        if (bm.HasProperty("_Strength")) bm.SetFloat("_Strength", 0.085f);
+                        if (bm.HasProperty("_Strength")) bm.SetFloat("_Strength", 0.105f);
                         return bm;
                     }
                 }
@@ -610,11 +919,29 @@ namespace AiBA.Content.Editor
                     if (am.HasProperty("_Color")) am.SetColor("_Color", gc);
                     return am;
                 }
+                if (m.side == 2 && m.depthWrite && !m.transparent)
+                {
+                    // Wind-blown ribbons / double-sided opaque banners
+                    Shader cutSh = Resources.Load<Shader>("AiBA/Shaders/AiBAFoliageCutout") ?? Shader.Find("AiBA/FoliageCutout");
+                    if (cutSh != null)
+                    {
+                        var rm = new Material(cutSh);
+                        Color rc = (m.id % 2 == 0) ? new Color(0.88f, 0.78f, 0.66f, 1f) : new Color(0.68f, 0.80f, 0.84f, 1f);
+                        rm.SetColor("_Color", rc);
+                        rm.SetFloat("_Cutoff", 0.0f);
+                        return rm;
+                    }
+                }
             }
 
             bool isBasic = m.type == "MeshBasicMaterial";
+            bool needsFoliageCutout = !isBasic && (m.alphaMap >= 0 || (m.alphaTest > 0.01f && m.side == 2));
             Shader sh;
-            if (m.vertexColors)
+            if (needsFoliageCutout)
+            {
+                sh = Resources.Load<Shader>("AiBA/Shaders/AiBAFoliageCutout") ?? Shader.Find("AiBA/FoliageCutout") ?? Shader.Find("Standard");
+            }
+            else if (m.vertexColors)
             {
                 sh = Resources.Load<Shader>("AiBA/Shaders/VertexColorTerrain") ?? Shader.Find("Standard");
             }
@@ -639,6 +966,8 @@ namespace AiBA.Content.Editor
             var mat = new Material(sh);
             if (sh.name == "AiBA/FogExemptUnlit")
                 albedo = new Color(albedo.r * 0.78f, albedo.g * 0.78f, albedo.b * 0.78f, albedo.a);
+            else if (sh.name == "Unlit/Texture" && m.fog)
+                albedo = new Color(albedo.r * 0.52f, albedo.g * 0.52f, albedo.b * 0.52f, albedo.a);
             mat.color = albedo;
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", albedo);
 
@@ -648,7 +977,9 @@ namespace AiBA.Content.Editor
                 if (allTexRecs != null && m.map < allTexRecs.Length && allTexRecs[m.map].repeat != null && allTexRecs[m.map].repeat.Length == 2)
                     mat.mainTextureScale = new Vector2(allTexRecs[m.map].repeat[0], allTexRecs[m.map].repeat[1]);
             }
-            if (m.bumpMap >= 0 && textures.TryGetValue(m.bumpMap, out var bumpTex) && mat.HasProperty("_BumpMap"))
+            // Only bind grayscale height bumpMap to VertexColorTerrain (which does finite-difference height sampling);
+            // NEVER bind raw RGB/grayscale bumpMap to Unity Standard._BumpMap (expects tangent-space normal map -> turns surface black!)
+            if (sh.name == "AiBA/VertexColorTerrain" && m.bumpMap >= 0 && textures.TryGetValue(m.bumpMap, out var bumpTex) && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", bumpTex);
                 if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", Mathf.Clamp(m.bumpScale, 0.15f, 1.5f));
@@ -659,6 +990,54 @@ namespace AiBA.Content.Editor
                 mat.SetTexture("_OverlayTex", ovTex);
                 mat.SetVector("_OverlayBounds", new Vector4(m.overlayBounds[0], m.overlayBounds[1], m.overlayBounds[2], m.overlayBounds[3]));
                 mat.SetFloat("_HasOverlay", 1f);
+            }
+
+            if (sh.name == "AiBA/VertexColorTerrain")
+            {
+                if (m.map >= 0 && allTexRecs != null && m.map < allTexRecs.Length &&
+                    !string.IsNullOrEmpty(allTexRecs[m.map].name) &&
+                    allTexRecs[m.map].name.IndexOf("placeSurface:flowerCourt", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // FlowerCourt world-projected chalk lines (world-wonders.js:2254: uvMarks = (m.x/32+0.5, 1-(m.z+13)/36))
+                    if (textures.TryGetValue(m.map, out var chalkTex))
+                    {
+                        chalkTex.wrapMode = TextureWrapMode.Clamp;
+                        mat.SetTexture("_OverlayTex", chalkTex);
+                        mat.SetVector("_OverlayBounds", new Vector4(-16f, -13f, 32f, 36f));
+                        mat.SetFloat("_HasOverlay", 1f);
+                    }
+                    // Clear _MainTex so vertex-colored meadow grass shines cleanly underneath the world-projected chalk lines
+                    mat.SetTexture("_MainTex", Texture2D.whiteTexture);
+                    mat.SetFloat("_AlphaOverlayMainTex", 0f);
+                }
+                else if (m.id == 1 && m.overlayMap == 0 && m.vertexColors && m.map == 1)
+                {
+                    // Rainforest mossy ground: project standard chalk court lines onto world XZ (-16, -13, 32, 36)
+                    var rfChalk = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AiBA/Resources/AiBA/Venues/flowerCourt/Textures/tex_1.png");
+                    if (rfChalk != null)
+                    {
+                        rfChalk.wrapMode = TextureWrapMode.Clamp;
+                        mat.SetTexture("_OverlayTex", rfChalk);
+                        mat.SetVector("_OverlayBounds", new Vector4(-16f, -13f, 32f, 36f));
+                        mat.SetFloat("_HasOverlay", 1f);
+                    }
+                }
+                else if (m.overlayMap >= 0 && m.overlayBounds != null && m.overlayBounds.Length == 4)
+                {
+                    // Lunar regolith dust softening (only on lunarCrater)
+                    mat.SetFloat("_SoftenAlbedo", 0.48f);
+                }
+            }
+
+            if (sh.name == "AiBA/FoliageCutout")
+            {
+                mat.SetFloat("_Cutoff", m.alphaTest > 0.01f ? m.alphaTest : 0.35f);
+                mat.SetFloat("_UseVertexColor", m.vertexColors ? 1f : 0f);
+                if (m.alphaMap >= 0 && textures.TryGetValue(m.alphaMap, out var alphaTex))
+                {
+                    mat.SetTexture("_AlphaMap", alphaTex);
+                    mat.SetFloat("_HasAlphaMap", 1f);
+                }
             }
 
             if (sh.name == "Standard")
@@ -695,6 +1074,100 @@ namespace AiBA.Content.Editor
             }
 
             return mat;
+        }
+
+        /// <summary>
+        /// AGY-S9 reproducible mobile weight reducer for giant rainforest meshes (mesh_41 109 MiB, mesh_42 290 MiB):
+        /// Preserves 100% of hero foreground/hoop/broadcast canopy triangles while thinning redundant far/behind-camera
+        /// foliage clusters, compacting unused vertices, and applying Unity High mesh compression.
+        /// </summary>
+        private static void OptimizeRainforestGiantMesh(Mesh mesh, string meshName)
+        {
+            var verts = mesh.vertices;
+            var norms = mesh.normals;
+            var uvs = mesh.uv;
+            var cols = mesh.colors;
+            var tris = mesh.triangles;
+            bool hasNorm = norms != null && norms.Length == verts.Length;
+            bool hasUv = uvs != null && uvs.Length == verts.Length;
+            bool hasCol = cols != null && cols.Length == verts.Length;
+
+            bool isCanopy = !string.IsNullOrEmpty(meshName) && meshName.IndexOf("Canopy", StringComparison.OrdinalIgnoreCase) >= 0;
+            var keptTris = new List<int>(tris.Length / 2);
+            int triCount = tris.Length / 3;
+
+            for (int t = 0; t < triCount; t++)
+            {
+                int i0 = tris[t * 3];
+                int i1 = tris[t * 3 + 1];
+                int i2 = tris[t * 3 + 2];
+                Vector3 c = (verts[i0] + verts[i1] + verts[i2]) * (1f / 3f);
+                // Distance from court center (0, 2, -2)
+                float dx = c.x;
+                float dz = c.z + 2f;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                bool behindCam = c.z > 14.5f;
+
+                int keepMod = 1;
+                if (isCanopy)
+                {
+                    // Preserve 100% of near/hero canopy (< 16m in front of camera), thin redundant overlapping mid/far/rear leaves
+                    if (behindCam) keepMod = 8;
+                    else if (dist > 34f) keepMod = 6;
+                    else if (dist > 20f) keepMod = 3;
+                    else if (dist > 14f) keepMod = 2;
+                }
+                else
+                {
+                    // Trunks / buttress trees: keep 100% of visible trees, cull far behind-camera trunks (z > 22m)
+                    if (c.z > 22f) keepMod = 12;
+                    else if (behindCam) keepMod = 3;
+                    else if (dist > 38f) keepMod = 2;
+                }
+
+                // Pair triangles into quads (t / 2) so leaf cards stay intact without half-triangle holes
+                if (keepMod == 1 || ((t / 2) % keepMod == 0))
+                {
+                    keptTris.Add(i0);
+                    keptTris.Add(i1);
+                    keptTris.Add(i2);
+                }
+            }
+
+            // Compact vertex buffer to only referenced vertices
+            var remap = new int[verts.Length];
+            for (int i = 0; i < remap.Length; i++) remap[i] = -1;
+            var newVerts = new List<Vector3>(verts.Length / 2);
+            var newNorms = hasNorm ? new List<Vector3>(verts.Length / 2) : null;
+            var newUvs = hasUv ? new List<Vector2>(verts.Length / 2) : null;
+            var newCols = hasCol ? new List<Color>(verts.Length / 2) : null;
+
+            for (int k = 0; k < keptTris.Count; k++)
+            {
+                int oldIdx = keptTris[k];
+                int newIdx = remap[oldIdx];
+                if (newIdx < 0)
+                {
+                    newIdx = newVerts.Count;
+                    remap[oldIdx] = newIdx;
+                    newVerts.Add(verts[oldIdx]);
+                    if (hasNorm) newNorms.Add(norms[oldIdx]);
+                    if (hasUv) newUvs.Add(uvs[oldIdx]);
+                    if (hasCol) newCols.Add(cols[oldIdx]);
+                }
+                keptTris[k] = newIdx;
+            }
+
+            mesh.Clear();
+            mesh.indexFormat = newVerts.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.SetVertices(newVerts);
+            if (hasNorm) mesh.SetNormals(newNorms);
+            if (hasUv) mesh.SetUVs(0, newUvs);
+            if (hasCol) mesh.SetColors(newCols);
+            mesh.SetTriangles(keptTris, 0, true);
+            MeshUtility.SetMeshCompression(mesh, ModelImporterMeshCompression.High);
+            mesh.Optimize();
+            Debug.Log($"[AiBA][AGY-S9] Optimized {meshName}: {verts.Length} -> {newVerts.Count} verts ({(100f * newVerts.Count / Mathf.Max(1, verts.Length)):F1}%), {triCount} -> {keptTris.Count / 3} tris");
         }
 
         private static Mesh BuildUnityMesh(MeshRec mr, byte[] bin, Matrix4x4 threeWorld, out int outVerts, out int outTris)

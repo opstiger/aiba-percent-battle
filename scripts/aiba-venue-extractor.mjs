@@ -48,10 +48,27 @@ const MIME = {
 // 5 fixed canonical cameras in Three.js world space (Hoop is at z = +8.36? Let's inspect actual COURT/hoop Z dynamically and anchor cameras to hoop!)
 // Note: In frozen web Three.js, near hoop is at z ≈ -8.36 or +8.36; our in-page script reads actual hoop/court coordinates!
 
+let uploadedExtractResult = null;
+
 function startStaticServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const cleanUrl = (req.url || '/').split('?')[0];
+      if (req.method === 'POST' && cleanUrl === '/__aplus_upload') {
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          try {
+            uploadedExtractResult = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Connection': 'close' });
+            res.end('{"ok":true}');
+          } catch (e) {
+            res.writeHead(500);
+            res.end(String(e));
+          }
+        });
+        return;
+      }
       let rel = decodeURIComponent(cleanUrl === '/' ? '/index.html' : cleanUrl).replace(/^\/+/, '');
       let filePath = path.resolve(ROOT, rel);
       if (!filePath.startsWith(ROOT) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
@@ -89,7 +106,7 @@ class CdpClient {
       }
     });
   }
-  async send(method, params = {}, timeoutMs = 45000) {
+  async send(method, params = {}, timeoutMs = 180000) {
     await this.ready;
     const id = ++this.id;
     return new Promise((res, rej) => {
@@ -106,7 +123,7 @@ class CdpClient {
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
-  async evalJson(expression, timeoutMs = 45000) {
+  async evalJson(expression, timeoutMs = 180000) {
     const r = await this.send('Runtime.evaluate', {
       expression,
       awaitPromise: true,
@@ -290,7 +307,7 @@ async function main() {
 
     // Phase 1 + Phase 2 in-page audit & lossless extraction
     console.log('[A+] Running Phase 1 Audit + Phase 2 Scene Graph Extraction...');
-    const extractResult = await cdp.evalJson(`(() => {
+    const extractAck = await cdp.evalJson(`(async () => {
       scene.updateMatrixWorld(true);
 
       // Identify pure venue roots (exclude dynamic player/ball/rack)
@@ -643,8 +660,16 @@ async function main() {
         });
       });
 
-      return { audit, textures, materials, meshes };
-    })()`, 120000);
+      const resp = await fetch('/__aplus_upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audit, textures, materials, meshes })
+      });
+      if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
+      return { ok: true, meshCount: meshes.length, texCount: textures.length };
+    })()`, 180000);
+    const extractResult = uploadedExtractResult;
+    if (!extractResult) throw new Error('No uploaded extract payload received');
 
     // Write textures to lossless PNG files & pack geometry into single geometry.bin
     let texSaved = 0;

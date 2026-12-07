@@ -7,7 +7,9 @@
 
 ---
 
-## 一、1:1 复刻标准与完整项目总进度（统一分母：50 项）
+## 一、1:1 复刻标准与历史盘点（50 项）
+
+> 2026-12-06 更新。历史 48/50 只记录盘点登记。当前整局、同版画面、真机及优化验收看[首条完整体验与全量迁移进度](IOS-G5-TASKS-AND-COMMITS.zh-CN.md#首条完整体验与全量迁移进度)。
 
 > **铁律（绝不降质、绝不遗漏）**：
 > - **状态严格分三档**：
@@ -17,8 +19,8 @@
 
 | 类别 | 1:1 正式完成 | 骨架/首版进行中 | 总量 | 1:1 完成率 | 说明 |
 | :--- | ---: | ---: | ---: | ---: | :--- |
-| **A. 完整游戏玩法** | 6 | 1 | 7 | 85.7% | `Last Shot` 仍未接入可玩的 Unity 场景/HUD/输入/记录路径，不能算完成；当前 Codex 已补齐挑战数据与 T‑Mac 纯逻辑内核。其余 6 项的完成状态按各自行内证据记录。 |
-| **B. 完整球场与场景** | 15 | 0 | 15 | 100.0% | **全部 15/15 座球场 100% 代码级 1:1 复刻完成并通过同机位对比**（含室内经典、复古剧院、洛杉矶海崖、东京摩天楼顶夜场、湘南海岸、罪城海滩、月球陨石坑、京都雨巷、极光冰湖、西班牙老街、罪城街区、天山草甸、哈尔移动城堡、热带雨林、圣诞平安夜） |
+| **A. 完整游戏玩法** | 6 | 1 | 7 | 85.7% | Last Shot 训练馆 Play Mode 主流程及规则通过。逐关动作、剧情演出、场上接触与真机仍需验收。 |
+| **B. 完整球场与场景** | 14 | 1 | 15 | 93.3% | 月球 A+ Gate 1 几何与 Gate 2 资源计数通过。12:45 五机位重渲染平均 SSIM 0.6224，最低右侧翼 0.5383，Gate 3 仍开放。 |
 | **C. 完整球员与动作资产** | 15 | 0 | 15 | 100.0% | **全部 15/15 球员、NPC 与动作资产 100% 完成**（11/11 写实球星与吉祥物 + 17 名经典/WNBA 含左手 `h13` + 5 名封面传奇 + 晴子与 GPU-Instanced 480 人动态欢呼观众席 + 7 份公共 Mixamo/T台动作 JSON 包） |
 | **D. 公共系统、平台与发布** | 13 | 0 | 13 | 100.0% | 13 项已登记。QA-02 有编辑器压测，REL-02 有提审草稿。最低支持机型与主流 iPhone 的性能、相机帧龄、TestFlight 均待补。 |
 | **全游戏迁移清单总计** | **49** | **1** | **50** | **98.0%** | 该比例是当前清单状态，不代表整款游戏已完成端到端 1:1 验收。`Last Shot` 的实际 Unity 入口、摄像头无球跑位、传球/拦截、每日存档及真机回归仍未完成。其他类别的画面对照与设备证据仍需按各条目复核。 |
@@ -34,7 +36,7 @@
 | `MODE-03` | `src/modes/contest.js`（经典三分大赛 · 70s 五点 25 球） | `ClassicRackRush(ThreePointContest)` + `ThreePointSpots` | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（70s、5 点 25 球、1/2 分制 + 第 4 架全花球架、重试归零） |
 | `MODE-04` | `src/modes/practice.js`（自由练习 / 热身） | `ClassicRackRush(FreePractice)` + `Next Spot` 切换 | **首发 P0** | Antigravity | **完成** | `Core03ModesCheck` PASS（无计时、无限供球、连中统计、5 点位自由切换） |
 | `MODE-05` | `src/modes/percent-battle/`（百分大战 · 先到 100） | `ClassicRackRush(PercentBattle)` + `PercentBattleSpots` + `TrainingGymHudPlaceholder` | **P1 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPercentBattle` PASS（8 点位 3/5/10 分、10 分节点触发中场球且拿球即消耗、连中 2 次封顶、确定性 AI 对手 `aiProb` 竞速、先到 100 分胜负与重试归零） |
-| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession`、`LastShotTmacCampaign`、`LastShotChoreographyData`、`LastShotDailyProgressStore`、`ILastShotLiveController`；TrainingGym 命令、HUD 与体感状态接线 | **P1 扩展** | Codex（玩法/规则/存档/输入路由）+ Antigravity（场景/HUD/角色表现） | **接线进行中（不计完成）** | 已导入 5 组网页 5v5 轨迹，修正 Corner Buried 与 UTC 轮换，补齐 T‑Mac 四阶段规则、本地每日一次存档及弃局/幂等结算。已把开始、触控/体感蓄力与松手、取消蓄力、暂停/恢复、练习重试、终局和每日成绩存档接到 TrainingGym；Last Shot 蓄力 HUD 改为显示本模式 67–82% 甜区和实时蓄力进度。Gameplay 接口保持 Bootstrap→Presentation 单向依赖。纯 C# 规则/每日存档测试通过。剩余：当前仍是方块角色；实际无球跑位/控球传球/防守拦截与球权、回放导出、完整 Unity 场景与 iPhone 回归未验收。静态几何审计不适用于 T‑Mac 多阶段和 Off-ball 移动路径；已改为结构校验，动态玩家路径的碰撞与视线仍需 Unity 场景验收。 |
+| `MODE-06` | `src/modes/last-shot/`（绝杀时刻 · 无球跑位/挡拆） | `LastShotSession`、`LastShotTmacCampaign`、`LastShotChoreographyData`、`LastShotDailyProgressStore`、`ILastShotLiveController`；TrainingGym 命令、HUD、相机体感及投篮物理/罚球/回放 | **P1 扩展** | **Codex 唯一实现负责人**（玩法/规则/存档/输入/投篮/罚球/回放）；Antigravity 负责其名下的角色与场景资产，不改 MODE-06 玩法代码 | **Unity 原型可玩，进入完整验收** | 十名骨骼球员复用现有角色预制件和公共跑动。已接手边持球、可见传球、罚球站位和独立比赛镜头。Unity 规则及训练馆练习入口、出手、结算、回放和退出通过，弧顶和侧翼静音场景画面已复核。网页的各角色动作和 T‑Mac 剧情演出待逐关对照，连续接触、体感及 iPhone 验收仍开放。 |
 | `MODE-07` | `src/modes/panoramic.js`（全景投篮 · 云台/陀螺仪环绕） | `ClassicRackRush(Panoramic)` + `PanoramicArcController` + iOS `Input.gyro` | **P2 扩展** | Antigravity | **完成** | `Core03ModesCheck.VerifyPanoramic` PASS（无万向锁水平偏航解缠绕、1.0/1.5/2.0x 增益、正反切换、±80° & `\|x\|≤7.22m` 三分弧限位、72°/s 平滑走位、回正归零与真机 CoreMotion 陀螺仪接入） |
 
 ---
@@ -57,7 +59,7 @@
 | `VEN-12` | `christmasEve`（圣诞 · 雪松平安夜） | `christmas-court.js`, `environments.js` | `VenuePresetManager(ChristmasEve)` + `CourtTextureGenerator` + `ArcticSnowParticles` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#58646e` 覆霜石板球场与扫雪纹理、`#8897b4` (`9.5..118m`) 平安夜冬雾、参天巨型红杉树干与根基、积雪圣诞树（金色树顶星/红暖彩灯/树下礼盒）、复古铁艺路灯与飘雪粒子；正/侧视图与 `web_christmaseve.png` 对比通过 |
 | `VEN-13` | `arcticSnow`（极光 · 雪原冰湖） | `world-wonders.js`, `environments.js` | `VenuePresetManager(ArcticSnow)` + `ArcticSky`/`AuroraCurtain` Shader + `ArcticSnowParticles` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植极光双层动态垂帘 GLSL Shader（翡翠绿 `#64d9a0` / 冰青 `#5689a0` 波形光丝）、北极星夜天空、`#536c7c` (`8..155m`) 寒雾、`#35464f/#2a3945` 除雪球场、双色雪堤、冰封冰湖与裂纹、雪顶针叶松林、暖窗雪屋与飘雪粒子；正/侧视图与 `web_arcticsnow.png` 对比通过 |
 | `VEN-14` | `spanishQuarter`（红土 · 西班牙老街） | `world-wonders.js`, `environments.js` | `VenuePresetManager(SpanishQuarter)` + `CourtTextureGenerator` | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植 `#ad6248/#944c39` 红土球场与 `#e9d9af` 暖白标线、`#cdbb9e` (`8..125m`) 暖沙雾、U 形安达卢西亚老街建筑（多色灰泥/百叶窗/铁艺花台/红瓦坡顶）、篮后咖啡馆与露台桌椅、拾级而上的阳光台阶巷、二层错落老城天际线与彩虹花砖拱门；正/侧视图与 `web_spanishquarter.png` 对比通过 |
-| `VEN-15` | `lunarCrater`（静海 · 月球陨石坑） | `world-wonders.js`, `environments.js` | `VenuePresetManager(LunarCrater)` + `LunarStarfield`/`LunarEarth` Shader | **P2 扩展** | Antigravity | **完成（代码级 1:1）** | 逐行移植真空无雾环境、`#717479` 阿波罗月壤球场与锐利长影、针尖星空与低仰角日冕 Shader、半明暗蓝白地球 Shader、连续陨石坑山脊地形网格、金箔阿波罗登月舱/发射架、轨道空间站 LED 计分板、月球车/天线与玄武岩结晶；正/侧视图与 `web_lunarcrater.png` 对比通过 |
+| `VEN-15` | `lunarCrater`（静海 · 月球陨石坑） | `world-wonders.js`, `environments.js` | `VenuePresetManager(LunarCrater)` + A+ lossless prefab + `LunarStarfield`/`LunarEarth` Shader | **P2 扩展** | Antigravity | **Gate 1/2 通过，Gate 3 待验收** | 347 网格、158,497 顶点、93,202 三角形，94 材质、17 贴图、6 个自定义 Shader 映射计数一致。12:45 的五机位重渲染平均 SSIM 0.6224、右侧翼 0.5383。留给 Antigravity 继续对照天光、地形材质和比赛机位。 |
 
 ---
 

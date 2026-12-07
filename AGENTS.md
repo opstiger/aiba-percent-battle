@@ -1,5 +1,11 @@
 # Workspace Rules (aiBA)
 
+## iOS 迁移协作
+
+在本地 `ios-version` 开工和交付时，先看 [iOS 迁移任务与提交总表](docs/migration/IOS-G5-TASKS-AND-COMMITS.zh-CN.md)。任务负责人在同一行登记改动范围、交付证据、实际 Agent / Model、提交 SHA 和当前状态。每交付一项小改动就回填一次。
+
+涉及玩家体验时，按 [iOS 逐项复刻与独立验收](docs/migration/IOS-PARITY-REVIEW.zh-CN.md) 工作。领单先固定冻结 Web 的操作、状态和可观察结果；交付时将同条件证据与候选构建交给独立复核人。总表同时记工程状态和体验判定。待补证、退回和原生差异各自保留，只有独立复核人能签署对应范围的体验通过。
+
 ## Before the First Edit (Mandatory)
 
 1. **Read the development rules for every change.** Read this file and [the developer notes](docs/DEVELOPMENT.zh-CN.md). Read the latest handoff in [PROJECT_STATE.md](docs/PROJECT_STATE.md) when it is available in the checkout. Check the shared [project baseline](docs/CURRENT_STATE.md), confirm `index.html` as the game entry, check the working tree for existing edits, and choose how to verify the change before touching project files.

@@ -399,13 +399,14 @@ namespace AiBA.Gameplay
             IsFreeThrowFlight = freeThrow;
             if (!freeThrow)
             {
+                FieldGoalMade = ShotFlight.Made;
                 ShootingFoul = !IsOffBallChallenge && closestDefenderDistance <= 3.4 && foulRandom.Roll() < 0.33;
                 if (!ShootingFoul)
                 {
                     ShotFlight = LastShotContest.Resolve(ShotFlight, launch, flightOrigin, contestStrength, contestRoll, out var contest);
                     ContestResult = contest;
+                    FieldGoalMade = ShotFlight.Made;
                 }
-                FieldGoalMade = ShotFlight.Made;
                 FoulAndOne = ShootingFoul && FieldGoalMade;
                 FreeThrowsRemaining = ShootingFoul ? (FoulAndOne ? 1 : 3) : 0;
             }

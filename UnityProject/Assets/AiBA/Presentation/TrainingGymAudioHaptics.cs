@@ -48,7 +48,13 @@ namespace AiBA.Presentation
 
         private void Awake()
         {
-            IsMuted = Application.isBatchMode || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
+            EnsureAudioListener();
+            bool silentLaunch = HasSilentLaunchFlag();
+            IsMuted = Application.isBatchMode || silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
+            if (silentLaunch)
+            {
+                AudioListener.volume = 0f;
+            }
 
             bgmSource = CreateSource("AiBA_BGM", true, 0.28f);
             ambienceSource = CreateSource("AiBA_Ambience", true, 0.22f);
@@ -67,6 +73,50 @@ namespace AiBA.Presentation
             shoeSqueak = LoadClip("shoe-squeak-01");
 
             ApplyMuteState();
+        }
+
+        private static bool HasSilentLaunchFlag()
+        {
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SIMULATOR_UDID")))
+                return true;
+            try
+            {
+                string[] args = System.Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "-aibaSilent" || args[i] == "--silent")
+                        return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private void EnsureAudioListener()
+        {
+            var listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            bool hasEnabled = false;
+            for (int i = 0; i < listeners.Length; i++)
+            {
+                if (listeners[i] != null && listeners[i].enabled && listeners[i].gameObject.activeInHierarchy)
+                {
+                    hasEnabled = true;
+                    break;
+                }
+            }
+            if (!hasEnabled)
+            {
+                Camera mainCam = Camera.main;
+                GameObject host = mainCam != null ? mainCam.gameObject : gameObject;
+                var added = host.GetComponent<AudioListener>() ?? host.AddComponent<AudioListener>();
+                added.enabled = true;
+            }
+            if (!IsMuted && !Application.isBatchMode)
+            {
+                AudioListener.pause = false;
+                if (AudioListener.volume <= 0.01f) AudioListener.volume = 1f;
+            }
+            Debug.Log($"[AiBA-Audio] listeners={listeners.Length}, sampleRate={AudioSettings.outputSampleRate}, muted={IsMuted}, listenerVol={AudioListener.volume:F2}, listenerPaused={AudioListener.pause}");
         }
 
         private void Start()
@@ -272,6 +322,9 @@ namespace AiBA.Presentation
         private static void TriggerHaptic(bool light)
         {
             if (Application.isBatchMode) return;
+            // TT-11: the haptics engine owns all cues once it has taken over (mounted +
+            // subscribed); without the engine this path is unchanged.
+            if (AiBAIosHapticsEngine.IsTakeOverActive) return;
             IosHapticsBridge.Trigger(light ? HapticCueKind.SweetSpotTick : HapticCueKind.SwishSuccess);
         }
 

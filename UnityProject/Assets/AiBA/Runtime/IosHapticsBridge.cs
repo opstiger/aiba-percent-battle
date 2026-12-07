@@ -29,9 +29,16 @@ namespace AiBA.Runtime
 
         public static void Trigger(HapticCueKind cue)
         {
-            if (!Enabled || Application.isBatchMode) return;
+            if (!Enabled) return;
+#if UNITY_EDITOR
             LastCue = cue;
             TriggerCount++;
+            if (Application.isBatchMode) return;
+#else
+            if (Application.isBatchMode) return;
+            LastCue = cue;
+            TriggerCount++;
+#endif
 
 #if UNITY_IOS && !UNITY_EDITOR
             switch (cue)

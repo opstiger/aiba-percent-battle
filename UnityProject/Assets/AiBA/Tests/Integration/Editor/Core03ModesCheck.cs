@@ -37,7 +37,7 @@ namespace AiBA.Tests.Integration
             VerifyAudioHapticsAndLockerRoom();
             VerifyFiveSpotGeometryAndSceneSync();
 
-            Debug.Log("[AiBA][CORE-03] PASS ALL 7/7 MODES + ALL 15/15 AVA ASSETS + SYS-06/07/08/09/10/11 (47/50 offline 1:1 complete!)");
+            Debug.Log("[AiBA][CORE-03] PASS: all assertions in Core03ModesCheck.Run completed");
         }
 
         private static void VerifyAudioHapticsAndLockerRoom()
@@ -198,9 +198,9 @@ namespace AiBA.Tests.Integration
                 $"Rain effective ideal range expected [76.5, 79.0], got [{rainLow:F2}, {rainHigh:F2}]");
 
             var lunar = CourtPhysicsModifiers.ForVenueId("lunarCrater");
-            Require(lunar.Weather == CourtWeatherKind.LunarVacuum && Math.Abs(lunar.GravityScale - 0.165) < 0.005,
-                "Lunar gravityScale must be ~1/6G (0.165)");
-            Require(lunar.FlightTimeMultiplier > 1.5, "Lunar flight time must be slower high-arc (>1.5x)");
+            Require(lunar.Weather == CourtWeatherKind.LunarVacuum && lunar.IdealPowerBias == 0,
+                "Lunar basketball must preserve frozen Web ideal power without -6 bias");
+            Require(lunar.FlightTimeMultiplier == 1, "Lunar basketball must preserve Web 1G flight time");
 
             var indoor = CourtPhysicsModifiers.ForVenueId("indoor");
             var outdoor = CourtPhysicsModifiers.ForVenueId("medCliff");
@@ -233,7 +233,7 @@ namespace AiBA.Tests.Integration
             Require(finals.Phase == LastShotPhase.BallInFlight, "Finals98 ball in flight");
 
             // Clock expires while ball is in mid-air -> shot STILL counts under NBA buzzer-beater rule!
-            for (int i = 0; i < 25; i++) finals.Advance(0.1);
+            finals.Advance(finals.ShotFlight.Duration + 0.01);
             Require(finals.Phase == LastShotPhase.GameWinner && finals.HomeScore == 88 && finals.AwayScore == 86,
                 $"Finals98 expected GameWinner 88-86, got {finals.Phase} {finals.HomeScore}-{finals.AwayScore}");
 
@@ -250,7 +250,7 @@ namespace AiBA.Tests.Integration
             Require(g7.Phase == LastShotPhase.CatchAndShoot && g7.BeginCharge(), "GameSeven catch & charge");
             for (int i = 0; i < 78; i++) g7.Advance(0.01);
             Require(g7.ReleaseShot(), "GameSeven release");
-            for (int i = 0; i < 25; i++) g7.Advance(0.1);
+            g7.Advance(g7.ShotFlight.Duration + 0.01);
             Require(g7.Phase == LastShotPhase.GameWinner && g7.HomeScore == 101 && g7.AwayScore == 100,
                 $"GameSeven expected GameWinner 101-100, got {g7.Phase} {g7.HomeScore}-{g7.AwayScore}");
 
@@ -263,7 +263,7 @@ namespace AiBA.Tests.Integration
             Require(corner.Phase == LastShotPhase.CatchAndShoot && corner.BeginCharge(), "CornerBuried pass at 3.6s");
             for (int i = 0; i < 78; i++) corner.Advance(0.01);
             Require(corner.ReleaseShot(), "CornerBuried release");
-            for (int i = 0; i < 25; i++) corner.Advance(0.1);
+            corner.Advance(corner.ShotFlight.Duration + 0.01);
             Require(corner.Phase == LastShotPhase.GameWinner && corner.HomeScore == 107 && corner.AwayScore == 104,
                 $"CornerBuried expected 107-104 WIN, got {corner.Phase} {corner.HomeScore}-{corner.AwayScore}");
             var d0 = LastShotSession.GetDailyChallenge(new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc));

@@ -74,7 +74,7 @@ namespace AiBA.Tests.Integration
                 var audio = VenueAudioProfile.ForVenue(v);
                 string vid = v == VenuePresetKind.LunarCrater ? "lunarCrater" : (v == VenuePresetKind.RainyCourt ? "rainyCourt" : (v == VenuePresetKind.Indoor || v == VenuePresetKind.Theater90s ? "indoor" : "outdoorSunny"));
                 var phys = CourtPhysicsModifiers.ForVenueId(vid);
-                sb.AppendLine($"| `{v}` | {pass1Ms[i]:F1} | {pass2Ms[i]:F1} | G={phys.GravityScale:F3}, Bias={phys.IdealPowerBias:+0.0;-0.0;0.0} | {audio.Ambient} |");
+                sb.AppendLine($"| `{v}` | {pass1Ms[i]:F1} | {pass2Ms[i]:F1} | basketball G=9.8m/s², Bias={phys.IdealPowerBias:+0.0;-0.0;0.0} | {audio.Ambient} |");
             }
 
             // Return to Indoor & destroy runner

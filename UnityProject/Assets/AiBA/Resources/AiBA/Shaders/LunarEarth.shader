@@ -3,6 +3,9 @@ Shader "AiBA/LunarEarth"
     Properties
     {
         _SunDir ("Sun Direction", Vector) = (0.88, 0.31, -0.17, 0)
+        // GRK-28 knobs — defaults match pre-GRK-28 hardcoded halo (tight=8.5, gain=1).
+        _HaloTight ("Atmosphere Halo Tightness", Float) = 8.5
+        _HaloGain ("Atmosphere Halo Gain", Float) = 1.0
     }
     SubShader
     {
@@ -21,6 +24,8 @@ Shader "AiBA/LunarEarth"
             #include "UnityCG.cginc"
 
             float4 _SunDir;
+            float _HaloTight;
+            float _HaloGain;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -59,7 +64,9 @@ Shader "AiBA/LunarEarth"
                 if (r > 1.0)
                 {
                     float outerDist = r - 1.0;
-                    float blueHalo = exp(-outerDist * 8.5) * smoothstep(1.45, 1.0, r);
+                    float tight = max(0.1, _HaloTight);
+                    float gain = max(0.0, _HaloGain);
+                    float blueHalo = exp(-outerDist * tight) * smoothstep(1.45, 1.0, r) * gain;
                     float sunSide = smoothstep(-0.35, 0.55, dot(normalize(float3(p, 0.0)), L));
                     float3 dayCol = float3(0.32, 0.52, 0.78) * blueHalo * (0.06 + 0.55 * sunSide);
                     return fixed4(dayCol, saturate(blueHalo * (0.08 + 0.52 * sunSide)));

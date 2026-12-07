@@ -1,5 +1,6 @@
 using AiBA.Bootstrap;
 using AiBA.Gameplay;
+using AiBA.Runtime;
 using UnityEngine;
 
 namespace AiBA.Presentation
@@ -14,6 +15,11 @@ namespace AiBA.Presentation
         [SerializeField] private TrainingGymRackRushDriver liveDriver;
         [SerializeField] private GameObject[] rackBalls = new GameObject[0];
 
+        // Web rack-rush.js stands the passer on the outer side of the receiving groove.
+        private const float AssistantLocalX = 0.26f;
+        private const float AssistantLocalZ = -0.56f;
+        private const float AssistantYaw = 10f;
+
         private Material[] defaultMaterials;
         private Material moneyBallMaterial;
         private Texture2D moneyBallTexture;
@@ -24,6 +30,35 @@ namespace AiBA.Presentation
         {
             if (liveDriver == null) liveDriver = FindFirstObjectByType<TrainingGymRackRushDriver>();
             CacheDefaultMaterials();
+            InstallRackGeometry();
+        }
+
+        /// <summary>
+        /// Swaps the generated gray frame for the ported five-ball rack and seats the stock on the
+        /// web slots. Local-space only: TrainingGymSpotSynchronizer owns the root pose.
+        /// </summary>
+        public void InstallRackGeometry()
+        {
+            CurryPreviewRackGeometry.ReplaceFrame(gameObject);
+
+            if (rackBalls != null)
+            {
+                for (int i = 0; i < rackBalls.Length; i++)
+                {
+                    if (rackBalls[i] == null) continue;
+                    var ball = rackBalls[i].transform;
+                    ball.localPosition = CurryPreviewRackGeometry.SlotLocal(i);
+                    ball.localRotation = Quaternion.Euler(i * 37f, i * 53f, i * 17f);
+                }
+            }
+
+            var assistant = transform.Find("RackRushAssistant");
+            if (assistant != null)
+            {
+                assistant.localPosition = new Vector3(
+                    AssistantLocalX, -CurryPreviewRackGeometry.StandHeight, AssistantLocalZ);
+                assistant.localRotation = Quaternion.Euler(0f, AssistantYaw, 0f);
+            }
         }
 
         private void OnDestroy()
@@ -94,13 +129,11 @@ namespace AiBA.Presentation
         private void CacheDefaultMaterials()
         {
             if (defaultMaterials != null || rackBalls == null || rackBalls.Length == 0) return;
+            // Factory material, not the scene's bare leather asset: Awake may run before
+            // TrainingGymHudPlaceholder upgrades the scene balls.
             defaultMaterials = new Material[rackBalls.Length];
-            for (int i = 0; i < rackBalls.Length; i++)
-            {
-                if (rackBalls[i] == null) continue;
-                var r = rackBalls[i].GetComponentInChildren<Renderer>();
-                if (r != null) defaultMaterials[i] = r.sharedMaterial;
-            }
+            for (int i = 0; i < defaultMaterials.Length; i++)
+                defaultMaterials[i] = BasketballFactory.SharedMaterial;
         }
 
         private void EnsureMoneyBallMaterial()

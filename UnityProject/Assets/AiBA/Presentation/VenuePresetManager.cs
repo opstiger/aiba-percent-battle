@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using AiBA.Gameplay;
+using AiBA.Runtime;
 using UnityEngine;
 
 namespace AiBA.Presentation
@@ -28,7 +29,7 @@ namespace AiBA.Presentation
     /// and Tokyo Rooftop Night in TrainingGym, strictly following docs/AESTHETICS_AND_CRAFT_GUIDE.md
     /// (continuous atmospheric fog, multi-tier silhouettes, clean backboard negative space, clean disposal).
     /// </summary>
-    public sealed class VenuePresetManager : MonoBehaviour
+    public sealed class VenuePresetManager : MonoBehaviour, AiBA.Bootstrap.ITrainingGymVenueProgress
     {
         private readonly List<GameObject> indoorShellObjects = new List<GameObject>();
         private readonly List<Material> venueMaterials = new List<Material>();
@@ -38,6 +39,8 @@ namespace AiBA.Presentation
         private IndoorArenaAtmosphere indoorArena;
         private Camera mainCam;
         private bool shellCached;
+        private Light progressionSun;
+        private long progressionRunId;
 
         public VenuePresetKind ActiveVenue { get; private set; } = VenuePresetKind.Indoor;
 
@@ -98,6 +101,8 @@ namespace AiBA.Presentation
         {
             CacheIndoorShell();
             ActiveVenue = preset;
+            var progressionKey = GameObject.Find("OverheadKeyLight");
+            progressionSun = progressionKey != null ? progressionKey.GetComponent<Light>() : null;
             ClearCustomVenue();
 
             bool isIndoor = preset == VenuePresetKind.Indoor || preset == VenuePresetKind.Theater90s;
@@ -107,10 +112,17 @@ namespace AiBA.Presentation
             if (indoorArena != null)
             {
                 indoorArena.BuildIfNeeded();
-                var arenaRoot = indoorArena.transform.Find("IndoorArenaAtmosphereRoot");
-                if (arenaRoot != null) arenaRoot.gameObject.SetActive(isIndoor);
+                indoorArena.SetArenaVisible(isIndoor);
                 var refl = indoorArena.GetComponent<PlanarFloorReflection>();
                 if (refl != null && !isIndoor) refl.SetEnabled(false, 0f);
+            }
+            if (!isIndoor)
+            {
+                // Restore default floor renderers before outdoor venue decides whether to hide them (A+ venues hide them)
+                var fl = GameObject.Find("MapleCourtFloor");
+                if (fl != null && fl.TryGetComponent<Renderer>(out var fr)) fr.enabled = true;
+                var ap = GameObject.Find("GymApronFloor");
+                if (ap != null && ap.TryGetComponent<Renderer>(out var ar)) ar.enabled = true;
             }
 
             if (mainCam == null) mainCam = Camera.main;
@@ -177,6 +189,9 @@ namespace AiBA.Presentation
                     break;
             }
             ApplyVenueBackboardStyle(preset);
+            // U-LOOK-01: unique rim/net/chain visual writer (after backboard/stand pose).
+            HoopLookParity.Apply(preset);
+            BasketballFactory.UpgradeSceneBalls();
         }
 
         public VenuePhysicsProfile GetActivePhysicsProfile()
@@ -202,6 +217,24 @@ namespace AiBA.Presentation
         /// - ChristmasEve: twilight -> glowing starry Christmas night
         /// - LunarCrater: subtle solar eclipse deepening
         /// </summary>
+        public void SyncRunProgress(AiBA.Bootstrap.RackRushSession session, bool inMenu)
+        {
+            long runId = session != null && !inMenu ? session.Current.runId : 0;
+            if (runId != progressionRunId)
+            {
+                if (customVenueRoot != null)
+                {
+                    if (customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var evolution)) evolution.ResetOnSwitch();
+                    if (customVenueRoot.TryGetComponent<WalkingCastleAtmosphereController>(out var castle)) castle.ResetOnSwitch();
+                }
+                progressionRunId = runId;
+            }
+            float progress = VenueRunProgress.Evaluate(session, ActiveVenue, inMenu);
+            ApplyScoreProgression(progress);
+            if (customVenueRoot != null && customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var progressive))
+                progressive.SetShotProgress(progress, runId == 0 ? 0 : session.Makes);
+        }
+
         public void ApplyScoreProgression(float progress01)
         {
             float t = Mathf.Clamp01(progress01);
@@ -209,31 +242,53 @@ namespace AiBA.Presentation
             {
                 case VenuePresetKind.FlowerCourt:
                     SetMeadowProgress(t);
+                    if (customVenueRoot != null)
+                    {
+                        if (customVenueRoot.TryGetComponent<TianshanWeatherController>(out var weather))
+                            weather.SetShotProgress(t, Mathf.RoundToInt(t * 12f));
+                        if (customVenueRoot.TryGetComponent<TianshanBloomAndDandelionController>(out var bloom))
+                            bloom.SetShotProgress(t);
+                    }
                     break;
                 case VenuePresetKind.BeachSunset:
                     RenderSettings.fogColor = Color.Lerp(new Color(0.76f, 0.56f, 0.62f), new Color(0.18f, 0.10f, 0.28f), t);
                     RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.74f, 0.48f, 0.62f), new Color(0.24f, 0.14f, 0.40f), t) * 0.45f;
+                    if (customVenueRoot != null && customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var beachEvo))
+                        beachEvo.SetShotProgress(t);
                     break;
                 case VenuePresetKind.Rainforest:
                     RenderSettings.fogColor = Color.Lerp(HexColor(0x998c64), HexColor(0x18261e), t);
                     RenderSettings.ambientSkyColor = Color.Lerp(HexColor(0xc6dca0), HexColor(0x284836), t) * 0.42f;
+                    if (customVenueRoot != null && customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var rainEvo))
+                        rainEvo.SetShotProgress(t);
                     break;
                 case VenuePresetKind.ChristmasEve:
                     RenderSettings.fogColor = Color.Lerp(HexColor(0x8897b4), HexColor(0x182438), t);
+                    if (customVenueRoot != null && customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var xmasEvo))
+                        xmasEvo.SetShotProgress(t);
                     break;
                 case VenuePresetKind.LunarCrater:
-                    var keyGo = GameObject.Find("OverheadKeyLight");
-                    var sun = keyGo != null ? keyGo.GetComponent<Light>() : null;
-                    if (sun != null) sun.intensity = Mathf.Lerp(1.95f, 0.95f, t);
+                    if (progressionSun != null) progressionSun.intensity = Mathf.Lerp(1.95f, 0.95f, t);
+                    if (customVenueRoot != null && customVenueRoot.TryGetComponent<ProgressiveVenuesEvolutionController>(out var lunarEvo))
+                        lunarEvo.SetShotProgress(t);
                     break;
             }
         }
+
+        // Web BOARD_Z=-8.62; glass board + stand origin. U-HOOP-01 migrate-only.
+        private const float WebBoardZ = TrainingGymConfig.BoardZ;
 
         private static void SetModernBackstopVisible(bool visible)
         {
             var hoop = GameObject.Find("NearHoopAssembly");
             if (hoop == null) return;
-            string[] parts = { "ModernBackstopMesh", "BackstopBaseFallback", "BackboardGlass", "FrameTop", "FrameBottom", "FrameLeft", "FrameRight" };
+            // Include Square* — G1: hide list previously omitted shooter's square leftovers (pseudo double-board).
+            string[] parts =
+            {
+                "ModernBackstopMesh", "VintageBackstopMesh", "BackstopBaseFallback",
+                "BackboardGlass", "FrameTop", "FrameBottom", "FrameLeft", "FrameRight",
+                "SquareTop", "SquareBottom", "SquareLeft", "SquareRight"
+            };
             for (int i = 0; i < parts.Length; i++)
             {
                 var t = hoop.transform.Find(parts[i]);
@@ -241,42 +296,122 @@ namespace AiBA.Presentation
             }
         }
 
+        private static bool UsesCustomBackstop(VenuePresetKind preset)
+        {
+            // G1 / card: ChristmasEve builds rustic timber but was missing from this list → modern+wood stack.
+            return preset == VenuePresetKind.LunarCrater
+                || preset == VenuePresetKind.FlowerCourt
+                || preset == VenuePresetKind.WalkingCastle
+                || preset == VenuePresetKind.Rainforest
+                || preset == VenuePresetKind.ChristmasEve;
+        }
+
+        private void AlignNearHoopAssemblyToWebBoardZ()
+        {
+            var hoop = GameObject.Find("NearHoopAssembly");
+            if (hoop == null) return;
+            float bbZ = WebBoardZ;
+            float boardY = TrainingGymConfig.BoardCenter.y; // Web glass center y=3.5
+            // Glass + frame (Web BoxGeometry 1.9x1.1 @ y=3.5, z=BOARD_Z). Keep existing Unity sizes; fix pose to Web.
+            SetChildPosIfPresent(hoop.transform, "BackboardGlass", new Vector3(0f, boardY, bbZ));
+            SetChildPosIfPresent(hoop.transform, "FrameTop", new Vector3(0f, boardY + 0.54f, bbZ));
+            SetChildPosIfPresent(hoop.transform, "FrameBottom", new Vector3(0f, boardY - 0.54f, bbZ));
+            SetChildPosIfPresent(hoop.transform, "FrameLeft", new Vector3(-0.92f, boardY, bbZ));
+            SetChildPosIfPresent(hoop.transform, "FrameRight", new Vector3(0.92f, boardY, bbZ));
+            float sqZ = bbZ + 0.025f;
+            // Shooter's square: keep prior local offsets relative to glass center (legacy Unity proportions).
+            SetChildPosIfPresent(hoop.transform, "SquareTop", new Vector3(0f, boardY + 0.10f, sqZ));
+            SetChildPosIfPresent(hoop.transform, "SquareBottom", new Vector3(0f, boardY - 0.36f, sqZ));
+            SetChildPosIfPresent(hoop.transform, "SquareLeft", new Vector3(-0.29f, boardY - 0.13f, sqZ));
+            SetChildPosIfPresent(hoop.transform, "SquareRight", new Vector3(0.29f, boardY - 0.13f, sqZ));
+            // Stand assets: glTF origin under board face, structure extends -Z (SOURCES.md).
+            SetChildPosIfPresent(hoop.transform, "ModernBackstopMesh", new Vector3(0f, 0f, bbZ));
+            SetChildPosIfPresent(hoop.transform, "VintageBackstopMesh", new Vector3(0f, 0f, bbZ));
+            SetChildPosIfPresent(hoop.transform, "BackstopBaseFallback", new Vector3(0f, 0.75f, bbZ - 1.90f));
+        }
+
+        private static void SetChildPosIfPresent(Transform parent, string name, Vector3 worldOrLocal)
+        {
+            var t = parent.Find(name);
+            if (t == null) return;
+            t.position = worldOrLocal;
+        }
+
+        private void EnsureVintageBackstopMesh()
+        {
+            var hoop = GameObject.Find("NearHoopAssembly");
+            if (hoop == null) return;
+            if (hoop.transform.Find("VintageBackstopMesh") != null) return;
+            var prefab = Resources.Load<GameObject>("AiBA/Models/vintage_backstop");
+            if (prefab == null) return;
+            var vs = Instantiate(prefab);
+            vs.name = "VintageBackstopMesh";
+            vs.transform.SetParent(hoop.transform, false);
+            vs.transform.position = new Vector3(0f, 0f, WebBoardZ);
+            vs.transform.rotation = Quaternion.identity;
+            vs.SetActive(false);
+        }
+
+        private void ApplyArenaStandStyle(VenuePresetKind preset)
+        {
+            EnsureVintageBackstopMesh();
+            AlignNearHoopAssemblyToWebBoardZ();
+            var hoop = GameObject.Find("NearHoopAssembly");
+            if (hoop == null) return;
+            bool custom = UsesCustomBackstop(preset);
+            bool theater = preset == VenuePresetKind.Theater90s;
+            var modern = hoop.transform.Find("ModernBackstopMesh");
+            var vintage = hoop.transform.Find("VintageBackstopMesh");
+            var fallback = hoop.transform.Find("BackstopBaseFallback");
+            if (custom)
+            {
+                if (modern != null) modern.gameObject.SetActive(false);
+                if (vintage != null) vintage.gameObject.SetActive(false);
+                if (fallback != null) fallback.gameObject.SetActive(false);
+                return;
+            }
+            // Indoor → modern.glb/fbx; Theater90s → vintage.glb/fbx (Web setArenaHoopStyle).
+            if (modern != null) modern.gameObject.SetActive(!theater);
+            if (vintage != null) vintage.gameObject.SetActive(theater);
+            if (fallback != null) fallback.gameObject.SetActive(modern == null && !theater);
+        }
+
         private void ApplyVenueBackboardStyle(VenuePresetKind preset)
         {
-            bool customBackstop = preset == VenuePresetKind.LunarCrater || preset == VenuePresetKind.FlowerCourt ||
-                                  preset == VenuePresetKind.WalkingCastle || preset == VenuePresetKind.Rainforest;
+            bool customBackstop = UsesCustomBackstop(preset);
             SetModernBackstopVisible(!customBackstop);
+            ApplyArenaStandStyle(preset);
             if (customVenueRoot == null) return;
-            Vector3 boardCenter = new Vector3(0f, 3.42f, -8.36f);
+            Vector3 boardCenter = TrainingGymConfig.BoardCenter;
 
             if (preset == VenuePresetKind.LunarCrater)
             {
-                // Exact 1:1 port of web_lunarcrater.png: octagonal dark-alloy aerospace backboard + 6 ring floodlights + X-truss tower + hazard base
-                Material alloyMat = MakeMat(HexColor(0x525860), 0.55f, 0.35f);
+                // Web world-places.js lunarBasaltBackboard: rough circular basalt slab (not octagon alloy).
+                Material basaltMat = MakeMat(HexColor(0x5a5d63), 0.05f, 0.12f);
                 Material trussMat = MakeMat(HexColor(0x88929c), 0.65f, 0.42f);
                 Material hazardYellow = MakeMat(HexColor(0xe6b422), 0.15f, 0.35f);
+                Material alloyMat = MakeMat(HexColor(0x525860), 0.55f, 0.35f);
                 Material lampGlow = MakeEmissiveMat(Color.white, new Color(0.92f, 0.96f, 1f) * 1.6f);
 
-                // Octagonal space backboard plate behind rim
-                var oct = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                oct.name = "LunarOctagonBackboard";
-                oct.transform.SetParent(customVenueRoot.transform, false);
-                oct.transform.position = new Vector3(0f, boardCenter.y + 0.05f, boardCenter.z - 0.03f);
-                oct.transform.rotation = Quaternion.Euler(90f, 0f, 22.5f);
-                oct.transform.localScale = new Vector3(1.96f, 0.05f, 1.54f);
-                DestroyCollider(oct);
-                oct.GetComponent<Renderer>().sharedMaterial = alloyMat;
+                var slab = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                slab.name = "LunarBasaltBackboard";
+                slab.transform.SetParent(customVenueRoot.transform, false);
+                // Cylinder Y-up → rotate so face lies in XY (court looks down -Z toward board).
+                slab.transform.position = new Vector3(0f, boardCenter.y, boardCenter.z);
+                slab.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                // Web outline ~ cos*1.04 / sin*0.72; thickness ~ face(-8.56)-back(-8.79).
+                slab.transform.localScale = new Vector3(2.08f, 0.115f, 1.44f);
+                DestroyCollider(slab);
+                slab.GetComponent<Renderer>().sharedMaterial = basaltMat;
 
-                // 6 perimeter aerospace floodlight pods
                 float[] angs = { 28f, 90f, 152f, 208f, 270f, 332f };
                 foreach (float deg in angs)
                 {
                     float rad = deg * Mathf.Deg2Rad;
-                    Vector3 lp = new Vector3(Mathf.Cos(rad) * 1.02f, boardCenter.y + 0.05f + Mathf.Sin(rad) * 0.78f, boardCenter.z + 0.03f);
+                    Vector3 lp = new Vector3(Mathf.Cos(rad) * 1.02f, boardCenter.y + Mathf.Sin(rad) * 0.78f, boardCenter.z + 0.03f);
                     CreateBox(customVenueRoot.transform, $"LunarLamp_{deg}", lp, new Vector3(0.16f, 0.12f, 0.10f), lampGlow);
                 }
 
-                // Vertical aerospace lattice X-truss stanchion
                 float tz = boardCenter.z - 0.42f;
                 CreateBox(customVenueRoot.transform, "LunarTrussPostL", new Vector3(-0.34f, 1.85f, tz), new Vector3(0.08f, 3.6f, 0.08f), trussMat);
                 CreateBox(customVenueRoot.transform, "LunarTrussPostR", new Vector3(0.34f, 1.85f, tz), new Vector3(0.08f, 3.6f, 0.08f), trussMat);
@@ -302,7 +437,6 @@ namespace AiBA.Presentation
 
             if (preset == VenuePresetKind.Rainforest)
             {
-                // Exact 1:1 port of web_rainforest.png: arched-top vertical weathered timber plank backboard
                 float[] heights = { 0.88f, 1.06f, 1.22f, 1.32f, 1.22f, 1.06f, 0.88f };
                 for (int c = 0; c < heights.Length; c++)
                 {
@@ -314,7 +448,6 @@ namespace AiBA.Presentation
             }
             else
             {
-                // 5 horizontal staggered weathered timber planks (matches web_flowercourt.png & web_walkingcastle.png)
                 float[] widths = { 1.88f, 2.02f, 1.94f, 2.06f, 1.82f };
                 for (int row = 0; row < 5; row++)
                 {
@@ -327,7 +460,6 @@ namespace AiBA.Presentation
 
                 if (preset == VenuePresetKind.FlowerCourt)
                 {
-                    // Iconic A-frame dual timber stanchion + crossbars + stone base (matches web_flowercourt.png)
                     float pz = boardCenter.z - 0.34f;
                     var legL = CreateBox(customVenueRoot.transform, "AFrameLegL", new Vector3(-0.46f, 1.68f, pz), new Vector3(0.14f, 3.45f, 0.14f), timberMat);
                     legL.transform.localRotation = Quaternion.Euler(0f, 0f, -9f);
@@ -350,7 +482,6 @@ namespace AiBA.Presentation
                 }
                 else if (preset == VenuePresetKind.WalkingCastle)
                 {
-                    // Timber post + diagonal brace + climbing green vine (matches web_walkingcastle.png)
                     float pz = boardCenter.z - 0.34f;
                     CreateBox(customVenueRoot.transform, "CastleHoopPost", new Vector3(0.28f, 1.72f, pz), new Vector3(0.22f, 3.45f, 0.22f), timberMat);
                     var brace = CreateBox(customVenueRoot.transform, "CastleHoopBrace", new Vector3(-0.08f, 1.48f, pz), new Vector3(0.14f, 1.35f, 0.14f), timberMat);
@@ -366,8 +497,62 @@ namespace AiBA.Presentation
                 }
                 else if (preset == VenuePresetKind.ChristmasEve)
                 {
+                    // Web christmas-court.js christmasSteelStanchion tube points (local to stand @ BOARD_Z).
+                    Material iron = MakeMat(HexColor(0x353d46), 0.72f, 0.44f);
+                    Material woodFoot = MakeMat(HexColor(0x604743), 0f, 0.10f);
+                    var stand = new GameObject("ChristmasSteelStanchion");
+                    stand.transform.SetParent(customVenueRoot.transform, false);
+                    stand.transform.position = new Vector3(0f, 0f, boardCenter.z);
+                    Vector3[] mainTube =
+                    {
+                        new Vector3(0.14f, 0.11f, -1.46f),
+                        new Vector3(0.13f, 1.15f, -1.38f),
+                        new Vector3(0.09f, 2.42f, -1.19f),
+                        new Vector3(0f, 3.29f, -0.35f),
+                        new Vector3(0f, 3.53f, -0.056f)
+                    };
+                    Vector3[] braceTube =
+                    {
+                        new Vector3(0.14f, 0.68f, -1.45f),
+                        new Vector3(0.08f, 1.69f, -1.48f),
+                        new Vector3(0.01f, 2.68f, -0.67f)
+                    };
+                    CreatePolylineTube(stand.transform, "ChristmasSteelMain", mainTube, 0.097f, iron);
+                    CreatePolylineTube(stand.transform, "ChristmasSteelBrace", braceTube, 0.041f, iron);
+                    float footZ = -1.47f; // Web: foot = z - dir*1.47 with dir=1, local to root; stand already at BOARD_Z
+                    CreateBox(stand.transform, "ChristmasSteelFoot", new Vector3(0.14f, 0.12f, footZ), new Vector3(0.60f, 0.24f, 0.52f), woodFoot);
+
                     Material snowCap = MakeMat(HexColor(0xe6eef4), 0f, 0.18f);
                     CreateBox(customVenueRoot.transform, "BackboardSnowCap", new Vector3(0f, boardCenter.y + 0.56f, boardCenter.z), new Vector3(1.92f, 0.14f, 0.18f), snowCap);
+                }
+            }
+        }
+
+        private void CreatePolylineTube(Transform parent, string name, Vector3[] points, float radius, Material mat)
+        {
+            if (points == null || points.Length < 2) return;
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            for (int i = 1; i < points.Length; i++)
+            {
+                Vector3 a = points[i - 1];
+                Vector3 b = points[i];
+                Vector3 mid = (a + b) * 0.5f;
+                Vector3 delta = b - a;
+                float len = delta.magnitude;
+                if (len < 1e-4f) continue;
+                var seg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                seg.name = name + "_Seg" + (i - 1);
+                seg.transform.SetParent(root.transform, false);
+                seg.transform.localPosition = mid;
+                seg.transform.localRotation = Quaternion.FromToRotation(Vector3.up, delta.normalized);
+                seg.transform.localScale = new Vector3(radius * 2f, len * 0.5f, radius * 2f);
+                DestroyCollider(seg);
+                var r = seg.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    r.sharedMaterial = mat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
             }
         }
@@ -455,32 +640,83 @@ namespace AiBA.Presentation
 
         private void ApplyIndoorAtmosphere()
         {
+            // U-COLOR-01: Web environments.js indoor fog/bg/ambient hex
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.11f, 0.14f, 0.20f);
-            RenderSettings.fogStartDistance = 5.5f;
-            RenderSettings.fogEndDistance = 38f;
-            RenderSettings.ambientLight = new Color(0.32f, 0.35f, 0.42f);
+            RenderSettings.fogColor = HexColor(0x080a14);
+            RenderSettings.fogStartDistance = 4.5f;
+            RenderSettings.fogEndDistance = 86f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 0.40f;
+            RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 0.30f;
+            RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 0.40f;
             if (mainCam != null)
             {
                 mainCam.clearFlags = CameraClearFlags.SolidColor;
-                mainCam.backgroundColor = new Color(0.10f, 0.13f, 0.19f);
+                mainCam.backgroundColor = HexColor(0x05070e);
+                var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                grade.ApplyVenuePreset("indoor");
+            }
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.color = HexColor(0xffe0b2);
+                    sun.intensity = 0.26f; // Web indoor sun.I
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xffe0b8);
+                    fill.intensity = 0.25f; // Web camFill
+                }
             }
         }
 
         private void ApplyTheater90sAtmosphere()
         {
-            // Craft Guide §5.1: dark theater stands + stage spotlight + continuous cool blue-gray smoke
+            // U-COLOR-01: Web environments.js theater90s fog/bg/ambient
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.08f, 0.11f, 0.16f);
-            RenderSettings.fogStartDistance = 4.2f;
-            RenderSettings.fogEndDistance = 27f;
-            RenderSettings.ambientLight = new Color(0.20f, 0.22f, 0.28f);
+            RenderSettings.fogColor = HexColor(0x233142);
+            RenderSettings.fogStartDistance = 2.5f;
+            RenderSettings.fogEndDistance = 26.5f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = HexColor(0x3f5472) * 0.24f;
+            RenderSettings.ambientEquatorColor = HexColor(0x4a5e78) * 0.15f;
+            RenderSettings.ambientGroundColor = HexColor(0x6e4a24) * 0.24f;
             if (mainCam != null)
             {
                 mainCam.clearFlags = CameraClearFlags.SolidColor;
-                mainCam.backgroundColor = new Color(0.06f, 0.08f, 0.13f);
+                mainCam.backgroundColor = HexColor(0x141b27);
+                var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                grade.ApplyVenuePreset("theater90s");
+            }
+            var keyGo = GameObject.Find("OverheadKeyLight");
+            if (keyGo != null)
+            {
+                var sun = keyGo.GetComponent<Light>();
+                if (sun != null)
+                {
+                    sun.color = HexColor(0xffe0b0);
+                    sun.intensity = 0.38f; // Web theater sun.I
+                }
+            }
+            var fillGo = GameObject.Find("ArenaCoolFillLight");
+            if (fillGo != null)
+            {
+                var fill = fillGo.GetComponent<Light>();
+                if (fill != null)
+                {
+                    fill.color = HexColor(0xffebc2);
+                    fill.intensity = 0.22f; // Web camFill
+                }
             }
 
             customVenueRoot = new GameObject("Venue_Theater90s");
@@ -1410,7 +1646,7 @@ namespace AiBA.Presentation
                 {
                     sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
                     sun.color = HexColor(0xb7cbe3);
-                    sun.intensity = 1.25f;
+                    sun.intensity = 1.35f; // U-COLOR-01 Web
                     sun.shadows = LightShadows.Soft;
                     sun.shadowStrength = 0.42f;
                 }
@@ -1422,8 +1658,43 @@ namespace AiBA.Presentation
                 if (fill != null)
                 {
                     fill.color = HexColor(0xffd288);
-                    fill.intensity = 0.20f;
+                    fill.intensity = 0.19f; // U-COLOR-01 Web
                 }
+            }
+
+            // A+ Pipeline (AGY-S3): Prefer lossless Web-extracted Prefab (snow-dusted redwoods, cabin, sleigh, gifts, warm streetlamps)
+            var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/christmasEve/christmasEve_APlus");
+            if (aPlusPrefab != null)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogColor = HexColor(0x9196a9);
+                RenderSettings.fogStartDistance = 16f;
+                RenderSettings.fogEndDistance = 119f;
+                RenderSettings.ambientSkyColor = HexColor(0xbacde7) * 0.75f;
+                RenderSettings.ambientEquatorColor = HexColor(0xb0bed9) * 0.62f;
+                RenderSettings.ambientGroundColor = HexColor(0x64738c) * 0.68f;
+                RenderSettings.reflectionIntensity = 0.22f;
+                if (mainCam != null)
+                {
+                    mainCam.clearFlags = CameraClearFlags.SolidColor;
+                    mainCam.backgroundColor = HexColor(0x354960);
+                    mainCam.farClipPlane = 800f;
+                    var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                    grade.ApplyVenuePreset("christmasEve");
+                }
+                var floorHide = GameObject.Find("MapleCourtFloor");
+                if (floorHide != null && floorHide.TryGetComponent<Renderer>(out var fr)) fr.enabled = false;
+                var apronHide = GameObject.Find("GymApronFloor");
+                if (apronHide != null && apronHide.TryGetComponent<Renderer>(out var ar)) ar.enabled = false;
+
+                customVenueRoot = new GameObject("Venue_ChristmasEve_APlus");
+                customVenueRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
+                inst.name = "ChristmasEve_APlus_Lossless";
+                // GRK-03 exclusive progressive night evolution (not FlowerCourt/Tianshan)
+                AttachProgressiveEvolution(VenuePresetKind.ChristmasEve);
+                return;
             }
 
             // Frost-dusted winter slate court
@@ -1582,6 +1853,7 @@ namespace AiBA.Presentation
 
             // 5) Gentle Christmas Eve Snowfall
             BuildSnowfallParticleSystem(customVenueRoot.transform);
+            AttachProgressiveEvolution(VenuePresetKind.ChristmasEve);
         }
 
         private void BuildRainforestVenue()
@@ -1615,7 +1887,7 @@ namespace AiBA.Presentation
                 {
                     sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
                     sun.color = HexColor(0xffc668);
-                    sun.intensity = 1.62f;
+                    sun.intensity = 1.78f; // U-COLOR-01 Web
                     sun.shadows = LightShadows.Soft;
                     sun.shadowStrength = 0.50f;
                 }
@@ -1627,8 +1899,43 @@ namespace AiBA.Presentation
                 if (fill != null)
                 {
                     fill.color = HexColor(0x8aa856);
-                    fill.intensity = 0.20f;
+                    fill.intensity = 0.12f; // U-COLOR-01 Web
                 }
+            }
+
+            // A+ Pipeline: Prefer lossless Web-extracted Prefab (230 meshes, 9,968 instances, 6,607,680 verts, 100% Gate 1+2 parity)
+            var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/rainforest/rainforest_APlus");
+            if (aPlusPrefab != null)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogColor = HexColor(0x968a5c);
+                RenderSettings.fogStartDistance = 14f;
+                RenderSettings.fogEndDistance = 84f;
+                RenderSettings.ambientSkyColor = HexColor(0xb8d4c8) * 0.85f;
+                RenderSettings.ambientEquatorColor = HexColor(0x9fb8a8) * 0.72f;
+                RenderSettings.ambientGroundColor = HexColor(0x35442b) * 0.68f;
+                RenderSettings.reflectionIntensity = 0.15f;
+                if (mainCam != null)
+                {
+                    mainCam.clearFlags = CameraClearFlags.SolidColor;
+                    mainCam.backgroundColor = HexColor(0x4b6356);
+                    mainCam.farClipPlane = 800f;
+                    var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                    grade.ApplyVenuePreset("rainforest");
+                }
+                var floorHide = GameObject.Find("MapleCourtFloor");
+                if (floorHide != null && floorHide.TryGetComponent<Renderer>(out var fr)) fr.enabled = false;
+                var apronHide = GameObject.Find("GymApronFloor");
+                if (apronHide != null && apronHide.TryGetComponent<Renderer>(out var ar)) ar.enabled = false;
+
+                customVenueRoot = new GameObject("Venue_Rainforest_APlus");
+                customVenueRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
+                inst.name = "Rainforest_APlus_Lossless";
+                // GRK-03 exclusive progressive night evolution (not FlowerCourt/Tianshan)
+                AttachProgressiveEvolution(VenuePresetKind.Rainforest);
+                return;
             }
 
             // Mossy olive-green forest floor court
@@ -1849,6 +2156,7 @@ namespace AiBA.Presentation
                     mr.receiveShadows = false;
                 }
             }
+            AttachProgressiveEvolution(VenuePresetKind.Rainforest);
         }
 
         private void BuildWalkingCastleVenue()
@@ -1882,7 +2190,7 @@ namespace AiBA.Presentation
                 {
                     sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
                     sun.color = HexColor(0xffdeb7);
-                    sun.intensity = 1.27f;
+                    sun.intensity = 1.27f; // U-COLOR-01 Web
                     sun.shadows = LightShadows.Soft;
                     sun.shadowStrength = 0.46f;
                 }
@@ -1894,8 +2202,44 @@ namespace AiBA.Presentation
                 if (fill != null)
                 {
                     fill.color = HexColor(0xa3bde3);
-                    fill.intensity = 0.18f;
+                    fill.intensity = 0.057f; // U-COLOR-01 Web camFill
                 }
+            }
+
+            // A+ Pipeline: Prefer lossless Web-extracted Prefab (528 meshes, 15,064 instances, 3,291,429 verts, 100% Gate 1+2 parity)
+            var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/walkingCastle/walkingCastle_APlus");
+            if (aPlusPrefab != null)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogColor = HexColor(0xbdb09e);
+                RenderSettings.fogStartDistance = 13f;
+                RenderSettings.fogEndDistance = 495f;
+                RenderSettings.ambientSkyColor = HexColor(0xa3bde3) * 0.56f;
+                RenderSettings.ambientEquatorColor = HexColor(0xc1d4eb) * 0.48f;
+                RenderSettings.ambientGroundColor = HexColor(0x687155) * 0.45f;
+                RenderSettings.reflectionIntensity = 0.18f;
+                if (mainCam != null)
+                {
+                    mainCam.clearFlags = CameraClearFlags.SolidColor;
+                    mainCam.backgroundColor = HexColor(0xbdb09e);
+                    mainCam.farClipPlane = 800f;
+                    var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                    grade.ApplyVenuePreset("walkingCastle");
+                }
+                var floorHide = GameObject.Find("MapleCourtFloor");
+                if (floorHide != null && floorHide.TryGetComponent<Renderer>(out var fr)) fr.enabled = false;
+                var apronHide = GameObject.Find("GymApronFloor");
+                if (apronHide != null && apronHide.TryGetComponent<Renderer>(out var ar)) ar.enabled = false;
+
+                customVenueRoot = new GameObject("Venue_WalkingCastle_APlus");
+                customVenueRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
+                inst.name = "WalkingCastle_APlus_Lossless";
+                var atmosphere = customVenueRoot.AddComponent<WalkingCastleAtmosphereController>();
+                atmosphere.AttachToVenueRoot(customVenueRoot);
+                atmosphere.StartAtmosphere();
+                return;
             }
 
             // Weathered wooden sky-ship plank deck with chalk lines
@@ -2120,7 +2464,7 @@ namespace AiBA.Presentation
                 {
                     sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
                     sun.color = HexColor(0xf4f0e0);
-                    sun.intensity = 1.05f;
+                    sun.intensity = 1.42f; // U-COLOR-01 Web
                     sun.shadows = LightShadows.Soft;
                     sun.shadowStrength = 0.40f;
                 }
@@ -2132,8 +2476,46 @@ namespace AiBA.Presentation
                 if (fill != null)
                 {
                     fill.color = HexColor(0x9ab8cc);
-                    fill.intensity = 0.24f;
+                    fill.intensity = 0.14f; // U-COLOR-01 Web camFill
                 }
+            }
+
+            // A+ Pipeline: Prefer lossless Web-extracted Prefab (431 meshes, 16,458 instances, 1,120,923 verts, 100% Gate 1+2 parity)
+            var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/flowerCourt/flowerCourt_APlus");
+            if (aPlusPrefab != null)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogColor = HexColor(0x879eab);
+                RenderSettings.fogStartDistance = 24f;
+                RenderSettings.fogEndDistance = 195f;
+                RenderSettings.ambientSkyColor = HexColor(0xb8ddf5) * 1.15f;
+                RenderSettings.ambientEquatorColor = HexColor(0x9ab0a8) * 1.05f;
+                RenderSettings.ambientGroundColor = HexColor(0x5c7838) * 1.05f;
+                RenderSettings.reflectionIntensity = 0.25f;
+                if (mainCam != null)
+                {
+                    mainCam.clearFlags = CameraClearFlags.SolidColor;
+                    mainCam.backgroundColor = HexColor(0x8cbacb);
+                    mainCam.farClipPlane = 800f;
+                    var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                    grade.ApplyVenuePreset("flowerCourt");
+                }
+                var floorHide = GameObject.Find("MapleCourtFloor");
+                if (floorHide != null && floorHide.TryGetComponent<Renderer>(out var fr)) fr.enabled = false;
+                var apronHide = GameObject.Find("GymApronFloor");
+                if (apronHide != null && apronHide.TryGetComponent<Renderer>(out var ar)) ar.enabled = false;
+
+                customVenueRoot = new GameObject("Venue_FlowerCourt_APlus");
+                customVenueRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
+                inst.name = "FlowerCourt_APlus_Lossless";
+                // Sole Tianshan runtime system: Grok GRK-01 (TianshanWeatherController + TianshanBloomAndDandelionController)
+                var weatherCtrl = customVenueRoot.AddComponent<TianshanWeatherController>();
+                weatherCtrl.AttachToVenueRoot(inst);
+                var bloomCtrl = customVenueRoot.AddComponent<TianshanBloomAndDandelionController>();
+                bloomCtrl.AttachToVenueRoot(inst);
+                return;
             }
 
             // Lush alpine grass court with chalk markings
@@ -3602,7 +3984,7 @@ namespace AiBA.Presentation
                 {
                     sun.transform.rotation = Quaternion.LookRotation(-sunPos.normalized, Vector3.up);
                     sun.color = HexColor(0xfffef8);
-                    sun.intensity = 1.95f;
+                    sun.intensity = 2.02f; // U-COLOR-01 Web
                     sun.shadows = LightShadows.Hard;
                     sun.shadowStrength = 0.78f;
                 }
@@ -3614,7 +3996,7 @@ namespace AiBA.Presentation
                 if (fill != null)
                 {
                     fill.color = HexColor(0x6890d2);
-                    fill.intensity = 0.12f;
+                    fill.intensity = 0.08f; // U-COLOR-01 Web camFill
                 }
             }
 
@@ -3645,8 +4027,15 @@ namespace AiBA.Presentation
             var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/lunarCrater/lunarCrater_APlus");
             if (aPlusPrefab != null)
             {
+                if (mainCam != null)
+                {
+                    var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                    grade.ApplyVenuePreset("lunarCrater");
+                }
                 var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
                 inst.name = "LunarCrater_APlus_Lossless";
+                // GRK-03 exclusive progressive eclipse evolution (not FlowerCourt/Tianshan)
+                AttachProgressiveEvolution(VenuePresetKind.LunarCrater);
                 return;
             }
 
@@ -3861,6 +4250,7 @@ namespace AiBA.Presentation
                     }
                 }
             }
+            AttachProgressiveEvolution(VenuePresetKind.LunarCrater);
         }
 
         private void BuildLunarCraterRimTerrain(Transform parent)
@@ -4211,6 +4601,7 @@ namespace AiBA.Presentation
             Material boatWhite = MakeMat(Color.white, 0.1f, 0.35f);
             CreateBox(customVenueRoot.transform, "Speedboat1", new Vector3(9.5f, -0.95f, -38f), new Vector3(3.2f, 0.45f, 0.95f), boatWhite);
             CreateBox(customVenueRoot.transform, "Speedboat2", new Vector3(-11.2f, -0.95f, -44f), new Vector3(3.0f, 0.42f, 0.90f), boatWhite);
+            AttachProgressiveEvolution(VenuePresetKind.BeachSunset);
         }
 
         private void BuildCatenaryCable(Transform parent, string name, Vector3 a, Vector3 b, float sag, float radius, Material mat)
@@ -4269,6 +4660,28 @@ namespace AiBA.Presentation
                 if (indoorShellObjects[i] != null)
                     indoorShellObjects[i].SetActive(active);
             }
+        }
+
+
+        /// <summary>
+        /// GRK-03 · Wire progressive evolution onto Rainforest / ChristmasEve / LunarCrater / BeachSunset only.
+        /// FlowerCourt (Tianshan) stays on GRK-01 weather/bloom controllers — never attach here (PIT-04).
+        /// Controllers live on customVenueRoot and are destroyed with ClearCustomVenue on switch.
+        /// </summary>
+        private void AttachProgressiveEvolution(VenuePresetKind kind)
+        {
+            if (customVenueRoot == null) return;
+            if (kind != VenuePresetKind.Rainforest
+                && kind != VenuePresetKind.ChristmasEve
+                && kind != VenuePresetKind.LunarCrater
+                && kind != VenuePresetKind.BeachSunset)
+            {
+                return;
+            }
+
+            var ctrl = customVenueRoot.GetComponent<ProgressiveVenuesEvolutionController>()
+                       ?? customVenueRoot.AddComponent<ProgressiveVenuesEvolutionController>();
+            ctrl.AttachToVenue(kind, customVenueRoot);
         }
 
         private void ClearCustomVenue()

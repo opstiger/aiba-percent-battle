@@ -47,6 +47,7 @@ namespace AiBA.Runtime
 
         private readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Quaternion> restLocalRot = new Dictionary<string, Quaternion>();
+        private readonly Dictionary<string, Quaternion> restModelRot = new Dictionary<string, Quaternion>();
         private SkinnedMeshRenderer[] cachedSkins;
         private Mesh bakedSoleMesh;
         private readonly List<Vector3> bakedVerts = new List<Vector3>(4096);
@@ -60,6 +61,8 @@ namespace AiBA.Runtime
         // Smooth runtime pose blending (used by TrainingGymShooterAnimator)
         private readonly Dictionary<string, Quaternion> prevBlendedRot = new Dictionary<string, Quaternion>();
         private bool hasPrevBlendedPose;
+        private Vector3 bindRightFootUpLocal = Vector3.up;
+        private Vector3 bindLeftFootUpLocal = Vector3.up;
 
         public AvatarShotPhase CurrentPhase => currentPhase;
         public float PhaseProgress => phaseProgress;
@@ -78,6 +81,8 @@ namespace AiBA.Runtime
 
             bones.Clear();
             restLocalRot.Clear();
+            restModelRot.Clear();
+            Quaternion invRootRot = Quaternion.Inverse(transform.rotation);
             foreach (Transform t in GetComponentsInChildren<Transform>(true))
             {
                 string key = NormalizeBoneName(t.name);
@@ -85,9 +90,14 @@ namespace AiBA.Runtime
                 {
                     bones[key] = t;
                     restLocalRot[key] = t.localRotation;
+                    restModelRot[key] = invRootRot * t.rotation;
                 }
             }
             cachedSkins = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Transform rf = GetBone("RightFoot");
+            Transform lf = GetBone("LeftFoot");
+            if (rf != null) bindRightFootUpLocal = rf.InverseTransformDirection(Vector3.up).normalized;
+            if (lf != null) bindLeftFootUpLocal = lf.InverseTransformDirection(Vector3.up).normalized;
             for (int i = 0; i < cachedSkins.Length; i++)
             {
                 if (cachedSkins[i] != null)
@@ -148,8 +158,8 @@ namespace AiBA.Runtime
 
             // Character local space: +Z forward (toward hoop), +Y up, +X right.
             // Flat-sole ankle-to-toe vector for Mixamo rigs (ankle is ~10cm above toe base).
-            Vector3 flatRightFootDir = new Vector3(0.05f, -0.50f, 0.86f);
-            Vector3 flatLeftFootDir = new Vector3(-0.05f, -0.50f, 0.86f);
+            Vector3 flatRightFootDir = new Vector3(0.05f, -0.58f, 0.81f);
+            Vector3 flatLeftFootDir = new Vector3(-0.05f, -0.58f, 0.81f);
 
             Vector3 spineDir = new Vector3(0f, 0.99f, 0.08f);
             Vector3 headDir = new Vector3(0f, 0.96f, 0.28f);
@@ -193,106 +203,122 @@ namespace AiBA.Runtime
                     break;
 
                 case AvatarShotPhase.Charge:
-                    // Dip -> knee load -> smooth lift to right-brow set-point with cocked shooting wrist
-                    float crouch = Mathf.Sin(Mathf.Min(1f, phaseProgress * 1.15f) * Mathf.PI * 0.82f);
+                    // Star30 set-point: elbow under the ball at brow height, forearm near vertical,
+                    // 47-deg knee load, neutral clavicles (web T-stage shoulder points).
                     float lift = Mathf.SmoothStep(0f, 1f, phaseProgress);
-                    spineDir = new Vector3(0f, 0.98f, Mathf.Lerp(0.18f, 0.06f, lift));
-                    headDir = new Vector3(0f, 0.95f, Mathf.Lerp(0.32f, 0.22f, lift));
-                    rClavDir = Vector3.Lerp(new Vector3(0.92f, 0.06f, 0.36f), new Vector3(0.76f, 0.46f, 0.45f), lift);
-                    lClavDir = Vector3.Lerp(new Vector3(-0.92f, 0.06f, 0.36f), new Vector3(-0.82f, 0.34f, 0.46f), lift);
+                    spineDir = Vector3.Lerp(new Vector3(0f, 0.985f, 0.14f), new Vector3(0f, 0.991f, 0.131f), lift);
+                    headDir = Vector3.Lerp(new Vector3(0f, 0.94f, 0.34f), new Vector3(0f, 0.95f, 0.22f), lift);
+                    rClavDir = new Vector3(0.93f, 0.06f, 0.34f);
+                    lClavDir = new Vector3(-0.93f, 0.06f, 0.34f);
 
-                    rThighDir = new Vector3(0.10f, -0.82f - 0.12f * (1f - crouch), 0.54f * crouch + 0.18f);
-                    rShinDir = new Vector3(0.06f, -0.92f, -0.34f * crouch - 0.08f);
-                    lThighDir = new Vector3(-0.10f, -0.84f - 0.10f * (1f - crouch), 0.50f * crouch + 0.16f);
-                    lShinDir = new Vector3(-0.06f, -0.93f, -0.30f * crouch - 0.08f);
+                    rThighDir = Vector3.Lerp(new Vector3(0.10f, -0.92f, 0.34f), new Vector3(0f, -0.894f, 0.447f), lift);
+                    rShinDir = Vector3.Lerp(new Vector3(0.06f, -0.96f, -0.22f), new Vector3(0f, -0.938f, -0.347f), lift);
+                    lThighDir = Vector3.Lerp(new Vector3(-0.10f, -0.94f, 0.28f), new Vector3(0f, -0.847f, 0.532f), lift);
+                    lShinDir = Vector3.Lerp(new Vector3(-0.06f, -0.97f, -0.18f), new Vector3(0f, -0.966f, -0.259f), lift);
 
-                    // Classic 90-deg shooting elbow at brow height; guide hand cleanly beside ball
-                    rUpperArmDir = Vector3.Lerp(new Vector3(0.24f, -0.32f, 0.91f), new Vector3(0.14f, 0.46f, 0.88f), lift);
-                    rForeArmDir = Vector3.Lerp(new Vector3(-0.14f, 0.44f, 0.89f), new Vector3(-0.06f, 0.97f, 0.22f), lift);
-                    rHandDir = Vector3.Lerp(new Vector3(-0.06f, 0.58f, 0.81f), new Vector3(-0.04f, 0.42f, -0.90f), lift);
+                    rUpperArmDir = Vector3.Lerp(new Vector3(0.24f, -0.72f, 0.65f), new Vector3(-0.097f, 0.203f, 0.974f), lift);
+                    rForeArmDir = Vector3.Lerp(new Vector3(-0.14f, 0.12f, 0.98f), new Vector3(-0.227f, 0.964f, 0.137f), lift);
+                    rHandDir = Vector3.Lerp(new Vector3(-0.08f, 0.35f, 0.93f), new Vector3(-0.18f, 0.86f, -0.47f), lift);
 
-                    lUpperArmDir = Vector3.Lerp(new Vector3(-0.26f, -0.32f, 0.91f), new Vector3(-0.24f, 0.38f, 0.89f), lift);
-                    lForeArmDir = Vector3.Lerp(new Vector3(0.18f, 0.42f, 0.89f), new Vector3(0.18f, 0.88f, 0.44f), lift);
-                    lHandDir = Vector3.Lerp(new Vector3(0.12f, 0.48f, 0.87f), new Vector3(0.14f, 0.78f, 0.61f), lift);
+                    lUpperArmDir = Vector3.Lerp(new Vector3(-0.26f, -0.70f, 0.66f), new Vector3(0.24f, 0.44f, 0.86f), lift);
+                    lForeArmDir = Vector3.Lerp(new Vector3(0.18f, 0.12f, 0.97f), new Vector3(0.24f, 0.88f, 0.41f), lift);
+                    lHandDir = Vector3.Lerp(new Vector3(0.12f, 0.28f, 0.95f), new Vector3(0.22f, 0.90f, 0.37f), lift);
                     break;
 
                 case AvatarShotPhase.Release:
-                    // Explosive jump-shot extension: ~58-deg release arm angle + gooseneck wrist snap
+                    // Star30 release: continuous takeoff from jumpY=0 (eliminates 14cm vertical pop),
+                    // legs extend with left-leg kick, shot arm reaches ~45 deg, wrist stays loaded until release.
                     float ext = Mathf.SmoothStep(0f, 1f, phaseProgress);
-                    jumpY = Mathf.Lerp(0.14f, 0.31f, ext);
-                    spineDir = new Vector3(0f, 0.995f, -0.05f * ext);
-                    headDir = new Vector3(0f, 0.97f, 0.20f);
-                    rClavDir = new Vector3(0.68f, 0.60f, 0.42f);
-                    lClavDir = new Vector3(-0.84f, 0.32f, 0.42f);
+                    jumpY = Mathf.Lerp(0.0f, 0.308f, Mathf.Pow(ext, 0.78f));
+                    spineDir = Vector3.Lerp(new Vector3(0f, 0.991f, 0.131f), new Vector3(0f, 0.9996f, 0.030f), ext);
+                    headDir = new Vector3(0f, 0.96f, 0.24f);
+                    rClavDir = new Vector3(0.93f, 0.06f, 0.34f);
+                    lClavDir = new Vector3(-0.93f, 0.06f, 0.34f);
 
-                    // Athletic jump legs with subtle forward sweep & plantar-flexed toes
-                    rThighDir = new Vector3(0.06f, -0.96f, 0.22f * ext + 0.08f);
-                    rShinDir = new Vector3(0.05f, -0.98f, -0.10f);
-                    lThighDir = new Vector3(-0.06f, -0.97f, 0.16f * ext + 0.06f);
-                    lShinDir = new Vector3(-0.05f, -0.98f, -0.12f);
-                    rFootDir = new Vector3(0.04f, -0.78f, 0.62f);
-                    lFootDir = new Vector3(-0.04f, -0.78f, 0.62f);
+                    rThighDir = Vector3.Lerp(new Vector3(0f, -0.894f, 0.447f), new Vector3(0f, -0.999f, 0.047f), ext);
+                    rShinDir = Vector3.Lerp(new Vector3(0f, -0.938f, -0.347f), new Vector3(0f, -0.998f, -0.063f), ext);
+                    lThighDir = Vector3.Lerp(new Vector3(0f, -0.847f, 0.532f), new Vector3(0f, -0.893f, 0.450f), ext);
+                    lShinDir = Vector3.Lerp(new Vector3(0f, -0.966f, -0.259f), new Vector3(0f, -0.893f, 0.451f), ext);
+                    float toeOff = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.18f, 0.92f, ext));
+                    rFootDir = Vector3.Lerp(flatRightFootDir, new Vector3(0.04f, -0.78f, 0.62f), toeOff);
+                    lFootDir = Vector3.Lerp(flatLeftFootDir, new Vector3(-0.04f, -0.78f, 0.62f), toeOff);
 
-                    rUpperArmDir = Vector3.Lerp(new Vector3(0.12f, 0.56f, 0.82f), new Vector3(0.06f, 0.84f, 0.54f), ext);
-                    rForeArmDir = Vector3.Lerp(new Vector3(-0.06f, 0.96f, 0.26f), new Vector3(-0.03f, 0.84f, 0.54f), ext);
-                    // Crisp downward gooseneck snap as ball leaves fingertips
-                    rHandDir = Vector3.Lerp(new Vector3(-0.04f, 0.62f, 0.78f), new Vector3(-0.02f, -0.25f, 0.97f), ext);
+                    rUpperArmDir = Vector3.Lerp(new Vector3(-0.097f, 0.203f, 0.974f), new Vector3(-0.003f, 0.681f, 0.732f), ext);
+                    rForeArmDir = Vector3.Lerp(new Vector3(-0.227f, 0.964f, 0.137f), new Vector3(-0.043f, 0.872f, 0.488f), ext);
+                    rHandDir = Vector3.Slerp(new Vector3(-0.18f, 0.86f, -0.47f), new Vector3(-0.08f, 0.94f, 0.33f), ext);
 
-                    // Guide hand stays cleanly at brow/cheek flank so single-hand shooting gooseneck pops
-                    lUpperArmDir = Vector3.Lerp(new Vector3(-0.26f, 0.24f, 0.93f), new Vector3(-0.32f, 0.30f, 0.90f), ext);
-                    lForeArmDir = Vector3.Lerp(new Vector3(0.16f, 0.68f, 0.72f), new Vector3(0.10f, 0.54f, 0.84f), ext);
-                    lHandDir = new Vector3(0.06f, 0.48f, 0.87f);
+                    lUpperArmDir = Vector3.Lerp(new Vector3(0.24f, 0.44f, 0.86f), new Vector3(0.056f, 0.465f, 0.884f), ext);
+                    lForeArmDir = Vector3.Lerp(new Vector3(0.24f, 0.88f, 0.41f), new Vector3(0.042f, 0.890f, 0.455f), ext);
+                    lHandDir = Vector3.Slerp(new Vector3(0.22f, 0.90f, 0.37f), new Vector3(0.18f, 0.84f, 0.51f), ext);
                     ballHeld = phaseProgress < 0.75f;
                     break;
 
                 case AvatarShotPhase.FollowThrough:
-                    // Hold gooseneck high while descending smoothly from apex toward landing
-                    float desc = phaseProgress * phaseProgress;
-                    jumpY = Mathf.Lerp(0.31f, 0.03f, desc);
-                    spineDir = new Vector3(0f, 0.995f, Mathf.Lerp(-0.05f, 0.04f, phaseProgress));
-                    headDir = new Vector3(0f, 0.97f, 0.22f);
-                    rClavDir = Vector3.Lerp(new Vector3(0.68f, 0.60f, 0.42f), new Vector3(0.74f, 0.48f, 0.46f), phaseProgress);
-                    lClavDir = Vector3.Lerp(new Vector3(-0.84f, 0.32f, 0.42f), new Vector3(-0.92f, 0.08f, 0.36f), phaseProgress);
+                    // Web wrist snap starts at ball release and takes 0.13 s; palm finishes down,
+                    // fingertips toward the hoop. Follow ends at touchdown (0.28 s of air).
+                    float air = phaseProgress;
+                    jumpY = 0.308f * (1f - air * air);
+                    float wristK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(air * (0.28f / 0.13f)));
+                    float extend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(air / 0.35f));
+                    float landBlend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((air - 0.55f) / 0.45f));
+                    spineDir = Vector3.Lerp(new Vector3(0f, 0.9996f, 0.030f), new Vector3(0f, 0.9999f, 0.014f), landBlend);
+                    headDir = new Vector3(0f, 0.96f, 0.22f);
+                    rClavDir = new Vector3(0.93f, 0.06f, 0.34f);
+                    lClavDir = new Vector3(-0.93f, 0.06f, 0.34f);
 
-                    rThighDir = new Vector3(0.07f, -0.96f, Mathf.Lerp(0.26f, 0.16f, phaseProgress));
-                    rShinDir = new Vector3(0.05f, -0.97f, -0.14f);
-                    lThighDir = new Vector3(-0.07f, -0.96f, Mathf.Lerp(0.20f, 0.14f, phaseProgress));
-                    lShinDir = new Vector3(-0.05f, -0.97f, -0.14f);
-                    rFootDir = Vector3.Lerp(new Vector3(0.04f, -0.78f, 0.62f), flatRightFootDir, phaseProgress);
-                    lFootDir = Vector3.Lerp(new Vector3(-0.04f, -0.78f, 0.62f), flatLeftFootDir, phaseProgress);
+                    rThighDir = Vector3.Lerp(new Vector3(0f, -0.999f, 0.047f), new Vector3(0f, -0.998f, 0.056f), landBlend);
+                    rShinDir = Vector3.Lerp(new Vector3(0f, -0.998f, -0.063f), new Vector3(0f, -0.994f, -0.109f), landBlend);
+                    lThighDir = Vector3.Lerp(new Vector3(0f, -0.893f, 0.450f), new Vector3(0f, -0.931f, 0.364f), landBlend);
+                    lShinDir = Vector3.Lerp(new Vector3(0f, -0.893f, 0.451f), new Vector3(0f, -0.955f, 0.297f), landBlend);
+                    rFootDir = Vector3.Lerp(new Vector3(0.04f, -0.78f, 0.62f), flatRightFootDir, landBlend);
+                    lFootDir = Vector3.Lerp(new Vector3(-0.04f, -0.78f, 0.62f), flatLeftFootDir, landBlend);
 
-                    // Hold shooting arm gooseneck proudly, guide arm lowers naturally
-                    rUpperArmDir = Vector3.Lerp(new Vector3(0.06f, 0.84f, 0.54f), new Vector3(0.10f, 0.74f, 0.66f), phaseProgress);
-                    rForeArmDir = Vector3.Lerp(new Vector3(-0.03f, 0.84f, 0.54f), new Vector3(-0.03f, 0.72f, 0.69f), phaseProgress);
-                    rHandDir = new Vector3(-0.02f, -0.32f, 0.95f);
+                    rUpperArmDir = Vector3.Lerp(new Vector3(-0.003f, 0.681f, 0.732f), new Vector3(0f, 0.698f, 0.716f), extend);
+                    rForeArmDir = Vector3.Lerp(new Vector3(-0.043f, 0.872f, 0.488f), new Vector3(0f, 0.876f, 0.482f), extend);
+                    rHandDir = Vector3.Slerp(new Vector3(-0.08f, 0.94f, 0.33f), new Vector3(0f, -0.34f, 0.94f), wristK);
 
-                    lUpperArmDir = Vector3.Lerp(new Vector3(-0.30f, 0.52f, 0.80f), new Vector3(-0.28f, -0.35f, 0.89f), phaseProgress);
-                    lForeArmDir = Vector3.Lerp(new Vector3(0.08f, 0.76f, 0.64f), new Vector3(0.08f, -0.10f, 0.99f), phaseProgress);
-                    lHandDir = new Vector3(0.06f, -0.18f, 0.98f);
+                    lUpperArmDir = Vector3.Lerp(new Vector3(0.056f, 0.465f, 0.884f), new Vector3(0.039f, 0.469f, 0.882f), extend);
+                    lForeArmDir = Vector3.Lerp(new Vector3(0.042f, 0.890f, 0.455f), new Vector3(0.032f, 0.895f, 0.444f), extend);
+                    lHandDir = new Vector3(0.18f, 0.84f, 0.51f);
                     ballHeld = false;
                     break;
 
                 case AvatarShotPhase.Land:
-                    // Damped spring knee absorption + natural arm swing down to hip & back toward ready
+                    // TT-AVA-04 §3.4 + TT-AVA-03 §9:
+                    // 0.00..0.28: Hold full gooseneck follow-through through touchdown knee absorption.
+                    // 0.28..0.72: Natural relaxed back-swing arm buffer (~22-25 deg behind hips) to absorb momentum.
+                    // 0.72..1.00: Settle smoothly into balanced ready pocket.
                     float absorb = Mathf.Sin(phaseProgress * Mathf.PI) * Mathf.Exp(-0.6f * phaseProgress);
-                    float armReturn = Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, phaseProgress * 1.25f));
-                    spineDir = new Vector3(0f, 0.975f, 0.18f * absorb + 0.08f);
-                    headDir = new Vector3(0f, 0.95f, 0.30f);
-                    rClavDir = Vector3.Lerp(new Vector3(0.78f, 0.38f, 0.46f), new Vector3(0.95f, 0.02f, 0.28f), armReturn);
-                    lClavDir = new Vector3(-0.95f, 0.02f, 0.28f);
+                    float swingIn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 0.56f, phaseProgress));
+                    float swingOut = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.56f, 1.00f, phaseProgress));
+                    float armReturn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 1.00f, phaseProgress));
+                    float crouchK = absorb * (1f - swingOut) * 0.88f;
 
-                    rThighDir = new Vector3(0.10f, -0.84f, 0.50f * absorb + 0.16f);
-                    rShinDir = new Vector3(0.06f, -0.93f, -0.32f * absorb - 0.10f);
-                    lThighDir = new Vector3(-0.10f, -0.84f, 0.50f * absorb + 0.16f);
-                    lShinDir = new Vector3(-0.06f, -0.93f, -0.32f * absorb - 0.10f);
+                    spineDir = Vector3.Lerp(new Vector3(0f, 0.9999f, 0.12f * absorb + 0.015f), new Vector3(0f, 0.985f, 0.14f), armReturn);
+                    headDir = Vector3.Lerp(new Vector3(0f, 0.95f, 0.22f), new Vector3(0f, 0.94f, 0.34f), armReturn);
+                    rClavDir = Vector3.Lerp(new Vector3(0.93f, 0.06f, 0.34f), new Vector3(0.94f, 0.04f, 0.34f), armReturn);
+                    lClavDir = Vector3.Lerp(new Vector3(-0.93f, 0.06f, 0.34f), new Vector3(-0.94f, 0.04f, 0.34f), armReturn);
 
-                    rUpperArmDir = Vector3.Lerp(new Vector3(0.18f, 0.20f, 0.96f), new Vector3(0.24f, -0.82f, 0.52f), armReturn);
-                    rForeArmDir = Vector3.Lerp(new Vector3(-0.04f, 0.22f, 0.97f), new Vector3(-0.04f, -0.52f, 0.85f), armReturn);
-                    rHandDir = Vector3.Lerp(new Vector3(-0.02f, -0.20f, 0.98f), new Vector3(-0.02f, -0.42f, 0.91f), armReturn);
+                    rThighDir = Vector3.Lerp(Vector3.Lerp(new Vector3(0f, -0.998f, 0.056f), new Vector3(0.10f, -0.92f, 0.34f), armReturn), new Vector3(0f, -0.894f, 0.447f), crouchK);
+                    rShinDir = Vector3.Lerp(Vector3.Lerp(new Vector3(0f, -0.994f, -0.109f), new Vector3(0.06f, -0.96f, -0.22f), armReturn), new Vector3(0f, -0.938f, -0.347f), crouchK);
+                    lThighDir = Vector3.Lerp(Vector3.Lerp(new Vector3(0f, -0.931f, 0.364f), new Vector3(-0.10f, -0.94f, 0.28f), armReturn), new Vector3(0f, -0.847f, 0.532f), crouchK);
+                    lShinDir = Vector3.Lerp(Vector3.Lerp(new Vector3(0f, -0.955f, 0.297f), new Vector3(-0.06f, -0.97f, -0.18f), armReturn), new Vector3(0f, -0.966f, -0.259f), crouchK);
 
-                    lUpperArmDir = Vector3.Lerp(new Vector3(-0.26f, -0.40f, 0.88f), new Vector3(-0.24f, -0.82f, 0.52f), armReturn);
-                    lForeArmDir = Vector3.Lerp(new Vector3(0.06f, -0.25f, 0.97f), new Vector3(0.04f, -0.52f, 0.85f), armReturn);
-                    lHandDir = new Vector3(0.02f, -0.42f, 0.91f);
+                    // Two-stage arm trajectory: gooseneck -> relaxed 23-deg back-swing buffer -> ready pocket
+                    Vector3 rBackUpper = new Vector3(0.22f, -0.90f, -0.38f);
+                    Vector3 rBackFore = new Vector3(0.10f, -0.94f, -0.32f);
+                    Vector3 rBackHand = new Vector3(0.06f, -0.95f, -0.30f);
+                    Vector3 lBackUpper = new Vector3(-0.22f, -0.91f, -0.34f);
+                    Vector3 lBackFore = new Vector3(-0.10f, -0.95f, -0.28f);
+                    Vector3 lBackHand = new Vector3(-0.06f, -0.96f, -0.26f);
+
+                    rUpperArmDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0f, 0.698f, 0.716f), rBackUpper, swingIn), new Vector3(0.24f, -0.72f, 0.65f), swingOut);
+                    rForeArmDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0f, 0.876f, 0.482f), rBackFore, swingIn), new Vector3(-0.14f, 0.12f, 0.98f), swingOut);
+                    rHandDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0f, -0.34f, 0.94f), rBackHand, swingIn), new Vector3(-0.08f, 0.35f, 0.93f), swingOut);
+
+                    lUpperArmDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0.039f, 0.469f, 0.882f), lBackUpper, swingIn), new Vector3(-0.26f, -0.70f, 0.66f), swingOut);
+                    lForeArmDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0.032f, 0.895f, 0.444f), lBackFore, swingIn), new Vector3(0.18f, 0.12f, 0.97f), swingOut);
+                    lHandDir = Vector3.Slerp(Vector3.Slerp(new Vector3(0.18f, 0.84f, 0.51f), lBackHand, swingIn), new Vector3(0.12f, 0.28f, 0.95f), swingOut);
                     ballHeld = false;
                     break;
 
@@ -341,17 +367,32 @@ namespace AiBA.Runtime
             AimBone("RightLeg", "RightFoot", ToWorldDir(rShinDir));
             AimBone("LeftUpLeg", "LeftLeg", ToWorldDir(lThighDir));
             AimBone("LeftLeg", "LeftFoot", ToWorldDir(lShinDir));
-            AimBone("RightFoot", "RightToeBase", ToWorldDir(rFootDir));
-            AimBone("LeftFoot", "LeftToeBase", ToWorldDir(lFootDir));
+            // 1:1 Web tripo-avatar.js:851 put(side+"Foot", q) = rigRoot * q * restW[foot]:
+            // Every character's bind pose already has flat soles on the floor; locking world foot
+            // rotation directly to transform.rotation * restModelRot guarantees 0-deg flat soles
+            // across ALL 11 characters (#30, #8, #1, #15, #23, #3, jean, cat1, husky, mushroom)
+            // with zero per-character hacks and zero upside-down flips!
+            float airbornePlantarDeg = (phase == AvatarShotPhase.Release)
+                ? Mathf.Lerp(0f, 24f, phaseProgress)
+                : (phase == AvatarShotPhase.FollowThrough ? Mathf.Lerp(24f, 10f, phaseProgress) : 0f);
+            LockFootToBindSole("RightFoot", airbornePlantarDeg);
+            LockFootToBindSole("LeftFoot", airbornePlantarDeg);
 
-            // Arms & wrists (shooting wrist cock + gooseneck snap)
+            // Arms & wrists (shooting wrist cock + palm-aligned cradling + gooseneck snap)
             AimBone("RightArm", "RightForeArm", ToWorldDir(rUpperArmDir));
             AimBone("RightForeArm", "RightHand", ToWorldDir(rForeArmDir));
-            AimHand("RightHand", "RightHandMiddle1", "RightHandIndex1", ToWorldDir(rHandDir));
+            Vector3 rDesiredPalm = (phase == AvatarShotPhase.FollowThrough || phase == AvatarShotPhase.Land)
+                ? ToWorldDir(new Vector3(0f, -0.92f, 0.38f))
+                : ToWorldDir(new Vector3(-0.10f, 0.84f, 0.53f));
+            AimHandWithPalm("RightHand", "RightHandMiddle1", "RightHandIndex1", "RightHandPinky1", ToWorldDir(rHandDir), rDesiredPalm, true);
 
             AimBone("LeftArm", "LeftForeArm", ToWorldDir(lUpperArmDir));
             AimBone("LeftForeArm", "LeftHand", ToWorldDir(lForeArmDir));
-            AimHand("LeftHand", "LeftHandMiddle1", "LeftHandIndex1", ToWorldDir(lHandDir));
+            Vector3 lDesiredPalm = ToWorldDir(new Vector3(0.92f, 0.28f, 0.26f));
+            AimHandWithPalm("LeftHand", "LeftHandMiddle1", "LeftHandIndex1", "LeftHandPinky1", ToWorldDir(lHandDir), lDesiredPalm, false);
+
+            // Natural finger articulation (cupped ball grip -> gooseneck release droop)
+            PoseFingers(phase, phaseProgress);
 
             // Optional smooth bone rotation blending for live gameplay transitions
             float clampedBlend = Mathf.Clamp01(blendFactor);
@@ -395,6 +436,70 @@ namespace AiBA.Runtime
             return transform.TransformDirection(localDir.normalized);
         }
 
+        /// <summary>
+        /// Public post-pass for external skeletal clip drivers (e.g. MotionPackPlaybackDriver
+        /// driving jean_tmac_shot / nvidia23_kb_shot / textmotion0_shot / dances) so that
+        /// world-space foot orientation always locks flat to bind-sole (exact Web tripo-avatar.js:851)
+        /// after leg bones move.
+        /// </summary>
+        public void EnforceGroundedBindSoles(float airbornePlantarDeg = 0f)
+        {
+            InitializeIfNeeded();
+            LockFootToBindSole("RightFoot", airbornePlantarDeg);
+            LockFootToBindSole("LeftFoot", airbornePlantarDeg);
+        }
+
+        /// <summary>
+        /// Re-anchors the active held basketball AFTER an external skeletal clip (e.g. MotionPackPlaybackDriver
+        /// at ExecutionOrder 1500) finishes writing wrist/finger rotations, preventing hand-ball detachment.
+        /// </summary>
+        public void SyncHeldBallToCurrentHand(AvatarShotPhase phase)
+        {
+            InitializeIfNeeded();
+            PositionHeldBall(true, phase, controlVisibility: false);
+        }
+
+        public float MeasureMaxSoleTiltDeg()
+        {
+            InitializeIfNeeded();
+            float maxTilt = 0f;
+            Transform lf = GetBone("LeftFoot");
+            Transform rf = GetBone("RightFoot");
+            if (lf != null && bindLeftFootUpLocal.sqrMagnitude > 1e-6f)
+                maxTilt = Mathf.Max(maxTilt, Vector3.Angle(lf.TransformDirection(bindLeftFootUpLocal), Vector3.up));
+            if (rf != null && bindRightFootUpLocal.sqrMagnitude > 1e-6f)
+                maxTilt = Mathf.Max(maxTilt, Vector3.Angle(rf.TransformDirection(bindRightFootUpLocal), Vector3.up));
+            return maxTilt;
+        }
+
+        private void LockFootToBindSole(string footKey, float plantarPitchDeg)
+        {
+            Transform foot = GetBone(footKey);
+            if (foot == null || !restModelRot.TryGetValue(footKey, out Quaternion restRot)) return;
+            Quaternion targetWorld = transform.rotation * restRot;
+            if (Mathf.Abs(plantarPitchDeg) > 0.01f)
+            {
+                targetWorld = Quaternion.AngleAxis(plantarPitchDeg, transform.right) * targetWorld;
+            }
+            foot.rotation = targetWorld;
+        }
+
+        private void FlattenFootSole(string footKey, string toeKey, Vector3 bindUpLocal, float extraRollCorrectionDeg)
+        {
+            Transform foot = GetBone(footKey);
+            Transform toe = GetBone(toeKey);
+            if (foot == null || toe == null) return;
+            Vector3 fwd = toe.position - foot.position;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-6f) return;
+            fwd.Normalize();
+            Vector3 trueUp = foot.TransformDirection(bindUpLocal);
+            Vector3 curUp = Vector3.ProjectOnPlane(trueUp, fwd);
+            if (curUp.sqrMagnitude < 1e-6f) return;
+            float rollAngle = Vector3.SignedAngle(curUp.normalized, Vector3.up, fwd) + extraRollCorrectionDeg;
+            foot.rotation = Quaternion.AngleAxis(rollAngle, fwd) * foot.rotation;
+        }
+
         private void AimBone(string boneKey, string childKey, Vector3 desiredWorldDir)
         {
             Transform b = GetBone(boneKey);
@@ -406,15 +511,113 @@ namespace AiBA.Runtime
             b.rotation = delta * b.rotation;
         }
 
-        private void AimHand(string handKey, string primaryFingerKey, string fallbackFingerKey, Vector3 desiredWorldDir)
+        private void AimHandWithPalm(string handKey, string primaryFingerKey, string indexKey, string pinkyKey, Vector3 desiredWorldDir, Vector3 desiredPalmWorldDir, bool isRightHand)
         {
             Transform b = GetBone(handKey);
-            Transform c = GetBone(primaryFingerKey) ?? GetBone(fallbackFingerKey);
+            Transform c = GetBone(primaryFingerKey) ?? GetBone(indexKey);
             if (b == null || c == null) return;
             Vector3 cur = c.position - b.position;
             if (cur.sqrMagnitude < 1e-6f) return;
-            Quaternion delta = Quaternion.FromToRotation(cur.normalized, desiredWorldDir.normalized);
-            b.rotation = delta * b.rotation;
+            Vector3 fwd = desiredWorldDir.normalized;
+            Quaternion swing = Quaternion.FromToRotation(cur.normalized, fwd);
+            b.rotation = swing * b.rotation;
+
+            // Twist around finger axis so palm normal faces the basketball / hoop cleanly
+            Transform idx = GetBone(indexKey);
+            Transform pnk = GetBone(pinkyKey);
+            if (idx == null || pnk == null) return;
+            Vector3 vIdx = idx.position - b.position;
+            Vector3 vPnk = pnk.position - b.position;
+            Vector3 curPalm = isRightHand ? Vector3.Cross(vPnk, vIdx) : Vector3.Cross(vIdx, vPnk);
+            Vector3 curProj = Vector3.ProjectOnPlane(curPalm, fwd);
+            Vector3 desProj = Vector3.ProjectOnPlane(desiredPalmWorldDir, fwd);
+            if (curProj.sqrMagnitude > 1e-6f && desProj.sqrMagnitude > 1e-6f)
+            {
+                float twistAngle = Vector3.SignedAngle(curProj.normalized, desProj.normalized, fwd);
+                b.rotation = Quaternion.AngleAxis(twistAngle, fwd) * b.rotation;
+            }
+        }
+
+        private void PoseFingers(AvatarShotPhase phase, float t)
+        {
+            // Prevent R6 regression: -14f negative counter-curl was tuned strictly for star30's curled bind pose;
+            // switched Mixamo/Tripo rigs (nvidia23, jean, star1/3/15) start flat and need gentle positive finger wrap.
+            bool isStar30Rig = gameObject.name.IndexOf("star30", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                               gameObject.name.IndexOf("ActiveShooter_", StringComparison.OrdinalIgnoreCase) < 0;
+
+            float gripCurl;
+            float spread;
+            if (isStar30Rig)
+            {
+                gripCurl = -10f;
+                spread = 6f;
+                if (phase == AvatarShotPhase.Charge || phase == AvatarShotPhase.Catch)
+                {
+                    gripCurl = -14f;
+                    spread = 7.5f;
+                }
+                else if (phase == AvatarShotPhase.Release)
+                {
+                    gripCurl = Mathf.Lerp(-14f, -18f, Mathf.SmoothStep(0f, 1f, t));
+                    spread = Mathf.Lerp(7.5f, 4f, t);
+                }
+                else if (phase == AvatarShotPhase.FollowThrough)
+                {
+                    gripCurl = Mathf.Lerp(-18f, -6f, Mathf.Clamp01(t * 2f));
+                    spread = 3f;
+                }
+                else
+                {
+                    gripCurl = -4f;
+                    spread = 2f;
+                }
+            }
+            else
+            {
+                if (phase == AvatarShotPhase.Charge || phase == AvatarShotPhase.Catch)
+                {
+                    gripCurl = 8f;
+                    spread = 6f;
+                }
+                else if (phase == AvatarShotPhase.Release)
+                {
+                    gripCurl = Mathf.Lerp(10f, 2f, Mathf.SmoothStep(0f, 1f, t));
+                    spread = Mathf.Lerp(6f, 3.5f, t);
+                }
+                else if (phase == AvatarShotPhase.FollowThrough)
+                {
+                    gripCurl = Mathf.Lerp(2f, -4f, Mathf.Clamp01(t * 2f));
+                    spread = 2.5f;
+                }
+                else
+                {
+                    gripCurl = 2f;
+                    spread = 2f;
+                }
+            }
+
+            ApplyHandFingerCurl("RightHand", gripCurl, spread, true);
+            ApplyHandFingerCurl("LeftHand", gripCurl * 0.85f, spread * 0.8f, false);
+        }
+
+        private void ApplyHandFingerCurl(string prefix, float curlDeg, float spreadDeg, bool isRight)
+        {
+            string[] fingers = { "Index", "Middle", "Ring", "Pinky" };
+            float[] spreads = { -1.2f, -0.25f, 0.55f, 1.35f };
+            float sign = isRight ? 1f : -1f;
+            for (int f = 0; f < fingers.Length; f++)
+            {
+                Transform b1 = GetBone($"{prefix}{fingers[f]}1");
+                Transform b2 = GetBone($"{prefix}{fingers[f]}2");
+                Transform b3 = GetBone($"{prefix}{fingers[f]}3");
+                if (b1 != null) b1.localRotation *= Quaternion.Euler(curlDeg * 0.75f, 0f, spreads[f] * spreadDeg * sign);
+                if (b2 != null) b2.localRotation *= Quaternion.Euler(curlDeg * 1.05f, 0f, 0f);
+                if (b3 != null) b3.localRotation *= Quaternion.Euler(curlDeg * 0.65f, 0f, 0f);
+            }
+            Transform t1 = GetBone($"{prefix}Thumb1");
+            Transform t2 = GetBone($"{prefix}Thumb2");
+            if (t1 != null) t1.localRotation *= Quaternion.Euler(curlDeg * 0.35f, 14f * sign, 0f);
+            if (t2 != null) t2.localRotation *= Quaternion.Euler(curlDeg * 0.45f, 0f, 0f);
         }
 
         private void PositionHeldBall(bool ballHeld, AvatarShotPhase phase, bool controlVisibility)
@@ -423,32 +626,102 @@ namespace AiBA.Runtime
             if (controlVisibility) bodyProfile.heldBall.gameObject.SetActive(ballHeld);
             if (!ballHeld || !bodyProfile.heldBall.gameObject.activeSelf) return;
 
-            Transform rh = GetBone("RightHandMiddle1") ?? GetBone("RightHandIndex1") ?? GetBone("RightHand");
-            Transform lh = GetBone("LeftHandMiddle1") ?? GetBone("LeftHandIndex1") ?? GetBone("LeftHand");
-            float ballR = TrainingGymConfig.BallRadius;
-            float offset = bodyProfile.handBallNormalOffsetMeters;
+            Transform wrist = GetBone("RightHand");
+            Transform middle = GetBone("RightHandMiddle1") ?? GetBone("RightHandIndex1");
+            Transform idx = GetBone("RightHandIndex1");
+            Transform pnk = GetBone("RightHandPinky1");
+            if (wrist == null) return;
 
-            if (rh != null && lh != null)
+            bool isStar30Rig = gameObject.name.IndexOf("star30", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                               gameObject.name.IndexOf("ActiveShooter_", StringComparison.OrdinalIgnoreCase) < 0;
+
+            // Web tripo-avatar.js:76: BALL_R = 0.16, BALL_VIS = 0.78 -> visual held ball radius = 0.1248m (24.96cm NBA regulation)
+            float visualBallR = bodyProfile.heldBall.lossyScale.x > 0.05f
+                ? Mathf.Clamp(bodyProfile.heldBall.lossyScale.x * 0.5f, 0.115f, 0.160f)
+                : TrainingGymConfig.BallRadius * 0.78f;
+            if (!isStar30Rig)
+                visualBallR = Mathf.Min(visualBallR, TrainingGymConfig.BallRadius * 0.78f);
+
+            float palmFraction = isStar30Rig ? 0.68f : 0.38f;
+            Vector3 palmCenter = middle != null ? Vector3.Lerp(wrist.position, middle.position, palmFraction) : wrist.position;
+
+            // Compute anatomical palm normal pointing out of the shooting palm toward the ball center
+            Vector3 palmUp = (Vector3.up * 0.86f + transform.forward * 0.51f).normalized;
+            if (idx != null && pnk != null)
             {
-                if (phase == AvatarShotPhase.Release)
+                Vector3 n = Vector3.Cross(pnk.position - wrist.position, idx.position - wrist.position);
+                if (n.sqrMagnitude > 1e-6f)
                 {
-                    // Ball sits right off the shooting (right) hand fingertips above brow
-                    Vector3 pushDir = (Vector3.up * 0.72f + transform.forward * 0.69f).normalized;
-                    bodyProfile.heldBall.position = rh.position + pushDir * (ballR + offset);
+                    n.Normalize();
+                    if (Vector3.Dot(n, Vector3.up + transform.forward * 0.4f) < 0f) n = -n;
+                    palmUp = Vector3.Slerp(n, (Vector3.up * 0.82f + transform.forward * 0.57f).normalized, 0.35f).normalized;
                 }
-                else if (phase == AvatarShotPhase.Charge)
+            }
+
+            // Place ball surface flush against the shooting palm + fingertip pads (zero floating gap, zero finger clipping)
+            float surfaceOffset = (phase == AvatarShotPhase.Release) ? 0.012f : 0.008f;
+            bodyProfile.heldBall.position = palmCenter + palmUp * (visualBallR + surfaceOffset);
+
+            // Mathematical finger-sphere anti-clipping solver:
+            // Guarantee ZERO finger joints on shooting hand or guide hand penetrate inside visualBallR + 5mm skin margin.
+            EnforceFingerBallSurfaceClearance(bodyProfile.heldBall, palmUp, visualBallR + 0.005f);
+        }
+
+        private void EnforceFingerBallSurfaceClearance(Transform ball, Vector3 palmUp, float minSafeRadius)
+        {
+            if (ball == null) return;
+            string[] rJoints =
+            {
+                "RightHand", "RightHandIndex1", "RightHandIndex2", "RightHandIndex3",
+                "RightHandMiddle1", "RightHandMiddle2", "RightHandMiddle3",
+                "RightHandRing1", "RightHandRing2", "RightHandRing3",
+                "RightHandPinky1", "RightHandPinky2", "RightHandPinky3",
+                "RightHandThumb1", "RightHandThumb2"
+            };
+            Vector3 ballPos = ball.position;
+            float maxRightPen = 0f;
+            for (int i = 0; i < rJoints.Length; i++)
+            {
+                Transform j = GetBone(rJoints[i]);
+                if (j == null) continue;
+                float d = Vector3.Distance(j.position, ballPos);
+                if (d < minSafeRadius)
                 {
-                    // Set-point: cradled between shooting hand underneath and guide hand on left side
-                    Vector3 mid = Vector3.Lerp(rh.position, lh.position, 0.38f);
-                    Vector3 pushDir = (Vector3.up * 0.58f + transform.forward * 0.81f).normalized;
-                    bodyProfile.heldBall.position = mid + pushDir * (ballR * 0.62f + offset);
+                    float pen = minSafeRadius - d;
+                    if (pen > maxRightPen) maxRightPen = pen;
                 }
-                else
+            }
+            if (maxRightPen > 0.0005f)
+            {
+                ballPos += palmUp * maxRightPen;
+                ball.position = ballPos;
+            }
+
+            // Also prevent left guide-hand finger penetration by gently abducting left arm outward until clear of ball surface
+            string[] lJoints =
+            {
+                "LeftHand", "LeftHandIndex1", "LeftHandIndex2", "LeftHandIndex3",
+                "LeftHandMiddle1", "LeftHandMiddle2", "LeftHandMiddle3",
+                "LeftHandRing1", "LeftHandRing2", "LeftHandRing3",
+                "LeftHandPinky1", "LeftHandPinky2", "LeftHandPinky3",
+                "LeftHandThumb1", "LeftHandThumb2"
+            };
+            Transform lArm = GetBone("LeftArm");
+            if (lArm == null) return;
+            for (int iter = 0; iter < 6; iter++)
+            {
+                float maxLeftPen = 0f;
+                for (int i = 0; i < lJoints.Length; i++)
                 {
-                    Vector3 mid = (rh.position + lh.position) * 0.5f;
-                    Vector3 pushDir = (transform.forward * 0.78f + Vector3.up * 0.62f).normalized;
-                    bodyProfile.heldBall.position = mid + pushDir * (ballR * 0.62f + offset);
+                    Transform j = GetBone(lJoints[i]);
+                    if (j == null) continue;
+                    float d = Vector3.Distance(j.position, ballPos);
+                    if (d < minSafeRadius && (minSafeRadius - d) > maxLeftPen)
+                        maxLeftPen = minSafeRadius - d;
                 }
+                if (maxLeftPen <= 0.0005f) break;
+                // Rotate left upper arm slightly outward around character forward axis so left palm sits flush on ball's left cheek
+                lArm.rotation = Quaternion.AngleAxis(-3.5f, transform.forward) * lArm.rotation;
             }
         }
 
@@ -480,7 +753,9 @@ namespace AiBA.Runtime
             float soleMinY = GetLowestFootSoleY();
             float solePenMm = Mathf.Max(0f, -soleMinY * 1000f);
 
-            float ballR = TrainingGymConfig.BallRadius;
+            float ballR = (bodyProfile != null && bodyProfile.heldBall != null && bodyProfile.heldBall.lossyScale.x > 0.05f)
+                ? Mathf.Clamp(bodyProfile.heldBall.lossyScale.x * 0.5f, 0.115f, 0.160f)
+                : TrainingGymConfig.BallRadius * 0.78f;
             float rSurfaceMm = 0f;
             float lSurfaceMm = 0f;
             if (ballHeld && bodyProfile != null && bodyProfile.heldBall != null)

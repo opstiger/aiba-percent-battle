@@ -41,6 +41,7 @@ namespace AiBA.Presentation
         private GameObject indoorBannersGroup;
         private GameObject indoorGoldApronGroup;
         private GameObject indoorVolumetricBeamsGroup;
+        private GameObject theaterVolumetricBeamsGroup;
         private GameObject concourseGroup;
         private GameObject theaterAtmosphereGroup;
         private GameObject theaterCrimsonBorderGroup;
@@ -48,6 +49,7 @@ namespace AiBA.Presentation
         private GameObject theaterUpperCrowdGroup;
         private GameObject sharedCameraFlashesGroup;
         private GameObject theaterAPlusInstance;
+        private GameObject indoorAPlusInstance;
 
         private Light stageSpotlight;
         private Light stageSideFillLeft;
@@ -61,6 +63,22 @@ namespace AiBA.Presentation
         private Material courtFloorMat;
         private Material apronFloorMat;
         private Material theaterHazeMat;
+        private Material indoorBeamMat;
+        private Material theaterBeamMat;
+        private float atmosphereClock;
+
+        /// <summary>U-LIGHTSHOW-01 Web indoor uStrength.</summary>
+        public const float IndoorBeamStrength = 0.068f;
+        /// <summary>U-LIGHTSHOW-01 Web theater90s uStrength.</summary>
+        public const float TheaterBeamStrength = 0.105f;
+
+        public int IndoorVolumetricBeamCount { get; private set; }
+        public int TheaterVolumetricBeamCount { get; private set; }
+        public float AtmosphereClock => atmosphereClock;
+        public bool IndoorBeamsActive => indoorVolumetricBeamsGroup != null && indoorVolumetricBeamsGroup.activeSelf;
+        public bool TheaterBeamsActive => theaterVolumetricBeamsGroup != null && theaterVolumetricBeamsGroup.activeSelf;
+        public float IndoorBeamMaterialStrength => indoorBeamMat != null && indoorBeamMat.HasProperty("_Strength") ? indoorBeamMat.GetFloat("_Strength") : -1f;
+        public float TheaterBeamMaterialStrength => theaterBeamMat != null && theaterBeamMat.HasProperty("_Strength") ? theaterBeamMat.GetFloat("_Strength") : -1f;
 
         private Mesh spectatorMesh;
         private Quaternion spectatorMeshRotOffset = Quaternion.Euler(-90f, 0f, 0f);
@@ -68,9 +86,15 @@ namespace AiBA.Presentation
         private Vector3 spectatorMeshPivotOffset;
 
         private TrainingGymRackRushDriver liveDriver;
+        private VenueCrowdReactionController crowdReaction;
+        private ArenaShowFeedbackController arenaShow;
+        private ShotStreakVfxController streakVfx;
+        private VictoryCinematicController victoryCinematic;
         private Texture2D shotClockTex;
         private int lastClockSec = -1;
+        private int makeStreak;
         private bool built;
+        private bool arenaVisible = true;
         private bool subscribed;
         private bool isTheaterMode;
         private float cheerTimer;
@@ -117,10 +141,69 @@ namespace AiBA.Presentation
             subscribed = true;
         }
 
+        private VenueCrowdReactionController EnsureCrowdReaction()
+        {
+            if (crowdReaction == null)
+                crowdReaction = GetComponent<VenueCrowdReactionController>() ?? gameObject.AddComponent<VenueCrowdReactionController>();
+            return crowdReaction;
+        }
+
+        private ArenaShowFeedbackController EnsureArenaShow()
+        {
+            if (arenaShow == null)
+                arenaShow = GetComponent<ArenaShowFeedbackController>() ?? gameObject.AddComponent<ArenaShowFeedbackController>();
+            return arenaShow;
+        }
+
+        private ShotStreakVfxController EnsureStreakVfx()
+        {
+            if (streakVfx == null)
+                streakVfx = GetComponent<ShotStreakVfxController>() ?? gameObject.AddComponent<ShotStreakVfxController>();
+            return streakVfx;
+        }
+
+        private VictoryCinematicController EnsureVictoryCinematic()
+        {
+            if (victoryCinematic == null)
+                victoryCinematic = GetComponent<VictoryCinematicController>() ?? gameObject.AddComponent<VictoryCinematicController>();
+            return victoryCinematic;
+        }
+
         private void HandleNotice(RackRushNotice notice)
         {
-            if (notice.kind == RackRushEvent.ShotResolved && notice.made)
-                cheerTimer = 1.75f;
+            if (notice.kind == RackRushEvent.LevelEnded)
+            {
+                Vector3 focus = new Vector3(0f, 0f, -0.05f);
+                if (liveDriver != null && liveDriver.Session != null)
+                {
+                    var o = liveDriver.Session.CurrentShooterOrigin;
+                    focus = new Vector3((float)o.x, 0f, (float)o.z);
+                }
+                EnsureVictoryCinematic().TriggerVictory(focus, true);
+            }
+            else if (notice.kind == RackRushEvent.ShotResolved)
+            {
+                if (notice.made)
+                {
+                    makeStreak++;
+                    cheerTimer = 1.75f;
+                    crowdReaction?.TriggerMake(makeStreak, makeStreak >= 3);
+                    Vector3 spotPos = new Vector3(0f, 0f, -0.05f);
+                    if (liveDriver != null && liveDriver.Session != null)
+                    {
+                        var o = liveDriver.Session.CurrentShooterOrigin;
+                        spotPos = new Vector3((float)o.x, 0f, (float)o.z);
+                    }
+                    arenaShow?.TriggerMake(makeStreak, spotPos);
+                    EnsureStreakVfx().TriggerMakeBurst(TrainingGymConfig.HoopCenter, makeStreak, true);
+                }
+                else
+                {
+                    makeStreak = 0;
+                    crowdReaction?.TriggerMiss();
+                    arenaShow?.TriggerMiss();
+                }
+            }
         }
 
         private void Update()
@@ -128,6 +211,16 @@ namespace AiBA.Presentation
             if (!built) return;
             float dt = Time.deltaTime;
             if (cheerTimer > 0f) cheerTimer = Mathf.Max(0f, cheerTimer - dt);
+
+            // PIT-02: pause from IsGameplayPaused / menu — never Time.timeScale alone for FX clocks
+            bool paused = liveDriver != null
+                ? (liveDriver.IsInMenu || liveDriver.IsGameplayPaused)
+                : Time.timeScale <= 0.001f;
+            crowdReaction?.SetPaused(paused);
+            arenaShow?.SetPaused(paused);
+            streakVfx?.SetPaused(paused);
+            victoryCinematic?.SetPaused(paused);
+            AdvanceAtmosphereClock(paused ? 0f : dt);
 
             if (shotClockTex != null && liveDriver != null && liveDriver.Session != null)
             {
@@ -139,7 +232,51 @@ namespace AiBA.Presentation
                 }
             }
 
-            RenderInstancedCrowd();
+            bool hasAPlusActive = (theaterAPlusInstance != null && theaterAPlusInstance.activeSelf) ||
+                                  (indoorAPlusInstance != null && indoorAPlusInstance.activeSelf);
+            if (arenaVisible && !hasAPlusActive)
+                RenderInstancedCrowd();
+        }
+
+        /// <summary>
+        /// Web <c>updateTheater90s</c> / <c>arenaBeams.uTime</c> clock. Pass dt=0 when paused (PIT-02).
+        /// </summary>
+        public void AdvanceAtmosphereClock(float dt)
+        {
+            if (dt > 0f) atmosphereClock += dt;
+            if (indoorBeamMat != null && indoorBeamMat.HasProperty("_BeamTime"))
+                indoorBeamMat.SetFloat("_BeamTime", atmosphereClock);
+            if (theaterBeamMat != null && theaterBeamMat.HasProperty("_BeamTime"))
+                theaterBeamMat.SetFloat("_BeamTime", atmosphereClock);
+            if (theaterHazeMat != null && theaterHazeMat.HasProperty("_HazeTime"))
+                theaterHazeMat.SetFloat("_HazeTime", atmosphereClock);
+        }
+
+        /// <summary>
+        /// Toggles all indoor arena geometry, A+ indoor/theater world-origin prefabs, and GPU-instanced indoor crowd.
+        /// Must be called with false whenever switching to any outdoor venue so zero indoor stands/spectators leak outdoors.
+        /// </summary>
+        public void SetArenaVisible(bool visible)
+        {
+            arenaVisible = visible;
+            var arenaRoot = transform.Find("IndoorArenaAtmosphereRoot");
+            if (arenaRoot != null) arenaRoot.gameObject.SetActive(visible);
+            if (!visible)
+            {
+                makeStreak = 0;
+                crowdReaction?.ResetOnSwitch();
+                arenaShow?.ResetOnSwitch();
+                streakVfx?.ResetOnSwitch();
+                victoryCinematic?.StopAndReset();
+                if (theaterAPlusInstance != null) theaterAPlusInstance.SetActive(false);
+                if (indoorAPlusInstance != null) indoorAPlusInstance.SetActive(false);
+                var mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>();
+                    if (floorRefl != null) floorRefl.activeForCurrentVenue = false;
+                }
+            }
         }
 
         public void SetTheaterMode(bool theater)
@@ -150,7 +287,9 @@ namespace AiBA.Presentation
             if (indoorBannersGroup != null) indoorBannersGroup.SetActive(!theater);
             if (indoorApronGroup != null) indoorApronGroup.SetActive(!theater);
             if (indoorGoldApronGroup != null) indoorGoldApronGroup.SetActive(!theater);
+            // U-LIGHTSHOW-01 unique writer: Web buildArenaVolumetricBeams stays on even when A+ geometry loads
             if (indoorVolumetricBeamsGroup != null) indoorVolumetricBeamsGroup.SetActive(!theater);
+            if (theaterVolumetricBeamsGroup != null) theaterVolumetricBeamsGroup.SetActive(theater);
             if (concourseGroup != null) concourseGroup.SetActive(!theater);
             if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(theater);
             if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(theater);
@@ -163,27 +302,75 @@ namespace AiBA.Presentation
 
             if (theater)
             {
+                if (indoorAPlusInstance != null) indoorAPlusInstance.SetActive(false);
                 if (theaterAPlusInstance == null)
                 {
                     var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/theater90s/theater90s_APlus");
                     if (aPlusPrefab != null)
                     {
-                        theaterAPlusInstance = Instantiate(aPlusPrefab, arenaRoot, false);
+                        // Mount at world origin (matching Codex b64019d iPhone fix) to avoid duplicate legacy shell overlap
+                        theaterAPlusInstance = Instantiate(aPlusPrefab, Vector3.zero, Quaternion.identity);
                         theaterAPlusInstance.name = "Theater90s_APlus_Lossless";
                     }
                 }
                 if (theaterAPlusInstance != null)
                 {
                     theaterAPlusInstance.SetActive(true);
+                    EnsureCrowdReaction().AttachToVenueRoot(theaterAPlusInstance);
+                    EnsureArenaShow().AttachToVenueRoot(theaterAPlusInstance, true);
                     if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(false);
+                    // U-LIGHTSHOW-01: 3 Web Fresnel columns stay unique writer under A+
+                    if (theaterVolumetricBeamsGroup != null) theaterVolumetricBeamsGroup.SetActive(true);
                     if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(false);
                     if (theaterUpperCrowdGroup != null) theaterUpperCrowdGroup.SetActive(false);
                     if (theaterCrimsonBorderGroup != null) theaterCrimsonBorderGroup.SetActive(false);
+                    var mainCam = Camera.main;
+                    if (mainCam != null)
+                    {
+                        var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                        grade.ApplyVenuePreset("theater90s");
+                        var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
+                        floorRefl.courtY = 0.015f;
+                        floorRefl.reflectionStrength = 0.45f;
+                        floorRefl.activeForCurrentVenue = true;
+                    }
                 }
             }
-            else if (theaterAPlusInstance != null)
+            else
             {
-                theaterAPlusInstance.SetActive(false);
+                if (theaterAPlusInstance != null) theaterAPlusInstance.SetActive(false);
+                if (indoorAPlusInstance == null)
+                {
+                    var aPlusPrefab = Resources.Load<GameObject>("AiBA/Venues/indoor/indoor_APlus");
+                    if (aPlusPrefab != null)
+                    {
+                        indoorAPlusInstance = Instantiate(aPlusPrefab, Vector3.zero, Quaternion.identity);
+                        indoorAPlusInstance.name = "Indoor_APlus_Lossless";
+                    }
+                }
+                if (indoorAPlusInstance != null)
+                {
+                    indoorAPlusInstance.SetActive(true);
+                    EnsureCrowdReaction().AttachToVenueRoot(indoorAPlusInstance);
+                    EnsureArenaShow().AttachToVenueRoot(indoorAPlusInstance, false);
+                    if (indoorBannersGroup != null) indoorBannersGroup.SetActive(false);
+                    if (indoorApronGroup != null) indoorApronGroup.SetActive(false);
+                    if (indoorGoldApronGroup != null) indoorGoldApronGroup.SetActive(false);
+                    // U-LIGHTSHOW-01: keep IndoorVolumetricBeams (2 Web columns) — do not subordinate to A+
+                    if (indoorVolumetricBeamsGroup != null) indoorVolumetricBeamsGroup.SetActive(true);
+                    if (concourseGroup != null) concourseGroup.SetActive(false);
+                    if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(false);
+                    var mainCam = Camera.main;
+                    if (mainCam != null)
+                    {
+                        var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
+                        grade.ApplyVenuePreset("indoor");
+                        var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
+                        floorRefl.courtY = 0.015f;
+                        floorRefl.reflectionStrength = 0.38f;
+                        floorRefl.activeForCurrentVenue = true;
+                    }
+                }
             }
 
             ApplyCourtAndApronMaterial(theater);
@@ -192,12 +379,12 @@ namespace AiBA.Presentation
 
             if (theater)
             {
-                // Exact 1:1 port of src/rendering/environments.js lines 1174-1188 + web_theater90s.png dark velvet ceiling
+                // U-LIGHTSHOW-01 / Web environments.js theater90s: fog near=2.5 far=26.5 color=#233142 bg=#141b27
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x1b2636);
-                RenderSettings.fogStartDistance = 4.0f;
-                RenderSettings.fogEndDistance = 29.0f;
+                RenderSettings.fogColor = HexColor(0x233142);
+                RenderSettings.fogStartDistance = 2.5f;
+                RenderSettings.fogEndDistance = 26.5f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 RenderSettings.ambientSkyColor = HexColor(0x28364a) * 0.28f;
@@ -207,7 +394,7 @@ namespace AiBA.Presentation
                 if (Camera.main != null)
                 {
                     Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                    Camera.main.backgroundColor = HexColor(0x06090f);
+                    Camera.main.backgroundColor = HexColor(0x141b27);
                 }
 
                 if (sceneKeyLight != null)
@@ -276,14 +463,20 @@ namespace AiBA.Presentation
         public void RenderCrowdForEditModeCapture()
         {
             if (!built) return;
-            RenderInstancedCrowd();
+            bool hasAPlusActive = (theaterAPlusInstance != null && theaterAPlusInstance.activeSelf) ||
+                                  (indoorAPlusInstance != null && indoorAPlusInstance.activeSelf);
+            if (arenaVisible && !hasAPlusActive)
+                RenderInstancedCrowd();
         }
 
         public void RenderForEditModeCapture(Camera cam)
         {
             if (!built) return;
-            RenderInstancedCrowd();
-            if (planarReflection != null && cam != null)
+            bool hasAPlusActive = (theaterAPlusInstance != null && theaterAPlusInstance.activeSelf) ||
+                                  (indoorAPlusInstance != null && indoorAPlusInstance.activeSelf);
+            if (arenaVisible && !hasAPlusActive)
+                RenderInstancedCrowd();
+            if (planarReflection != null && cam != null && arenaVisible)
                 planarReflection.RenderReflectionForCamera(cam);
         }
 
@@ -497,13 +690,18 @@ namespace AiBA.Presentation
                 mr.receiveShadows = false;
             }
 
-            // 2. 3 Fresnel Volumetric Spotlight Shafts (environments.js lines 905-924)
+            // 2. U-LIGHTSHOW-01 unique writer: 3 Fresnel shafts (Web buildArenaVolumetricBeams theater specs, uStrength=0.105)
+            // Own group so A+ can hide Theater90sAtmosphere1To1 without killing official beams (R5).
+            theaterVolumetricBeamsGroup = new GameObject("TheaterVolumetricBeams");
+            theaterVolumetricBeamsGroup.transform.SetParent(arenaRoot, false);
+            TheaterVolumetricBeamCount = 0;
             Shader beamShader = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
             if (beamShader != null)
             {
-                var beamMat = new Material(beamShader);
-                beamMat.SetFloat("_Strength", 0.105f);
-                runtimeMaterials.Add(beamMat);
+                theaterBeamMat = new Material(beamShader);
+                theaterBeamMat.SetFloat("_Strength", TheaterBeamStrength);
+                if (theaterBeamMat.HasProperty("_BeamTime")) theaterBeamMat.SetFloat("_BeamTime", atmosphereClock);
+                runtimeMaterials.Add(theaterBeamMat);
 
                 var beamSpecs = new (Vector3 from, Vector3 to, float topR, float botR)[]
                 {
@@ -518,15 +716,16 @@ namespace AiBA.Presentation
                     float len = dir.magnitude;
                     Mesh m = BuildOpenCylinderMesh(sp.topR, sp.botR, len, 32);
                     runtimeMeshes.Add(m);
-                    var bGo = new GameObject($"VolumetricBeam_{i}");
-                    bGo.transform.SetParent(theaterAtmosphereGroup.transform, false);
+                    var bGo = new GameObject($"TheaterVolumetricBeam_{i}");
+                    bGo.transform.SetParent(theaterVolumetricBeamsGroup.transform, false);
                     bGo.transform.position = (sp.from + sp.to) * 0.5f;
                     bGo.transform.rotation = Quaternion.FromToRotation(Vector3.up, -dir.normalized);
                     bGo.AddComponent<MeshFilter>().sharedMesh = m;
                     var mr = bGo.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = beamMat;
+                    mr.sharedMaterial = theaterBeamMat;
                     mr.shadowCastingMode = ShadowCastingMode.Off;
                     mr.receiveShadows = false;
+                    TheaterVolumetricBeamCount++;
                 }
             }
 
@@ -1324,15 +1523,18 @@ namespace AiBA.Presentation
 
         private void BuildIndoorVolumetricBeams1To1()
         {
-            // Exact 1:1 port of src/rendering/environments.js lines 909-924 (indoor uStrength = 0.068)
+            // U-LIGHTSHOW-01 unique writer: Web buildArenaVolumetricBeams indoor (uStrength=0.068, 2 columns)
+            // X sign on wing beam matches Unity LH port used by theater specs.
             indoorVolumetricBeamsGroup = new GameObject("IndoorVolumetricBeams");
             indoorVolumetricBeamsGroup.transform.SetParent(arenaRoot, false);
+            IndoorVolumetricBeamCount = 0;
 
             Shader beamShader = Resources.Load<Shader>("AiBA/Shaders/ArenaVolumetricBeam") ?? Shader.Find("AiBA/ArenaVolumetricBeam");
             if (beamShader == null) return;
-            var beamMat = new Material(beamShader);
-            beamMat.SetFloat("_Strength", 0.068f);
-            runtimeMaterials.Add(beamMat);
+            indoorBeamMat = new Material(beamShader);
+            indoorBeamMat.SetFloat("_Strength", IndoorBeamStrength);
+            if (indoorBeamMat.HasProperty("_BeamTime")) indoorBeamMat.SetFloat("_BeamTime", atmosphereClock);
+            runtimeMaterials.Add(indoorBeamMat);
 
             var specs = new (Vector3 from, Vector3 to, float topR, float botR)[]
             {
@@ -1351,9 +1553,10 @@ namespace AiBA.Presentation
                 go.transform.rotation = Quaternion.FromToRotation(Vector3.up, -dir.normalized);
                 go.AddComponent<MeshFilter>().sharedMesh = m;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = beamMat;
+                mr.sharedMaterial = indoorBeamMat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
+                IndoorVolumetricBeamCount++;
             }
         }
 

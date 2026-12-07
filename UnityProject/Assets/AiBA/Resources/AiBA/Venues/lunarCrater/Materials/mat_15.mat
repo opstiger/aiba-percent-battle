@@ -24,7 +24,9 @@ Material:
     serializedVersion: 3
     m_TexEnvs: []
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _HaloGain: 1.45
+    - _HaloTight: 11.5
     m_Colors:
     - _SunDir: {r: 0.88, g: 0.31, b: -0.17, a: 0}
   m_BuildTextureStacks: []

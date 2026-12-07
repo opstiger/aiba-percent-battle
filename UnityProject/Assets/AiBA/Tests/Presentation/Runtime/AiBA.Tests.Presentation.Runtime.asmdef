@@ -1,0 +1,20 @@
+{
+  "name": "AiBA.Tests.Presentation.Runtime",
+  "rootNamespace": "AiBA.Tests.Presentation",
+  "references": [
+    "AiBA.Contracts",
+    "AiBA.Gameplay",
+    "AiBA.Runtime",
+    "AiBA.Presentation",
+    "AiBA.Bootstrap"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -40,6 +40,7 @@ namespace AiBA.Presentation
         private int activeIndex;
         private GameObject defaultSceneShooter;
         private GameObject spawnedShooter;
+        private Transform sceneHeldBall;
         private Vector3 shooterAnchorPos;
         private Quaternion shooterAnchorRot;
         private bool capturedAnchor;
@@ -47,6 +48,8 @@ namespace AiBA.Presentation
         public int ActiveIndex => activeIndex;
         public string ActivePlayerId => Wave1Roster[activeIndex].Id;
         public string ActivePlayerName => Wave1Roster[activeIndex].DisplayName;
+        public GameObject ActiveShooterObject => spawnedShooter != null ? spawnedShooter : defaultSceneShooter;
+        public Transform SceneHeldBall => sceneHeldBall;
 
         private void Awake()
         {
@@ -60,6 +63,8 @@ namespace AiBA.Presentation
             if (anim != null)
             {
                 defaultSceneShooter = anim.gameObject;
+                var defaultProfile = defaultSceneShooter.GetComponent<AvatarBodyProfile>();
+                if (defaultProfile != null) sceneHeldBall = defaultProfile.heldBall;
                 shooterAnchorPos = new Vector3(defaultSceneShooter.transform.position.x, 0f, defaultSceneShooter.transform.position.z);
                 shooterAnchorRot = defaultSceneShooter.transform.rotation;
                 capturedAnchor = true;
@@ -85,16 +90,25 @@ namespace AiBA.Presentation
             }
 
             // Index 0 (star30) uses the scene's original wired shooter directly
+            var camRig = FindFirstObjectByType<TrainingGymCameraRig>();
             if (activeIndex == 0 && defaultSceneShooter != null)
             {
                 defaultSceneShooter.SetActive(true);
+                var defaultProfile = defaultSceneShooter.GetComponent<AvatarBodyProfile>();
+                if (defaultProfile != null && sceneHeldBall != null)
+                    defaultProfile.heldBall = sceneHeldBall;
+                camRig?.SetShooterAnchor(defaultSceneShooter.transform);
                 return;
             }
 
             var prefab = Resources.Load<GameObject>("AiBA/Avatars/" + id);
             if (prefab == null)
             {
-                if (defaultSceneShooter != null) defaultSceneShooter.SetActive(true);
+                if (defaultSceneShooter != null)
+                {
+                    defaultSceneShooter.SetActive(true);
+                    camRig?.SetShooterAnchor(defaultSceneShooter.transform);
+                }
                 return;
             }
 
@@ -103,10 +117,15 @@ namespace AiBA.Presentation
             spawnedShooter = Instantiate(prefab, shooterAnchorPos, shooterAnchorRot);
             spawnedShooter.name = $"ActiveShooter_{id}";
 
-            // Hide any embedded ReferenceBasketball so TrainingGymRackRushDriver owns the held/flight ball cleanly
+            // Hide embedded prefab ReferenceBasketball and bind the SINGLE active scene heldBall onto the active shooter
             var profile = spawnedShooter.GetComponent<AvatarBodyProfile>();
-            if (profile != null && profile.heldBall != null)
-                profile.heldBall.gameObject.SetActive(false);
+            if (profile != null)
+            {
+                if (profile.heldBall != null && profile.heldBall != sceneHeldBall)
+                    profile.heldBall.gameObject.SetActive(false);
+                if (sceneHeldBall != null)
+                    profile.heldBall = sceneHeldBall;
+            }
 
             var motion = spawnedShooter.GetComponent<AvatarShotMotionController>();
             if (motion != null)
@@ -117,6 +136,8 @@ namespace AiBA.Presentation
 
             if (spawnedShooter.GetComponent<TrainingGymShooterAnimator>() == null)
                 spawnedShooter.AddComponent<TrainingGymShooterAnimator>();
+
+            camRig?.SetShooterAnchor(spawnedShooter.transform);
         }
     }
 }

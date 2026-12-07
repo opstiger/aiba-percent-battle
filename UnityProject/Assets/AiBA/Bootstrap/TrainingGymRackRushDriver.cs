@@ -6,6 +6,11 @@ using UnityEngine;
 
 namespace AiBA.Bootstrap
 {
+    public interface ITrainingGymVenueProgress
+    {
+        void SyncRunProgress(RackRushSession session, bool inMenu);
+    }
+
     /// <summary>Connects one live Rack Rush session to the existing TrainingGym scene components.</summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(RackRushCommandAdapter), typeof(RackRushScenePresenter))]
@@ -17,10 +22,13 @@ namespace AiBA.Bootstrap
         private RackRushCommandAdapter commands;
         private RackRushScenePresenter presenter;
         private RackRushSession session;
+        private RackRushShotSettings shotSettings;
+        private ShotDifficulty difficulty = ShotDifficulty.Normal;
         private ILastShotLiveController lastShotController;
         private bool lastShotPaused;
         private string runRecordKey;
         private bool resultSaved;
+        private ITrainingGymVenueProgress venueManager;
         private int startTick;
         private int? priorSleepTimeout;
         public SubmissionReceipt LastSyncReceipt { get; private set; }
@@ -42,10 +50,14 @@ namespace AiBA.Bootstrap
         public HotHandAndHeroMoments HotHand => hotHand;
         public string HeroBannerText => heroBannerRemaining > 0f ? heroBannerText : string.Empty;
         public GameModeKind SelectedMode => session != null ? session.Mode : GameModeKind.RackRushClassic;
+        public ShotDifficulty Difficulty => difficulty;
         public bool IsInMenu { get; private set; } = true;
         public bool IsLastShotPaused => lastShotPaused;
         public bool IsGameplayPaused => SelectedMode == GameModeKind.LastShot ? lastShotPaused : session != null && session.Current.paused;
-        public bool CanAcceptMotionInput => !IsInMenu && !IsResultVisible && !IsGameplayPaused &&
+        public bool IsPregameLocked { get; private set; }
+        public void SetPregameLocked(bool locked) => IsPregameLocked = locked;
+
+        public bool CanAcceptMotionInput => !IsInMenu && !IsResultVisible && !IsGameplayPaused && !IsPregameLocked &&
             (SelectedMode == GameModeKind.LastShot ? lastShotController != null && lastShotController.IsActive : session != null && session.AcceptsInput);
         public bool CanCaptureReplayCamera => SelectedMode != GameModeKind.LastShot && CanAcceptMotionInput;
         public bool IsResultVisible => !IsInMenu && (SelectedMode == GameModeKind.LastShot
@@ -57,6 +69,35 @@ namespace AiBA.Bootstrap
             if (session == null || !IsInMenu) return;
             session.SetMode(mode);
             SyncBalls();
+        }
+
+        public void SetRackRushSpot(int spotIndex)
+        {
+            if (session == null || !IsInMenu) return;
+            session.SetRackRushSpot(spotIndex);
+            SyncBalls();
+        }
+
+        /// <summary>Rebuilds the menu session so the three-tier difficulty page can take effect before tip-off.</summary>
+        public void SetDifficulty(ShotDifficulty value)
+        {
+            if (session == null || !IsInMenu || value == difficulty) return;
+            var mode = session.Mode;
+            int rackSpot = session.PreferredRackSpot;
+            session.SnapshotPublished -= HandleSnapshot;
+            session.NoticePublished -= HandleNotice;
+            difficulty = value;
+            session = new RackRushSession(shotSettings, difficulty, seed, mode);
+            session.SetRackRushSpot(rackSpot);
+            session.SnapshotPublished += HandleSnapshot;
+            session.NoticePublished += HandleNotice;
+            SyncBalls();
+        }
+
+        /// <summary>Applies the gear lab's active-item bonus (aim / speed multipliers and clutch sweet-zone bonus).</summary>
+        public void ApplyGearModifiers(double aimMultiplier, double chargeMultiplier, double clutchBonus)
+        {
+            session?.SetGearModifiers(aimMultiplier, chargeMultiplier, clutchBonus);
         }
 
         public void CyclePracticeSpot()
@@ -85,6 +126,7 @@ namespace AiBA.Bootstrap
 
         private void Awake()
         {
+            venueManager = FindVenueProgress();
             commands = GetComponent<RackRushCommandAdapter>();
             presenter = GetComponent<RackRushScenePresenter>();
             lastShotController = FindLastShotController();
@@ -92,8 +134,8 @@ namespace AiBA.Bootstrap
             // The frozen indoor Classic sample at the top of the key uses Curry on Normal.
             var origin = new CourtPoint { y = 2.52, z = -.37 };
             var seconds = (.78 + (origin.z - TrainingGymConfig.HoopCenter.z) * .062) * 1.10;
-            var shot = new RackRushShotSettings(origin, seconds, 74, 95 * 1.13, 5.5 * 1.10);
-            session = new RackRushSession(shot, ShotDifficulty.Normal, seed);
+            shotSettings = new RackRushShotSettings(origin, seconds, 74, 95 * 1.13, 5.5 * 1.10);
+            session = new RackRushSession(shotSettings, difficulty, seed);
             session.SnapshotPublished += HandleSnapshot;
             session.NoticePublished += HandleNotice;
             var endpoint = PersistenceLeaderboardBridge.LocalWorkerUrl;
@@ -156,6 +198,7 @@ namespace AiBA.Bootstrap
             lastShotPaused = false;
             session.Leave();
             IsInMenu = true;
+            SyncVenueProgress();
             commands.SyncClockTick(session.Current.tick, false, false);
             SyncBalls();
         }
@@ -174,12 +217,19 @@ namespace AiBA.Bootstrap
                 return; // LastShotLiveController advances its own rules clock.
             }
             if (IsInMenu || IsResultVisible) return;
+            if (IsPregameLocked)
+            {
+                SyncBalls();
+                return;
+            }
             session.Advance(elapsedSeconds);
+            SyncVenueProgress();
             SyncBalls();
         }
 
         private void HandleCommand(RackRushCommand command)
         {
+            if (venueManager == null) venueManager = FindVenueProgress();
             if (SelectedMode == GameModeKind.LastShot)
             {
                 lastShotController ??= FindLastShotController();
@@ -225,9 +275,16 @@ namespace AiBA.Bootstrap
                 commands.SyncClockTick(command.tick, !IsInMenu && !lastShotController.IsFinished, lastShotPaused);
                 return;
             }
+            if (IsPregameLocked &&
+                (command.kind == RackRushInput.BeginCharge || command.kind == RackRushInput.Release))
+            {
+                commands.RequestCancelCharge();
+                return;
+            }
             if (session.TryApply(command))
             {
                 IsInMenu = false;
+                SyncVenueProgress();
                 SyncBalls();
             }
             else if (command.kind == RackRushInput.BeginCharge)
@@ -305,6 +362,8 @@ namespace AiBA.Bootstrap
 
         private void HandleNotice(RackRushNotice notice)
         {
+            if (notice.kind == RackRushEvent.ShotResolved || notice.kind == RackRushEvent.RunEnded)
+                SyncVenueProgress();
             if (notice.kind == RackRushEvent.BallReleased)
             {
                 IosHapticsBridge.Trigger(HapticCueKind.ReleaseSnap);
@@ -337,6 +396,19 @@ namespace AiBA.Bootstrap
                 }
             }
             presenter.TryApplyNotice(notice);
+        }
+
+        private static ITrainingGymVenueProgress FindVenueProgress()
+        {
+            foreach (var behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (behaviour is ITrainingGymVenueProgress progress) return progress;
+            return null;
+        }
+
+        private void SyncVenueProgress()
+        {
+            if (venueManager != null)
+                venueManager.SyncRunProgress(session, IsInMenu);
         }
 
         private void SyncBalls()

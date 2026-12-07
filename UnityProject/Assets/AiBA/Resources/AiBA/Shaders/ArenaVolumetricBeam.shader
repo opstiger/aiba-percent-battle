@@ -3,6 +3,7 @@ Shader "AiBA/ArenaVolumetricBeam"
     Properties
     {
         _Strength ("Beam Strength", Range(0, 0.4)) = 0.105
+        _BeamTime ("Beam Time", Float) = 0
     }
     SubShader
     {
@@ -40,6 +41,7 @@ Shader "AiBA/ArenaVolumetricBeam"
             };
 
             float _Strength;
+            float _BeamTime;
 
             v2f vert(appdata v)
             {
@@ -59,7 +61,8 @@ Shader "AiBA/ArenaVolumetricBeam"
                 float3 v = normalize(i.viewDirWS);
                 float fresnel = pow(max(0.0, abs(dot(n, v))), 2.85);
                 float vGrad = smoothstep(0.02, 0.34, i.uv.y) * smoothstep(1.0, 0.16, i.uv.y);
-                float t = _Time.y;
+                // U-LIGHTSHOW-01: clock from IndoorArenaAtmosphere (Web theaterClock / arenaBeams.uTime); pauses with IsGameplayPaused
+                float t = _BeamTime;
                 float wisp = 0.82 + 0.18 * sin(i.uv.x * 18.849 + t * 0.35 + i.uv.y * 4.5) * cos(i.uv.y * 6.283 - t * 0.22);
                 fixed3 col = lerp(fixed3(0.76, 0.84, 0.96), fixed3(1.0, 0.92, 0.76), i.uv.y * 0.65);
                 float alpha = saturate(fresnel * vGrad * wisp * _Strength);

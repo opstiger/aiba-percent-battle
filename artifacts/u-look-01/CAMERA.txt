@@ -1,0 +1,10 @@
+U-LOOK-01 comparison stills
+resolution: 720x1280 portrait
+Unity capture: AiBA.Tests.Presentation.ULook01ParityCapture.Capture
+  ball cam: ball.pos + (0.42, 0.10, 0.55), LookAt ball, FOV 34
+  hoop cam: HoopCenter + (0.95, 0.15, 1.15), LookAt HoopCenter+(0,-0.12,0), FOV 40
+  venues: indoor / theater90s (cloth), walkingCastle / flowerCourt (chain)
+  MUST run Unity WITHOUT -nographics (batchmode -nographics → solid gray, discarded)
+Web capture: node scripts/u-look-01-web-stills.mjs artifacts/u-look-01
+  see WEB-STILLS.txt for completeness
+NOT device 1:1; NOT G4; Editor/headless evidence only

@@ -84,7 +84,8 @@ Shader "AiBA/TheaterHazeVeil"
             fixed4 frag(v2f i) : SV_Target
             {
                 // Exact 1:1 port of src/rendering/environments.js lines 726-735
-                float t = _Time.y + _HazeTime;
+                // U-LIGHTSHOW-01: driven solely by IndoorArenaAtmosphere atmosphereClock (PIT-02)
+                float t = _HazeTime;
                 float ang = atan2(i.worldPos.x, i.worldPos.z);
                 float2 p = float2(ang * 2.4 + t * 0.025, i.uv.y * 2.6 - t * 0.014);
                 float w = hFbm(p + float2(hFbm(p * 1.4) * 0.65, -hFbm(p * 1.2 + 4.2) * 0.45));

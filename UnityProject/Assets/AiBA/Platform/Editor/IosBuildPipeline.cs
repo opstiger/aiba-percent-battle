@@ -104,6 +104,51 @@ namespace AiBA.Platform.Editor
             Debug.Log($"[AiBA][IOS-01] iOS Xcode export succeeded in {summary.totalTime.TotalSeconds:F1}s -> {fullOutputPath}");
         }
 
+        public static void ExportXcodeSimulatorProject()
+        {
+            EnsureDefaultSceneAndSettings();
+            var prevSdk = PlayerSettings.iOS.sdkVersion;
+            try
+            {
+                PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
+                PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.iOS, 1); // ARM64 -> Development_simarm64_managed
+                string outputDir = GetArgValue("-aibaOutputDir") ?? "Builds/NightSprint-iOS-Sim";
+                string fullOutputPath = Path.GetFullPath(outputDir);
+                Directory.CreateDirectory(fullOutputPath);
+
+                string[] scenes = EditorBuildSettings.scenes
+                    .Where(s => s.enabled && File.Exists(s.path))
+                    .Select(s => s.path)
+                    .ToArray();
+                if (scenes.Length == 0)
+                    throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings.");
+
+                var options = new BuildPlayerOptions
+                {
+                    scenes = scenes,
+                    locationPathName = fullOutputPath,
+                    target = BuildTarget.iOS,
+                    options = BuildOptions.Development
+                };
+
+                Debug.Log($"[AiBA][IOS-SIM] Exporting iOS Simulator Xcode project to {fullOutputPath}");
+                BuildReport report = BuildPipeline.BuildPlayer(options);
+                BuildSummary summary = report.summary;
+                if (summary.result != BuildResult.Succeeded)
+                {
+                    Debug.LogError($"[AiBA][IOS-SIM] Simulator export failed: {summary.result} (errors={summary.totalErrors})");
+                    EditorApplication.Exit(1);
+                    return;
+                }
+                Debug.Log($"[AiBA][IOS-SIM] Simulator export succeeded in {summary.totalTime.TotalSeconds:F1}s -> {fullOutputPath}");
+            }
+            finally
+            {
+                PlayerSettings.iOS.sdkVersion = prevSdk;
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         private static string GetArgValue(string name)
         {
             string[] args = Environment.GetCommandLineArgs();

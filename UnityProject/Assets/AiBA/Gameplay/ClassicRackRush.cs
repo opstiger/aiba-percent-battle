@@ -124,6 +124,7 @@ namespace AiBA.Gameplay
         private long lastCommand;
         private long lastEvent;
         private int simTick;
+        private int preferredRackSpot = 2;
         private int levelIndex;
         private int levelScore;
         private int levelAttempts;
@@ -138,6 +139,9 @@ namespace AiBA.Gameplay
         private bool charging;
         private bool finished;
         private bool between;
+        private double gearSweetMultiplier = 1.0;
+        private double gearChargeMultiplier = 1.0;
+        private double gearClutchBonus;
 
         public int Tick { get; private set; }
         public int ElapsedTicks => simTick;
@@ -161,6 +165,32 @@ namespace AiBA.Gameplay
             : 3;
         public int OpponentScore { get; private set; }
         public int OpponentSpotIndex { get; private set; } = 4;
+
+        /// <summary>
+        /// TT-05: when true, the numeric opponent simulation is suspended and a visual
+        /// PercentBattleOpponentVisualController drives opponent attempts instead. The score
+        /// rules themselves are unchanged: results still flow through ReportOpponentShotResult.
+        /// Default false, so every existing mode behaves exactly as before.
+        /// </summary>
+        public bool OpponentVisualDriven { get; set; }
+
+        /// <summary>
+        /// TT-07: when true, the Panoramic auto-serve is suspended and a
+        /// PanoramicCallForBallController serves balls on demand (call-for-ball
+        /// gesture or tap). Default false, so every existing mode behaves
+        /// exactly as before. The controller re-asserts this every frame while
+        /// it is mounted (TT-05 pattern); Reset leaves it alone.
+        /// </summary>
+        public bool PanoramicCallForBallDriven { get; set; }
+
+        /// <summary>
+        /// TT-07: when true, the panoramic arc freezes — the player is locked
+        /// to the stance they caught the ball in (panoramic.js: the player must
+        /// be stopped before calling for the ball, and stays put after the
+        /// catch). Set by the controller on the catch, cleared when the ball
+        /// leaves the hands, and cleared by Reset.
+        /// </summary>
+        public bool PanoramicStationLocked { get; set; }
         public int SuperStock { get; private set; }
         public int SuperStreak { get; private set; }
         public bool SuperChanceOpen => mode == GameModeKind.PercentBattle && SuperStock > 0;
@@ -188,10 +218,27 @@ namespace AiBA.Gameplay
         public bool BallInFlight => flights.Count != 0;
         public bool IsFinished => finished;
         public bool CanShoot => HasHeldBall && !paused && !charging;
+        /// <summary>TT-06: warmup end gate needs the raw charging flag (Web practice.js !G.charging).</summary>
+        public bool Charging => charging;
         public bool Completed { get; private set; }
-        public double Power => charging ? Math.Min(100, (simTick - chargeStart) * settings.ChargeRate / TicksPerSecond) : 0;
+        public double Power => charging ? Math.Min(100, (simTick - chargeStart) * settings.ChargeRate * gearChargeMultiplier / TicksPerSecond) : 0;
         public IReadOnlyList<RackRushNotice> Notices => notices;
         public IReadOnlyList<RackRushLevelResult> LevelResults => levels;
+
+        /// <summary>Gear lab bonus from the single active item (aim -> sweet zone, speed -> charge rate,
+        /// clutch -> extra sweet zone inside the clutch window). Mirrors the frozen web gear.mods().</summary>
+        public void SetGearModifiers(double aimMultiplier, double chargeMultiplier, double clutchBonus)
+        {
+            gearSweetMultiplier = aimMultiplier > 0 && double.IsFinite(aimMultiplier) ? aimMultiplier : 1.0;
+            gearChargeMultiplier = chargeMultiplier > 0 && double.IsFinite(chargeMultiplier) ? chargeMultiplier : 1.0;
+            gearClutchBonus = clutchBonus > 0 && double.IsFinite(clutchBonus) ? clutchBonus : 0.0;
+        }
+
+        public bool ClutchWindowActive =>
+            (mode == GameModeKind.PercentBattle && Math.Max(levelScore, OpponentScore) >= 85) ||
+            (RemainingTicks > 0 && RemainingTicks <= 10 * TicksPerSecond);
+
+        private double ClutchFactor => gearClutchBonus > 0 && ClutchWindowActive ? 1.0 + gearClutchBonus : 1.0;
 
         public ClassicRackRush(RackRushShotSettings settings, ShotDifficulty difficulty, uint seed, GameModeKind mode = GameModeKind.RackRushClassic)
         {
@@ -199,9 +246,21 @@ namespace AiBA.Gameplay
             this.difficulty = difficulty;
             this.seed = seed;
             this.mode = mode;
-            ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
+            ActiveSpotIndex = mode == GameModeKind.ThreePointContest
+                ? 0
+                : (mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100 ? preferredRackSpot : 2);
             random = new ShotRandom(seed);
             oppRandom = new ShotRandom(seed ^ 0x9E3779B9u);
+        }
+
+        public int PreferredRackSpot => preferredRackSpot;
+
+        public void SetRackRushSpot(int spotIndex)
+        {
+            int count = ThreePointSpots.All.Length;
+            preferredRackSpot = count > 0 ? ((spotIndex % count) + count) % count : 2;
+            if (mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100)
+                ActiveSpotIndex = preferredRackSpot;
         }
 
         public void SetPracticeSpot(int spotIndex)
@@ -254,6 +313,9 @@ namespace AiBA.Gameplay
             (mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
                 ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
                 : settings.FlightSeconds) * Math.Max(0.5, physicsProfile.FlightTimeMultiplier);
+
+        public double CurrentIdealPower => ActiveIdealPower;
+        public double CurrentSweetZone => settings.SweetZone * gearSweetMultiplier * ClutchFactor;
 
         private double ActiveIdealPower =>
             physicsProfile.EffectiveIdealPower(
@@ -322,13 +384,13 @@ namespace AiBA.Gameplay
                 if (RemainingTicks == 0 && charging) QueueRelease();
             }
 
-            if (mode == GameModeKind.Panoramic)
+            if (mode == GameModeKind.Panoramic && !PanoramicStationLocked)
                 panoramic.Step(1.0 / TicksPerSecond);
 
             if (mode == GameModeKind.PercentBattle)
             {
                 RefreshBattleSpots();
-                AdvanceBattleOpponent();
+                if (!OpponentVisualDriven) AdvanceBattleOpponent();
                 if (finished) return;
             }
 
@@ -423,7 +485,7 @@ namespace AiBA.Gameplay
                 RackStock++;
                 refillAt = RackStock <= RackCapacity - 2 ? simTick + AssistantResetTicks + RefillTicks : 0;
             }
-            if (!held && pending == null && simTick >= nextPickup && RackStock > 0) TakeBall();
+            if (!held && pending == null && simTick >= nextPickup && RackStock > 0 && !PanoramicCallForBallDriven) TakeBall();
         }
 
         public bool TryGetRefill(out RackRushRefillState refill)
@@ -475,7 +537,10 @@ namespace AiBA.Gameplay
             lastCommand = 1;
             lastEvent = 0;
             paused = finished = Completed = false;
-            ActiveSpotIndex = mode == GameModeKind.ThreePointContest ? 0 : 2;
+            PanoramicStationLocked = false;
+            ActiveSpotIndex = mode == GameModeKind.ThreePointContest
+                ? 0
+                : (mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100 ? preferredRackSpot : 2);
             OpponentScore = 0;
             OpponentSpotIndex = 4;
             SuperStock = 0;
@@ -516,7 +581,7 @@ namespace AiBA.Gameplay
             refillAt = nextPickup = 0;
             between = charging = held = false;
             pending = null;
-            TakeBall();
+            if (!PanoramicCallForBallDriven) TakeBall();
         }
 
         private void TakeBall()
@@ -526,6 +591,22 @@ namespace AiBA.Gameplay
             if (mode != GameModeKind.ThreePointContest && RackStock <= RackCapacity - 2 && refillAt == 0)
                 refillAt = simTick + RefillTicks;
             Publish(RackRushEvent.BallReady, shotId, ActiveOrigin);
+        }
+
+        /// <summary>
+        /// TT-07: serves the next panoramic ball on demand, mirroring the
+        /// generic auto-serve conditions exactly (Panoramic mode, run live, no
+        /// ball held, no release pending, pickup delay elapsed, stock left).
+        /// The controller calls this once the teammate pass arrives; it returns
+        /// false while the pickup delay has not elapsed, and the controller
+        /// retries briefly. Outside Panoramic mode it always returns false.
+        /// </summary>
+        public bool ServePanoramicBall()
+        {
+            if (mode != GameModeKind.Panoramic || finished || held || pending != null || simTick < nextPickup || RackStock <= 0)
+                return false;
+            TakeBall();
+            return true;
         }
 
         private bool NextShotIsMoneyBall => mode switch
@@ -672,6 +753,37 @@ namespace AiBA.Gameplay
             }
         }
 
+        /// <summary>
+        /// TT-05: the visual opponent claims the shared super chance when it starts a
+        /// super-spot pass (web battleClaimSuperChance("opp") — claimed on pickup, not on
+        /// the make). Returns false when no chance is open, so the controller re-picks.
+        /// </summary>
+        public bool TryClaimOpponentSuperChance()
+        {
+            if (mode != GameModeKind.PercentBattle || finished || SuperStock <= 0) return false;
+            SuperStock = 0;
+            return true;
+        }
+
+        /// <summary>
+        /// TT-05: applies one visually resolved opponent shot. The make branch is the exact
+        /// same scoring path as AdvanceBattleOpponent's (points, streak, milestones,
+        /// finish at 100); a miss only records the spot, like the web's silent miss.
+        /// </summary>
+        public void ReportOpponentShotResult(int spotIndex, bool made)
+        {
+            if (mode != GameModeKind.PercentBattle || finished) return;
+            OpponentSpotIndex = ((spotIndex % PercentBattleSpots.All.Length) + PercentBattleSpots.All.Length) % PercentBattleSpots.All.Length;
+            if (!made) return;
+            int pts = PercentBattleSpots.Get(OpponentSpotIndex).Points;
+            OpponentScore = Math.Min(BattleTarget, OpponentScore + pts);
+            if (pts >= 10) SuperStreak++;
+            else SuperStreak = 0;
+            CheckBattleSuperMilestones();
+            if (OpponentScore >= BattleTarget)
+                FinishSingleStageRun(passed: false);
+        }
+
         private void Launch(PendingRelease next)
         {
             pending = null;
@@ -684,7 +796,7 @@ namespace AiBA.Gameplay
             var noise = random.Gaussian();
             var luck = random.Roll();
             var idealPower = ActiveIdealPower;
-            var powerError = (next.Power - idealPower) / Math.Max(.5, settings.SweetZone);
+            var powerError = (next.Power - idealPower) / Math.Max(.5, CurrentSweetZone);
             var origin = ActiveOrigin;
             var flightSeconds = ActiveFlightSeconds;
             var launch = launcher.Launch(origin, flightSeconds, powerError, lateral, noise, luck,
@@ -703,7 +815,7 @@ namespace AiBA.Gameplay
             if (scoreEvent == null) throw new InvalidOperationException("Ball flight has no scoring decision.");
             flights.Add(new ActiveShot(shotId, simTick, next.Value, ball, scoreEvent, approach ?? scoreEvent.Seconds));
             var feedDelay = Math.Max(.06, Levels[levelIndex].FeedSeconds -
-                settings.IdealPower / Math.Max(1, settings.ChargeRate) - PickupSeconds);
+                settings.IdealPower / Math.Max(1, settings.ChargeRate * gearChargeMultiplier) - PickupSeconds);
             nextPickup = simTick + TicksFor(feedDelay + PickupSeconds);
             Publish(RackRushEvent.BallReleased, shotId, origin);
         }
