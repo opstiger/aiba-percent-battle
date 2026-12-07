@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | QA-PARITY · 逐项复刻与独立验收 | Codex / GPT-6 | `79517728` · [开发与质检规范](IOS-PARITY-REVIEW.zh-CN.md)、[审查及 QD-19 首次退回](IOS-PARITY-AUDIT-2026-12-07.zh-CN.md)、协作入口与 Core03 结果文案 | 四张 P0 动作任务 G1 源码核查 `3ceb69d3`、Web 23 号静音诊断帧 `556d5c76`、球对象序列化引用核对 `c0a76115`、23 号运行时实例与 Web 关节采样 `b7a3e0d6`（Codex / gpt-6.1-terra），[真源包与写入者矩阵](G1-TRUTH-U-POSE-SHOT-FP.zh-CN.md)待补 23 号实测和实例绑定、待集成 owner 复核；规范已交付；午后复查 `3ca3c483`（Codex / GPT-6）复核 35 模拟器证据、36 构建记录、冻结 Web 与 B3 原图，补入[九项体验与模型差距分析](IOS-PARITY-AUDIT-2026-12-07.zh-CN.md#午后复查--工程进展与玩家体验)。暂停布局已缩小，触控及整局真机仍待签收。 |
 
-| U-CAM-01 / U-POSE-03 · 独立复核 | Codex / gpt-6.2-sol | `6b7ce647`、`1cb1550c` · [复核记录](G4-REVIEW-U-CAM-01-U-POSE-03.zh-CN.md)，冻结 Web 实测、远端 G1 `51b5eaa6` 校验与集成快照对象预检 | `CAM-01-REF-01` 待更正真源及确认过肩范围。设备已核 1.0.29 (39)。两卡待修复提交及候选包，G4 与整局待签收。 |
+| U-CAM-01 / U-POSE-03 · 独立复核 | Codex / gpt-6.1-terra | `d42d1798` · [复核记录](G4-REVIEW-U-CAM-01-U-POSE-03.zh-CN.md)，`0c6fc6e1` 已合入，`772c8f1e` 构建 1.0.30 (40) 并安装 TigerBro | CAM-01-40-01 源码发现循环条件差异，CAM-01-40-02 自定义设置入口待验证。两卡正式对局画面及整局仍待独立复核。 |
 
 ## 首条完整体验与全量迁移进度
 
