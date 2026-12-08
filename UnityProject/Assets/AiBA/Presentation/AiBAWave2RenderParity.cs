@@ -197,6 +197,115 @@ namespace AiBA.Presentation
             // Upward / roof boards sit high; treat y>10 as ceiling fascia for V flip.
             return t.position.y > 10f;
         }
+
+        /// <summary>
+        /// Linear (m_ActiveColorSpace = 1) makes the gamma-era arena ratio collapse:
+        /// the foot spot burns white/yellow while stands, rim and player backs fall
+        /// into black holes. Web fog 0x0c0e1a / 22 / 96 and the venue fog distances
+        /// were authored for Gamma. Exposure stays on the Web×0.94 preset (U-COLOR-01);
+        /// this only lifts the toe and opens the bowl.
+        /// </summary>
+        public static void ApplyLinearGradeNudge(AiBAFilmicGrade grade, bool theater)
+        {
+            if (grade == null) return;
+            if (theater)
+            {
+                // before: bloom 0.26, vignette 0.30, ao 0.40, contrast 1.0764, lift 0.018, dof 0.36
+                grade.bloomStrength = 0.12f;
+                grade.vignette = 0.12f;
+                grade.aoStrength = 0.14f;
+                grade.contrast = 1.02f;
+                grade.lift = 0.045f;
+                grade.dofStrength = 0.16f;
+            }
+            else
+            {
+                // before: bloom 0.36, vignette 0.23, ao 0.48, contrast 1.20124, lift -0.009, dof 0.39
+                grade.bloomStrength = 0.14f;
+                grade.vignette = 0.10f;
+                grade.aoStrength = 0.16f;
+                grade.contrast = 1.06f;
+                grade.lift = 0.028f;
+                grade.dofStrength = 0.16f;
+            }
+        }
+
+        /// <summary>
+        /// Wide cool fills on the upper bowl plus a warm back fill so player backs
+        /// and the rim are not Linear umbra. Idempotent; parented under the arena root
+        /// so outdoor venues (root disabled) do not keep them.
+        /// </summary>
+        public static void EnsureLinearStandFill(bool theater)
+        {
+            float standI = theater ? 2.6f : 3.1f;
+            float backI = theater ? 0.85f : 1.05f;
+            var cool = new Color(0.72f, 0.80f, 1f);
+            var warm = new Color(1f, 0.94f, 0.86f);
+            EnsureSpot("AiBA_LinearStandFill_L", new Vector3(-9.5f, 11.5f, -4f), new Vector3(-2f, 5.5f, -14f), cool, standI, 96f, 48f);
+            EnsureSpot("AiBA_LinearStandFill_R", new Vector3(9.5f, 11.5f, -4f), new Vector3(2f, 5.5f, -14f), cool, standI, 96f, 48f);
+            EnsureSpot("AiBA_LinearBackFill", new Vector3(0f, 5.2f, 6.5f), new Vector3(0f, 1.5f, -4f), warm, backI, 110f, 36f);
+        }
+
+        static void EnsureSpot(string name, Vector3 pos, Vector3 lookAt, Color color, float intensity, float angle, float range)
+        {
+            var go = GameObject.Find(name);
+            if (go == null)
+            {
+                go = new GameObject(name);
+                var created = go.AddComponent<Light>();
+                created.type = LightType.Spot;
+                created.shadows = LightShadows.None;
+            }
+            var root = GameObject.Find("IndoorArenaAtmosphereRoot");
+            if (root != null && go.transform.parent != root.transform)
+                go.transform.SetParent(root.transform, true);
+            go.transform.position = pos;
+            go.transform.LookAt(lookAt);
+            var light = go.GetComponent<Light>();
+            if (light == null) return;
+            light.type = LightType.Spot;
+            light.color = color;
+            light.intensity = intensity;
+            light.spotAngle = angle;
+            light.range = range;
+            light.shadows = LightShadows.None;
+            light.enabled = true;
+        }
+    }
+
+    /// <summary>
+    /// GRK-05 re-asserts the gamma-era FilmicGrade for a few frames after a venue
+    /// switch. Re-apply the Linear toe lift afterwards so bloom / vignette / AO
+    /// do not crush the bowl again. Does not touch exposure.
+    /// </summary>
+    [DefaultExecutionOrder(400)]
+    public sealed class AiBALinearArenaGradeLock : MonoBehaviour
+    {
+        VenuePresetManager manager;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Bootstrap()
+        {
+            if (Object.FindFirstObjectByType<AiBALinearArenaGradeLock>() != null) return;
+            var host = new GameObject("AiBALinearArenaGradeLock");
+            Object.DontDestroyOnLoad(host);
+            host.AddComponent<AiBALinearArenaGradeLock>();
+        }
+
+        void LateUpdate()
+        {
+            if (manager == null)
+                manager = Object.FindFirstObjectByType<VenuePresetManager>();
+            if (manager == null) return;
+            bool theater = manager.ActiveVenue == VenuePresetKind.Theater90s;
+            bool indoor = manager.ActiveVenue == VenuePresetKind.Indoor;
+            if (!theater && !indoor) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            var grade = cam.GetComponent<AiBAFilmicGrade>();
+            if (grade == null) return;
+            AiBAWave2RenderParity.ApplyLinearGradeNudge(grade, theater);
+        }
     }
 
     /// <summary>
