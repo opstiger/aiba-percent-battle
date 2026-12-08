@@ -58,6 +58,10 @@ Shader "Hidden/AiBA/FilmicGrade"
                     tex2D(_MainTex, i.uv + float2( d.x,  d.y)).rgb
                 ) * 0.25;
                 float lum = luma(c);
+            #if !defined(UNITY_COLORSPACE_GAMMA)
+                // _BloomThreshold is authored in display space (grade.js bright pass); the buffer is linear here.
+                lum = pow(max(lum, 0.0), 1.0 / 2.2);
+            #endif
                 float mask = smoothstep(_BloomThreshold, _BloomThreshold + 0.22, lum);
                 return float4(c, mask);
             }
@@ -204,6 +208,29 @@ Shader "Hidden/AiBA/FilmicGrade"
                 return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
             }
 
+            // Build 42/43 (Linear colorspace): the camera/post RT is LINEAR when the player runs in
+            // Linear color space, so the historical "pow(x, 2.2) -> ACES -> pow(1/2.2)" chain
+            // decoded an already-linear signal and crushed the low end (dark maple / weak floor
+            // reflection / cold-blue stands). Keep grading authored in DISPLAY space: linear->ACES
+            // ->display on the way in, display->linear on the way out under Linear.
+            float3 ToDisplaySpace(float3 linearColor, float exposure)
+            {
+            #if defined(UNITY_COLORSPACE_GAMMA)
+                return pow(max(ACESFilmic(pow(max(linearColor, 0.0), 2.2) * exposure), 0.0), 1.0 / 2.2);
+            #else
+                return pow(max(ACESFilmic(max(linearColor, 0.0) * exposure), 0.0), 1.0 / 2.2);
+            #endif
+            }
+
+            float3 ToOutputSpace(float3 displayColor)
+            {
+            #if defined(UNITY_COLORSPACE_GAMMA)
+                return displayColor;
+            #else
+                return pow(max(displayColor, 0.0), 2.2);
+            #endif
+            }
+
             fixed4 frag(v2f_img i) : SV_Target
             {
                 float2 uv = i.uv;
@@ -221,13 +248,11 @@ Shader "Hidden/AiBA/FilmicGrade"
                     tex2D(_MainTex, uv - caOffset).b
                 );
 
-                // Convert sRGB -> Linear, apply ACESFilmic tone mapping, back to display space
-                float3 linSrc = pow(max(baseCol, 0.0), 2.2) * _Exposure;
-                float3 col = pow(max(ACESFilmic(linSrc), 0.0), 1.0 / 2.2);
+                // Convert scene color -> Linear, apply ACESFilmic tone mapping, keep grading in display space
+                float3 col = ToDisplaySpace(baseCol, _Exposure);
 
                 float4 blurSample = tex2D(_BlurTex, uv);
-                float3 blurLin = pow(max(blurSample.rgb, 0.0), 2.2) * _Exposure;
-                float3 blur = pow(max(ACESFilmic(blurLin), 0.0), 1.0 / 2.2);
+                float3 blur = ToDisplaySpace(blurSample.rgb, _Exposure);
 
                 float lin = 0.0;
                 if (_UseDepth > 0.5)
@@ -459,7 +484,7 @@ Shader "Hidden/AiBA/FilmicGrade"
                 float2 vd = (uv - 0.5) * float2(aspect, 1.0);
                 col *= 1.0 - _Vignette * smoothstep(_VigInner, _VigOuter, length(vd) / 0.72);
 
-                return fixed4(saturate(col), 1.0);
+                return fixed4(saturate(ToOutputSpace(col)), 1.0);
             }
             ENDCG
         }

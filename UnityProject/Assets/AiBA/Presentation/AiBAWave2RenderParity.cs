@@ -76,7 +76,10 @@ namespace AiBA.Presentation
         public static void FixScreenUvUnder(GameObject root)
         {
             if (root == null) return;
-            var touched = new HashSet<int>();
+            // Flip on material INSTANCES only. Writing negative U into sharedMaterials during
+            // Editor/capture runs baked m_Scale into venue .mat assets and leaked the flip
+            // across faces. Clones keep assets pristine (shot-clock 24 stays on its own bind).
+            var cloneBySrc = new Dictionary<int, Material>();
             var renders = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renders.Length; i++)
             {
@@ -84,26 +87,36 @@ namespace AiBA.Presentation
                 if (r == null) continue;
                 bool underScoreboard = HasAncestorName(r.transform, "centerHungScoreboard");
                 bool underLedRibbon = LooksLikeLedRibbon(r);
-                if (!underScoreboard && !underLedRibbon) continue;
+                // Indoor A+ has no centerHungScoreboard node; hanging purple "LAKERS" plates are
+                // mesh_*_teamSupporterBanner and still read U-mirrored on the right-wing cam.
+                bool supporterBanner = LooksLikeTeamSupporterBanner(r);
+                if (!underScoreboard && !underLedRibbon && !supporterBanner) continue;
 
                 var mats = r.sharedMaterials;
-                if (mats == null) continue;
+                if (mats == null || mats.Length == 0) continue;
+                bool dirty = false;
                 for (int m = 0; m < mats.Length; m++)
                 {
-                    var mat = mats[m];
-                    if (mat == null) continue;
-                    int id = mat.GetInstanceID();
-                    if (!touched.Add(id)) continue;
+                    var src = mats[m];
+                    if (src == null) continue;
+                    int id = src.GetInstanceID();
+                    if (!cloneBySrc.TryGetValue(id, out var mat) || mat == null)
+                    {
+                        mat = new Material(src) { name = src.name + " (UvFix)" };
+                        cloneBySrc[id] = mat;
+                    }
+                    mats[m] = mat;
+                    dirty = true;
 
-                    // X-mirrored A+ meshes keep source UVs → horizontal text mirror (AIBA CLUTCH).
+                    // X-mirrored A+ meshes keep source UVs → horizontal text mirror (AIBA CLUTCH / LAKERS).
                     // Compensate with negative U tiling. Ceiling LED ribbons that read upside-down
                     // also get a V flip when they sit on a roof-facing quad.
                     Vector2 scale = mat.mainTextureScale;
                     Vector2 offset = mat.mainTextureOffset;
-                    if (underScoreboard)
+                    if (underScoreboard || supporterBanner)
                     {
                         if (scale.x >= 0f) scale.x = -Mathf.Abs(scale.x == 0f ? 1f : scale.x);
-                        // keep V; scoreboard canvas already matches Unity Y-up after import flipY=true
+                        // keep V; canvas already matches Unity Y-up after import flipY=true
                     }
                     if (underLedRibbon)
                     {
@@ -127,6 +140,7 @@ namespace AiBA.Presentation
                         mat.SetTextureOffset("_MainTex", offset);
                     }
                 }
+                if (dirty) r.sharedMaterials = mats;
             }
         }
 
@@ -176,6 +190,17 @@ namespace AiBA.Presentation
                 t = t.parent;
             }
             return false;
+        }
+
+        static bool LooksLikeTeamSupporterBanner(Renderer r)
+        {
+            if (r == null) return false;
+            // A+ indoor/theater name the hanging LAKERS / number plates this way.
+            string n = r.gameObject != null ? r.gameObject.name : null;
+            if (!string.IsNullOrEmpty(n) &&
+                n.IndexOf("teamSupporterBanner", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return HasAncestorName(r.transform, "teamSupporterBanner");
         }
 
         static bool LooksLikeLedRibbon(Renderer r)

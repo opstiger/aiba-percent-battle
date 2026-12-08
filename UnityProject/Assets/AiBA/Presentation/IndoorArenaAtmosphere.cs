@@ -372,8 +372,9 @@ namespace AiBA.Presentation
                         grade.ApplyVenuePreset("indoor");
                         var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
                         floorRefl.courtY = 0.015f;
-                        // Linear: 0.38 reflection crushed the paint into a black mirror.
-                        floorRefl.reflectionStrength = 0.16f;
+                        // After Filmic Linear-safe path: restore a touch of maple sheen without
+                        // re-crushing the paint into a black mirror (was 0.38 gamma-era).
+                        floorRefl.reflectionStrength = 0.22f;
                         floorRefl.activeForCurrentVenue = true;
                     }
                 }
@@ -381,7 +382,8 @@ namespace AiBA.Presentation
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.12f : 0.06f);
+                // Filmic double-gamma removed; lift planar a notch toward Web maple sheen.
+                planarReflection.SetEnabled(true, theater ? 0.18f : 0.12f);
 
             if (theater)
             {
@@ -390,9 +392,10 @@ namespace AiBA.Presentation
                 // Retune: lifted slate, start 8.5, end 48 (U-LIGHTSHOW gate follows this).
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x46586e);
+                // Web left panel: cold-blue bowl air. Slightly cooler/lighter than 0x46586e.
+                RenderSettings.fogColor = HexColor(0x4a6280);
                 RenderSettings.fogStartDistance = 8.5f;
-                RenderSettings.fogEndDistance = 48f;
+                RenderSettings.fogEndDistance = 52f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // before: sky *0.28, equator *0.24, ground *0.34
@@ -434,7 +437,8 @@ namespace AiBA.Presentation
                 // Lifted navy, start pushed toward the gamma-era 22m note, end 110.
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x243044);
+                // Web left panel: cold-blue stand fog over warm maple. Nudge navy toward slate-cyan.
+                RenderSettings.fogColor = HexColor(0x2c3e58);
                 RenderSettings.fogStartDistance = 16f;
                 RenderSettings.fogEndDistance = 110f;
 
@@ -657,15 +661,16 @@ namespace AiBA.Presentation
                     }
 
                     Texture2D tex = theater ? theaterCourtTex : indoorCourtTex;
-                    Color tint = theater ? HexColor(0xd8c4a4) : HexColor(0xdecba8);
+                    // Warm light maple toward Web left panel (was dark brown under double-gamma).
+                    Color tint = theater ? HexColor(0xe2d0b0) : HexColor(0xe8d6b4);
                     courtFloorMat.color = tint;
                     if (courtFloorMat.HasProperty("_BaseColor")) courtFloorMat.SetColor("_BaseColor", tint);
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
                     if (courtFloorMat.HasProperty("_MainTex")) courtFloorMat.SetTexture("_MainTex", tex);
                     if (courtFloorMat.HasProperty("_Metallic")) courtFloorMat.SetFloat("_Metallic", 0f);
-                    // Linear specular at 0.72/0.52 crushed the paint to a black mirror with a white hotspot.
-                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.22f : 0.20f);
-                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.22f : 0.20f);
+                    // Filmic path fixed; restore a touch of varnish sheen without black-mirror paint.
+                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.30f : 0.28f);
+                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.30f : 0.28f);
                     r.sharedMaterial = courtFloorMat;
                 }
             }
