@@ -19,7 +19,7 @@
 
 | U-CAM-01 / U-POSE-03 · 独立复核 | Codex / gpt-6.1-terra | `d42d1798` · [复核记录](G4-REVIEW-U-CAM-01-U-POSE-03.zh-CN.md)，`0c6fc6e1` 已合入，`772c8f1e` 构建 1.0.30 (40) 并安装 TigerBro | CAM-01-40-01 源码发现循环条件差异，CAM-01-40-02 自定义设置入口待验证。两卡正式对局画面及整局仍待独立复核。 |
 
-| Wave 1 · P0-01/02/03/04/05/07 | Codex / gpt-6.2-sol | `8e5e5428` · `origin/codex/ios-g5-wave1-core` · [真源与复核清单](WAVE1-CORE-G1.zh-CN.md) | 候选 1.0.31 (41)，Marvis 独立复核。等待候选的模拟器实拍对照、护腕和音频电平证据。 |
+| Wave 1 · P0-01/02/03/04/05/07 | Codex / gpt-6.2-sol | `b1ba0942` · `origin/codex/ios-g5-wave1-core` · [真源与复核清单](WAVE1-CORE-G1.zh-CN.md) | 候选 1.0.31 (41)，Marvis 独立复核。等待候选的模拟器实拍对照、护腕和音频电平证据。 |
 
 ## 首条完整体验与全量迁移进度
 
