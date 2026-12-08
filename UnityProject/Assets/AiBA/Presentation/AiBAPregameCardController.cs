@@ -551,8 +551,15 @@ namespace AiBA.Presentation
                 L("甜区", "SWEET ZONE"), MetricValue(mineProfile.Window * 82.0), MetricValue(rivalProfile.Window * 82.0));
             y += 112f * scale + 10f * scale;
 
+            // M31-3 · Web keeps the four spot chips on one row only when the card is wide enough
+            // (styles.css .rr-chips relies on min-width with no shrinking). On a 390pt phone the
+            // single row squeezed the labels into "投连 / 射区 / 3 彩球点5 / 中场 10", so the chips
+            // wrap into two rows of two and drop one font step instead of clipping.
             float chipGap = 6f * scale;
-            float chipW = (w - chipGap * 3f) / 4f;
+            bool narrowChips = w < 420f * scale;
+            int chipCols = narrowChips ? 2 : 4;
+            float chipW = (w - chipGap * (chipCols - 1)) / chipCols;
+            float chipFont = narrowChips ? 0.54f : 0.58f;
             string[] chips =
             {
                 L("常规点 <b>3</b>", "NORMAL <b>3</b>"),
@@ -562,13 +569,15 @@ namespace AiBA.Presentation
             };
             for (int i = 0; i < chips.Length; i++)
             {
-                var chip = new Rect(x + (chipW + chipGap) * i, y, chipW, 30f * scale);
+                int col = i % chipCols;
+                int row = i / chipCols;
+                var chip = new Rect(x + (chipW + chipGap) * col, y + (30f * scale + chipGap) * row, chipW, 30f * scale);
                 Accent(chip, new Color(0.06f, 0.09f, 0.13f, 0.88f));
                 Border(chip, new Color(0.21f, 0.26f, 0.33f), 1f * scale);
                 GUI.Label(new Rect(chip.x + 2f * scale, chip.y, chip.width - 4f * scale, chip.height),
-                    chips[i], Label(scale * 0.58f, new Color(0.79f, 0.84f, 0.9f), FontStyle.Normal, TextAnchor.MiddleCenter, rich: true));
+                    chips[i], Label(scale * chipFont, new Color(0.79f, 0.84f, 0.9f), FontStyle.Normal, TextAnchor.MiddleCenter, rich: true));
             }
-            y += 38f * scale;
+            y += (narrowChips ? 68f : 38f) * scale;
 
             var summary = new Rect(x, y, w, 30f * scale);
             Accent(summary, new Color(0.05f, 0.07f, 0.1f, 0.88f));

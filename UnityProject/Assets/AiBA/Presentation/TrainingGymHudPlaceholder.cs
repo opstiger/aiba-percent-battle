@@ -290,7 +290,7 @@ namespace AiBA.Presentation
                     bottomHint,
                     cameraRig != null ? new System.Action(() => cameraRig.CycleCameraPreset()) : null,
                     audioHaptics != null ? new System.Action(() => audioHaptics.ToggleMute()) : null,
-                    commandAdapter != null ? new System.Action(() => commandAdapter.RequestPause()) : null,
+                    commandAdapter != null ? new System.Action(RequestPauseFromHud) : null,
                     bottomHintAlpha);
 
                 if (isLastShotMode)
@@ -527,6 +527,20 @@ namespace AiBA.Presentation
             }
         }
 
+        /// <summary>
+        /// M31-4 · The pause button must always open the panel. The old path only queued a Pause
+        /// command, which the lockstep gate dropped whenever the tap did not land exactly on a sim
+        /// tick, so three rounds of real taps left the panel closed. Ask the driver directly first
+        /// and only fall back to the command queue if the direct switch did not take effect.
+        /// </summary>
+        private void RequestPauseFromHud()
+        {
+            if (liveDriver == null || liveDriver.IsInMenu || liveDriver.IsResultVisible) return;
+            if (liveDriver.IsGameplayPaused) return;
+            liveDriver.SetPausedDirect(true);
+            if (!liveDriver.IsGameplayPaused) commandAdapter?.RequestPause();
+        }
+
         private AiBAPausePanelController.View BuildPauseView(GameModeKind mode, RackRushSession session, int totalScore, float timerSec)
         {
             string modeLabel = mode switch
@@ -595,8 +609,11 @@ namespace AiBA.Presentation
             {
                 lastShotController?.StopAndClear();
             }
-            if (pregameShow != null && AiBAPregameShowController.SupportsMode(liveDriver.SelectedMode))
-                liveDriver.SetPregameLocked(true);
+            // M31-2 · Web starts the run immediately (src/main-menu.js startMode -> game-loop boot).
+            // The MATCHUP pregame show no longer locks the run; it stays available for editor tests only.
+            if (pregameShow != null && pregameShow.Phase != AiBAPregameShowController.PregamePhase.Idle)
+                pregameShow.SkipShow();
+            liveDriver.SetPregameLocked(false);
             liveDriver.StartInteractiveRun();
         }
 

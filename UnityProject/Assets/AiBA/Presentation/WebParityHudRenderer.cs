@@ -95,7 +95,7 @@ namespace AiBA.Presentation
         }
 
         public static bool DrawCourtToolButton(Rect r, string label, float scale, bool highlight = false,
-            AiBAVectorGlyphs.Glyph glyph = AiBAVectorGlyphs.Glyph.None)
+            AiBAVectorGlyphs.Glyph glyph = AiBAVectorGlyphs.Glyph.None, float hitPad = 0f)
         {
             Color border = highlight ? Gold : new Color(0.61f, 0.72f, 0.82f, 0.48f);
             Color fill = new Color(0.02f, 0.03f, 0.055f, 0.76f);
@@ -114,7 +114,11 @@ namespace AiBA.Presentation
                 AiBAVectorGlyphs.Draw(new Rect(r.x + 6f * scale, r.y + (r.height - gs) * 0.5f, gs, gs), glyph,
                     highlight ? Gold : new Color(0.93f, 0.97f, 1f, 1f));
             }
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+            // M31-4 · iPhone taps are fat: keep the Web visual size but extend the IMGUI hit rect.
+            Rect hit = hitPad > 0f
+                ? new Rect(r.x - hitPad, r.y - hitPad, r.width + hitPad * 2f, r.height + hitPad * 2f)
+                : r;
+            return GUI.Button(hit, GUIContent.none, GUIStyle.none);
         }
 
         /// <summary>
@@ -310,23 +314,27 @@ namespace AiBA.Presentation
             float toolGap = 7f * scale;
             float toolX = safeGui.xMax - 10f * scale - toolW;
             float toolY = topY + 50f * scale;
+            // M31-4 · Pause sits in the first (top-most) slot so a corner tap can never miss it, and
+            // its IMGUI hit rect is padded well past the 38pt Web visual. The old layout buried it in
+            // the third slot with an exact-size hit rect, which is why real taps never opened the panel.
+            if (onPause != null)
+            {
+                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), "Ⅱ", scale, hitPad: 8f * scale))
+                    onPause.Invoke();
+                toolY += toolH + toolGap;
+            }
             if (onCycleCam != null)
             {
                 string camIcon = camLabel == "第一人称" ? "1P" : (camLabel == "广播视角" ? "TV" : "3P");
-                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), camIcon, scale))
+                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), camIcon, scale, hitPad: 3f * scale))
                     onCycleCam.Invoke();
                 toolY += toolH + toolGap;
             }
             if (onToggleMute != null)
             {
-                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), isMuted ? "静" : "音", scale, highlight: isMuted))
+                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), isMuted ? "静" : "音", scale, highlight: isMuted, hitPad: 3f * scale))
                     onToggleMute.Invoke();
                 toolY += toolH + toolGap;
-            }
-            if (onPause != null)
-            {
-                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), "Ⅱ", scale))
-                    onPause.Invoke();
             }
 
             // 7. Bottom #hint (Web styles.css:54 + :959 html[data-hint-learned="1"] fade out)

@@ -175,6 +175,25 @@ namespace AiBA.Bootstrap
 
         public void StartInteractiveRun() => commands.RequestStart(presenter.ActiveRunId + 1);
 
+        /// <summary>
+        /// M31-4 · Direct pause used by the HUD pause button. Skips the command queue because the
+        /// queue's lockstep tick gate drops taps that arrive between two sim ticks.
+        /// </summary>
+        public void SetPausedDirect(bool value)
+        {
+            if (SelectedMode == GameModeKind.LastShot)
+            {
+                lastShotController ??= FindLastShotController();
+                if (lastShotController != null) lastShotController.SetPaused(value);
+                lastShotPaused = value;
+                commands.SyncClockTick(commands.CurrentTick, !IsInMenu, value);
+                return;
+            }
+            if (session == null) return;
+            session.SetPaused(value);
+            commands.SyncClockTick(session.Current.tick, session.AcceptsInput, session.Current.paused);
+        }
+
         public void RetryInteractiveRun()
         {
             if (SelectedMode == GameModeKind.LastShot)
@@ -279,6 +298,18 @@ namespace AiBA.Bootstrap
                 (command.kind == RackRushInput.BeginCharge || command.kind == RackRushInput.Release))
             {
                 commands.RequestCancelCharge();
+                return;
+            }
+            if (command.kind == RackRushInput.Pause || command.kind == RackRushInput.Resume)
+            {
+                // M31-4 · Pause/resume are presentation controls, not lockstep gameplay commands.
+                // ClassicRackRush.TryApply() rejects any command whose tick != Tick, so taps that
+                // land between two Advance() calls were dropped and the pause panel never opened.
+                session.SetPaused(command.kind == RackRushInput.Pause);
+                IsInMenu = false;
+                SyncVenueProgress();
+                SyncBalls();
+                commands.SyncClockTick(session.Current.tick, session.AcceptsInput, session.Current.paused);
                 return;
             }
             if (session.TryApply(command))

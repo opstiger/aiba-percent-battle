@@ -1003,7 +1003,23 @@ namespace AiBA.Presentation
         private void EnterMode(GameModeKind mode)
         {
             driver?.SelectMode(mode);
-            CurrentPage = Page.Difficulty;
+
+            // M31-2 · Web main path is one tap: src/main-menu.js startMode() goes straight from the
+            // mode tile into the loading overlay and the run. The Unity-only pit stops are off-path:
+            // difficulty page (装备工坊 28%), RND random rival roll, and the MATCHUP pregame card.
+            if (mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100)
+            {
+                // Rack Rush keeps its Web-mandated 5-spot picker (src/modes/rack-rush.js showRackRushIntro()).
+                if (driver != null && driver.Session != null)
+                    selectedRackRushSpot = Mathf.Clamp(driver.Session.PreferredRackSpot, 0, 4);
+                CurrentPage = Page.RackRushSubMode;
+                return;
+            }
+
+            pregame?.Close();
+            CurrentPage = Page.Main;
+            NotifyGameStarted();
+            startGame?.Invoke();
         }
 
         private void ApplyDifficulty(ShotDifficulty value)
@@ -1027,9 +1043,35 @@ namespace AiBA.Presentation
             string display = roster != null && index >= 0 && index < PlayerRosterSwitcher.Wave1Roster.Length
                 ? PlayerRosterSwitcher.Wave1Roster[index].DisplayName
                 : "Bench";
-            return new LegendRosterSpec("wave1-" + index, display, "Wave-1 avatar", 88, index, false, false, false,
+            return new LegendRosterSpec("wave1-" + index, display, "Wave-1 avatar", 88, JerseyNumberFor(display, index), false, false, false,
                 0x202832, 0x77e7ff, 0x202832, 0x8a5a3a, 0x14110f, 0xf4f4f0, 1.98f,
                 new LegendShotProfile(1.0, 1.0, 1.0, L("标准出手", "Standard release")));
+        }
+
+        /// <summary>
+        /// M31-3 · Web prints the jersey straight out of the roster row (src/config.js id "nvidia23" /
+        /// name "23 号 · 老黄(NVIDIA)"), so "#23" must stay #23. The old Wave-1 fallback used the list
+        /// index as the jersey, which relabelled Nvidia #23 as "#1". Parse the number out of the display
+        /// name first and only fall back to the index when the name carries no number.
+        /// </summary>
+        private static int JerseyNumberFor(string display, int fallback)
+        {
+            if (!string.IsNullOrEmpty(display))
+            {
+                int hash = display.IndexOf('#');
+                if (hash >= 0)
+                {
+                    int value = 0;
+                    bool any = false;
+                    for (int i = hash + 1; i < display.Length && char.IsDigit(display[i]); i++)
+                    {
+                        value = value * 10 + (display[i] - '0');
+                        any = true;
+                    }
+                    if (any && value > 0) return value;
+                }
+            }
+            return fallback;
         }
 
         private static string ShotProfileLine(LegendRosterSpec spec) =>

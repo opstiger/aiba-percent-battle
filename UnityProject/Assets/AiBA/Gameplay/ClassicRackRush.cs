@@ -365,6 +365,21 @@ namespace AiBA.Gameplay
             return true;
         }
 
+        /// <summary>
+        /// M31-4 · UI-level pause that does not go through the lockstep command gate.
+        /// TryApply() rejects any command whose tick != Tick, so a pause tap that lands between two
+        /// Advance() calls (or while a shot is resolving) was silently dropped and the pause panel
+        /// never opened. The pause button is a presentation control, not a gameplay command, so it
+        /// switches the flag directly.
+        /// </summary>
+        public void SetPaused(bool value)
+        {
+            if (runId == 0 || finished) return;
+            if (paused == value) return;
+            paused = value;
+            if (value) charging = false;
+        }
+
         public void Advance()
         {
             if (runId == 0 || finished) return;

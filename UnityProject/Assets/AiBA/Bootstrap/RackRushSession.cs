@@ -128,6 +128,16 @@ namespace AiBA.Bootstrap
             }
         }
 
+        /// <summary>
+        /// M31-4 · UI-level pause bypassing the lockstep command gate (see ClassicRackRush.SetPaused).
+        /// </summary>
+        public void SetPaused(bool value)
+        {
+            if (!active) return;
+            match.SetPaused(value);
+            Publish();
+        }
+
         public void Leave()
         {
             active = false;

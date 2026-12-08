@@ -125,3 +125,31 @@
 2. **三分淘汰赛（`ThreePointTournamentBracket`）正式流程与 UI 接管**：当前仅单测 PASS，需接通正式三分大赛模式（半决赛→前二→决赛→突然死亡 27 球）；
 3. **音频 V3 切接门禁 & 解说事件挂点**：`AiBAVenueAudioEngineV3` 已挂载（当前 `takeOverShotFeedback = false` 仅做环境床加法），需给 `TrainingGymAudioHaptics` 的 `ShotResolved/BallReleased/BallReady` 加门禁后将 V3 `takeOverShotFeedback` 切为 `true` 并把开赛/绝杀/里程碑解说接进事件点；
 4. **审核 `TT-19`（[AiBALocalization.cs](../UnityProject/Assets/AiBA/Runtime/AiBALocalization.cs)）229 条新译 + 收尾工作区 `TT-12` 浮点 `1.8s` 断言后入库**。
+
+---
+
+### Marvis 收尾提交（2026-12-08 · MARVIS-30 问题件处置 · 请立即做三路合体）
+
+Marvis 已在 `marvis/ios-g5-wave2-home-fullbleed` 顶端推入一笔收尾提交，提交主题（以 `git log --oneline -1` 为准）：
+`fix(g5): M31-2 menu mainpath cut, M31-3 copy+label, M31-4 pause hotzone`（尾注 `Agent: Marvis` / `Model: Hy4`）
+
+**三项修复摘要**
+1. **M31-2 主路径瘦身**：`AiBAFormalMenuController.EnterMode` 点模式卡后直接开局，不再经过难度页（装备工坊 28%）、RND 随机对手、MATCHUP 对战准备页；`AiBAPregameShowController` 新增 `AutoBeginOnNewRun`（默认 false，仅显式开启时才播 MATCHUP），`TrainingGymHudPlaceholder.StartSelectedMode` 改为 `SkipShow()` 后直接 `StartInteractiveRun()`。Rack Rush 保留 Web 同款点位选择（`src/modes/rack-rush.js`）。首页五个入口与首页视频全屏铺底（G2）未改动。
+2. **M31-3 文案与窄屏标签**：球衣号改为从 DisplayName 解析 `#数字`（`JerseyNumberFor`），Nvidia #23 不再被标成 #1；`AiBAPregameCardController` 点位 chip 在卡宽 < 420pt 时两行两列 + 降一档字号，消除「投连 / 射区 / 3 彩球点5 / 中场 10」挤压；全仓 Unity 源码无「斯捷芬·库里」错字（`LegendRosterCatalog` 为「斯蒂芬·库里」，该错字仅存在于 docs 缺陷记录）。
+3. **M31-4 暂停面板打不开**：根因为 `ClassicRackRush.TryApply` 的锁步门禁 `command.tick != Tick` 丢弃暂停命令（点按落在两 sim tick 之间或出手过程中被静默吞掉）；新增直通链路 `ClassicRackRush.SetPaused` → `RackRushSession.SetPaused` → `TrainingGymRackRushDriver.SetPausedDirect`，HUD 改为 `RequestPauseFromHud()`（先直通、失败再走 `commandAdapter.RequestPause()`）；同时把暂停按钮提到右上工具列第一位、IMGUI 热区外扩 8pt。
+
+**变更文件清单**
+- `UnityProject/Assets/AiBA/Presentation/AiBAFormalMenuController.cs`
+- `UnityProject/Assets/AiBA/Presentation/TrainingGymHudPlaceholder.cs`
+- `UnityProject/Assets/AiBA/Presentation/AiBAPregameShowController.cs`
+- `UnityProject/Assets/AiBA/Presentation/AiBAPregameCardController.cs`
+- `UnityProject/Assets/AiBA/Presentation/WebParityHudRenderer.cs`
+- `UnityProject/Assets/AiBA/Gameplay/ClassicRackRush.cs`
+- `UnityProject/Assets/AiBA/Bootstrap/RackRushSession.cs`
+- `UnityProject/Assets/AiBA/Bootstrap/TrainingGymRackRushDriver.cs`
+- `docs/migration/MARVIS-30-gate-1.0.31-41.zh-CN.md`（治理缺口改「已拍板」+ 补记 M31-2/3/4 处置）
+- `docs/TASKS-FOR-CODEX.md`（本条目）
+
+**编译验证结论**：`/Applications/Unity/Hub/Editor/6000.3.29f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -nographics -projectPath UnityProject` 执行完成，`EXIT=0`，日志内 `error CS` 计数为 0，`Assembly-CSharp` / `Assembly-CSharp-Editor` 均编译产出（258 步全绿）。
+
+**请求 Codex 立即执行**：把 `codex/ios-g5-wave1-core`、`grk/*`、本分支三路合体，出 `1.0.32 (42)` 统一验收包（不再出单人散包）；复测时请一并补 G7 暂停页 4 按钮矢量图标取证与 G5 空心方框 □ 在暂停/结算页的覆盖。

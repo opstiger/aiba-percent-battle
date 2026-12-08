@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: 1e448e7f8af5c12bcad3967c3c98efa7_5985e22af2f911f189f7525400f8a581
+    ReservedCode1: gTHF9jDkabOavSE+A2L/GEd/C6HyFHHfxpS4xPTDOg6ViiAupmCkcCi2KyVWc1f8M7bIf+6MCjd33Xqvh9LVhauUqfKXfsrzBBxveJZrDuRlfzpl0z2y4JKtFPjcStKVuSuc2Cjg9MTaT2WqOv8ye5n/O5Jh2cefoC34u2fejcHZb38QTFd7uArmdu0=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: 1e448e7f8af5c12bcad3967c3c98efa7_5985e22af2f911f189f7525400f8a581
+    ReservedCode2: gTHF9jDkabOavSE+A2L/GEd/C6HyFHHfxpS4xPTDOg6ViiAupmCkcCi2KyVWc1f8M7bIf+6MCjd33Xqvh9LVhauUqfKXfsrzBBxveJZrDuRlfzpl0z2y4JKtFPjcStKVuSuc2Cjg9MTaT2WqOv8ye5n/O5Jh2cefoC34u2fejcHZb38QTFd7uArmdu0=
+---
+
 # MARVIS-30 · `1.0.31 (41)` 放行终审（Codex Wave 1 候选包）
 
 - **执行**：Marvis（独立复核 · G4 闸门，只读核验 + 本机无头模拟器复建，未改任何产品代码、未改任何派单文件）
@@ -61,13 +72,18 @@
   - `docs/COLLABORATION.md` 第 52–54 行（严禁自签；实现人与独立复核人必须不同 Agent；提交前反污染自查）。
   - `docs/migration/IOS-PARITY-REVIEW.zh-CN.md` 第 14 行（返修：每个差距有稳定 ID、Web 预期、iOS 实际、证据帧、修复归口、复测动作，新 SHA 回原行）。
 
-## 6. 治理缺口（需 AGY 拍板）
+## 6. 治理缺口（AGY 已拍板 · 2026-12-08）
+1. **`1.0.31 (41)` 全仓文档零记录 → 已拍板：不再追补散包登记。** 后续不再测单人散包，统一走 `1.0.32 (42)` 三路合体验收，候选 SHA 与产物路径在合体包放行时一并登记。
+2. **黄金标准文件缺失 → 已拍板：`docs/migration/MIGRATION-GOLDEN-STANDARD.zh-CN.md` 不再引用。** 标准口径统一为 `docs/COLLABORATION.md` + `docs/DEVELOPMENT.zh-CN.md` + `docs/migration/TEAM-BULLETIN-BOARD.zh-CN.md`（公告板）三件套；任何文档提到「黄金标准」一律以这三份为准。
 
-1. **`1.0.31 (41)` 全仓文档零记录**：`docs/` 内检索不到该版本号的候选包登记，本轮被测包由 Marvis 依 `origin/codex/ios-g5-wave1-core` @ `8e5e5428` 本机复建。请 AGY 核对候选 SHA 与产物路径并补登记，否则后续复验无锚点。
-2. **黄金标准文件缺失**：公告板指定的 `docs/migration/MIGRATION-GOLDEN-STANDARD.zh-CN.md` 在工作区与**全部 git 历史**均不存在。请 AGY 拍板：补齐该文件，或明确以 `COLLABORATION.md` 第 4 节 + 派单表为准，避免门禁口径无据可依。
+### 6.1 本轮问题件处置结论（Marvis 收尾提交）
+- **M31-2 主路径瘦身 → 已修**：首页在 Wave2 版本即无「自由练习」卡（`WebExactMainMenuDrawer` 仅有 PERCENT / CLASSIC / DAILY / RACK RUSH / PANORAMIC 五个入口，第 253 行注释明示 Free Practice 不在主路径）；本轮裁掉点模式卡后三段 Unity 独有停留——难度页（装备工坊 28%）、RND 随机对手、MATCHUP 对战准备页。`AiBAFormalMenuController.EnterMode` 现直接开局，Rack Rush 仍保留 Web 同款点位选择（`src/modes/rack-rush.js`）。首页视频全屏铺底（G2）未回退。
+- **M31-3 文案与窄屏标签 → 已修**：全仓 Unity 源码无「斯捷芬·库里」错字（`LegendRosterCatalog` 为「斯蒂芬·库里」，该错字仅存在于缺陷记录文档）；「#23 标成 #1」根因为 Wave-1 兜底把列表下标当球衣号，现改为从 DisplayName 解析 `#数字`，Nvidia #23 不再被标成 #1；窄屏点位 chip 在卡宽小于 420pt 时改为两行两列并降一档字号，不再挤压粘连。
+- **M31-4 暂停面板 → 已修**：根因为 `ClassicRackRush.TryApply` 的锁步门禁 `command.tick != Tick` 直接丢命令，点按落在两个 sim tick 之间或出手过程中即被静默丢弃；现暂停/继续走直通链路 `ClassicRackRush.SetPaused` → `RackRushSession.SetPaused` → `TrainingGymRackRushDriver.SetPausedDirect`，并把暂停按钮提到右上工具列第一位、热区外扩 8pt，避免小热区错点。暂停页 4 按钮沿用矢量绘制路径，需在 `1.0.32 (42)` 复测时补取证。
 
 ## 7. 本轮明确未覆盖
 
 - 真机（物理设备）竖屏录屏、Play Mode 逐帧采样：本机仅有模拟器通道。
 - 暂停页 4 按钮矢量图标外观、G5 空心方框在暂停/结算等未截取页面上的表现。
 - 音频、性能、整局流程：不在本轮 G1–G7 门禁范围内。
+*（内容由AI生成，仅供参考）*

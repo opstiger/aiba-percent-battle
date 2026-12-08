@@ -48,6 +48,12 @@ namespace AiBA.Presentation
         public float PhaseElapsed => phaseElapsed;
         public int ActiveActIndex => activeActIndex;
 
+        /// <summary>
+        /// M31-2 · Web main path has no MATCHUP interstitial: the run starts right after the mode tap.
+        /// Kept false on the shipping main path; editor verification can flip it on.
+        /// </summary>
+        public bool AutoBeginOnNewRun { get; set; }
+
         public static bool SupportsMode(GameModeKind mode) =>
             mode == GameModeKind.RackRushClassic ||
             mode == GameModeKind.RackRushSpeed100 ||
@@ -83,7 +89,7 @@ namespace AiBA.Presentation
             if (runId != lastRunId)
             {
                 lastRunId = runId;
-                if (runId >= 0 && SupportsMode(session.Mode))
+                if (runId >= 0 && AutoBeginOnNewRun && SupportsMode(session.Mode))
                 {
                     bool isMeadow = venues != null && venues.ActiveVenue == VenuePresetKind.FlowerCourt;
                     BeginPregame(session.Mode, isMeadow);
