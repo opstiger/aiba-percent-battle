@@ -752,7 +752,8 @@ namespace AiBA.Presentation
                 {
                     if ((bits & (1 << (4 - col))) == 0) continue;
                     int x = x0 + col;
-                    int y = y0 + row;
+                    // Wave2: Texture2D y=0 is bottom; glyph row 0 is top of letter → flip V.
+                    int y = y0 + (6 - row);
                     if (x < 0 || x >= w || y < 0 || y >= h) continue;
                     px[y * w + x] = c32;
                     // fatten LED pixels

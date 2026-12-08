@@ -316,6 +316,8 @@ namespace AiBA.Presentation
                 if (theaterAPlusInstance != null)
                 {
                     theaterAPlusInstance.SetActive(true);
+                    AiBAWave2RenderParity.ApplyAfterAPlusMount(theaterAPlusInstance);
+                    AiBAWave2RenderParity.HideUnityPlaceholderStanchion();
                     EnsureCrowdReaction().AttachToVenueRoot(theaterAPlusInstance);
                     EnsureArenaShow().AttachToVenueRoot(theaterAPlusInstance, true);
                     if (theaterAtmosphereGroup != null) theaterAtmosphereGroup.SetActive(false);
@@ -351,6 +353,8 @@ namespace AiBA.Presentation
                 if (indoorAPlusInstance != null)
                 {
                     indoorAPlusInstance.SetActive(true);
+                    AiBAWave2RenderParity.ApplyAfterAPlusMount(indoorAPlusInstance);
+                    AiBAWave2RenderParity.HideUnityPlaceholderStanchion();
                     EnsureCrowdReaction().AttachToVenueRoot(indoorAPlusInstance);
                     EnsureArenaShow().AttachToVenueRoot(indoorAPlusInstance, false);
                     if (indoorBannersGroup != null) indoorBannersGroup.SetActive(false);

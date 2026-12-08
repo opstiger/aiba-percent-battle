@@ -324,11 +324,12 @@ namespace AiBA.Content.Editor
 
         private static void SetupIndoorAtmosphere()
         {
+            // Wave2 / Web core.js: Fog(0x0c0e1a, 22, 96) boot baseline before venue override.
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.14f, 0.16f, 0.21f, 1f);
-            RenderSettings.fogStartDistance = 6.0f;
-            RenderSettings.fogEndDistance = 46.0f;
+            RenderSettings.fogColor = new Color(0x0c / 255f, 0x0e / 255f, 0x1a / 255f, 1f);
+            RenderSettings.fogStartDistance = 22f;
+            RenderSettings.fogEndDistance = 96f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.36f, 0.40f, 0.48f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.28f, 0.26f, 0.24f, 1f);
@@ -408,7 +409,9 @@ namespace AiBA.Content.Editor
             }
             else
             {
-                CreateBox("BackstopBaseFallback", hoopRoot.transform, new Vector3(0f, 0.75f, TrainingGymConfig.BoardZ - 1.90f), new Vector3(1.1f, 1.5f, 1.6f), darkSteelMat);
+                var fallback = CreateBox("BackstopBaseFallback", hoopRoot.transform, new Vector3(0f, 0.75f, TrainingGymConfig.BoardZ - 1.90f), new Vector3(1.1f, 1.5f, 1.6f), darkSteelMat);
+                // Wave2: keep as inactive emergency mesh only — never show in production.
+                fallback.SetActive(false);
             }
 
             // Tempered glass backboard (1.83m x 1.07m) + perimeter frame + shooter's square

@@ -285,7 +285,7 @@ namespace AiBA.Presentation
             // Include Square* — G1: hide list previously omitted shooter's square leftovers (pseudo double-board).
             string[] parts =
             {
-                "ModernBackstopMesh", "VintageBackstopMesh", "BackstopBaseFallback",
+                "ModernBackstopMesh", "VintageBackstopMesh",
                 "BackboardGlass", "FrameTop", "FrameBottom", "FrameLeft", "FrameRight",
                 "SquareTop", "SquareBottom", "SquareLeft", "SquareRight"
             };
@@ -294,6 +294,9 @@ namespace AiBA.Presentation
                 var t = hoop.transform.Find(parts[i]);
                 if (t != null) t.gameObject.SetActive(visible);
             }
+            // Wave2: BackstopBaseFallback is never a production stand.
+            var legacy = hoop.transform.Find("BackstopBaseFallback");
+            if (legacy != null) legacy.gameObject.SetActive(false);
         }
 
         private static bool UsesCustomBackstop(VenuePresetKind preset)
@@ -373,7 +376,12 @@ namespace AiBA.Presentation
             // Indoor → modern.glb/fbx; Theater90s → vintage.glb/fbx (Web setArenaHoopStyle).
             if (modern != null) modern.gameObject.SetActive(!theater);
             if (vintage != null) vintage.gameObject.SetActive(theater);
-            if (fallback != null) fallback.gameObject.SetActive(modern == null && !theater);
+            // Wave2: never keep the crude SceneGen box stand — it reads as a residual
+            // pillar in front of the glass even when modern/vintage FBX is present.
+            if (fallback != null) fallback.gameObject.SetActive(false);
+            AiBAWave2RenderParity.HideUnityPlaceholderStanchion();
+            if (customVenueRoot != null)
+                AiBAWave2RenderParity.HideLegacyHoopStanchionsUnder(customVenueRoot);
         }
 
         private void ApplyVenueBackboardStyle(VenuePresetKind preset)

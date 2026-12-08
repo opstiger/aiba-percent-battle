@@ -262,6 +262,7 @@ namespace AiBA.Presentation
             };
             ownedTextures.Add(scoreboardTex);
             scoreboardMat = MakeScreenEmissive(scoreboardTex, "GRK19_ScoreboardScreen");
+            BindMap(scoreboardMat, scoreboardTex, flipU: true);
 
             BuildShotClockLightboxes(theater);
             BuildTechScorerTable(theater);
@@ -722,22 +723,29 @@ namespace AiBA.Presentation
             mat.name = name;
             mat.EnableKeyword("_EMISSION");
             if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.white * 1.6f);
-            BindMap(mat, tex);
+            // Default no U-flip; scoreboard path rebinds with flipU via RebindScreenMaps/ApplyScoreboard.
+            BindMap(mat, tex, flipU: false);
             return mat;
         }
 
         private void RebindScreenMaps()
         {
-            if (dualClockMat != null && dualClockTex != null) BindMap(dualClockMat, dualClockTex);
-            if (scoreboardMat != null && scoreboardTex != null) BindMap(scoreboardMat, scoreboardTex);
+            if (dualClockMat != null && dualClockTex != null) BindMap(dualClockMat, dualClockTex, flipU: false);
+            if (scoreboardMat != null && scoreboardTex != null) BindMap(scoreboardMat, scoreboardTex, flipU: true);
         }
 
-        private static void BindMap(Material mat, Texture2D tex)
+        private static void BindMap(Material mat, Texture2D tex, bool flipU)
         {
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
             if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
             mat.mainTexture = tex;
+            // Wave2: midcourt hung scoreboard faces read U-mirrored (AIBA CLUTCH / Q clock).
+            var scale = flipU ? new Vector2(-1f, 1f) : Vector2.one;
+            mat.mainTextureScale = scale;
+            if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", scale);
+            if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", scale);
+            if (mat.HasProperty("_EmissionMap")) mat.SetTextureScale("_EmissionMap", scale);
         }
 
         private void TearDownOwned()

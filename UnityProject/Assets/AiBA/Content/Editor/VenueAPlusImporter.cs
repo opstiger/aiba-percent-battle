@@ -974,8 +974,38 @@ namespace AiBA.Content.Editor
             if (m.map >= 0 && textures.TryGetValue(m.map, out var mainTex))
             {
                 mat.mainTexture = mainTex;
-                if (allTexRecs != null && m.map < allTexRecs.Length && allTexRecs[m.map].repeat != null && allTexRecs[m.map].repeat.Length == 2)
-                    mat.mainTextureScale = new Vector2(allTexRecs[m.map].repeat[0], allTexRecs[m.map].repeat[1]);
+                // Wave2 UV parity: honor Three flipY + compensate X-mirrored MeshBasic screens
+                // (AIBA CLUTCH U-mirror / ON FIRE! V-invert on hung scoreboard & LED fascia).
+                float sx = 1f, sy = 1f, ox = 0f, oy = 0f;
+                TexRec tr = null;
+                if (allTexRecs != null && m.map < allTexRecs.Length)
+                {
+                    tr = allTexRecs[m.map];
+                    if (tr.repeat != null && tr.repeat.Length == 2)
+                    {
+                        sx = tr.repeat[0];
+                        sy = tr.repeat[1];
+                    }
+                    if (tr.offset != null && tr.offset.Length == 2)
+                    {
+                        ox = tr.offset[0];
+                        oy = tr.offset[1];
+                    }
+                    // Three.js flipY=false (canvas / render targets) → Unity needs V flip.
+                    if (!tr.flipY)
+                    {
+                        sy = -sy;
+                        oy = 1f - oy;
+                    }
+                }
+                // Vertex X was mirrored in BuildUnityMesh; MeshBasic LED/score screens keep
+                // source UVs and read horizontally mirrored unless we negate U.
+                if (isBasic)
+                {
+                    sx = -sx;
+                }
+                mat.mainTextureScale = new Vector2(sx, sy);
+                mat.mainTextureOffset = new Vector2(ox, oy);
             }
             // Only bind grayscale height bumpMap to VertexColorTerrain (which does finite-difference height sampling);
             // NEVER bind raw RGB/grayscale bumpMap to Unity Standard._BumpMap (expects tangent-space normal map -> turns surface black!)
