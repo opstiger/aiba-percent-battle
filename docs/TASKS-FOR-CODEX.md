@@ -185,3 +185,5 @@ Marvis 已在 `marvis/ios-g5-wave2-home-fullbleed` 顶端推入一笔收尾提�
 2. 在**合体包**上复验三项：① Linear 光比（聚光不烧白、看台不死黑，对照 Web 标尺）；② 菱形粒子是否清零 —— 本地 sim 仍见 1 个白色空心菱形残留（画面中部偏左、观众席上方悬浮、硬边贴片质感），已确认不属于 `TheaterFlashAccent`，属另一处 runtime-only 图元，请合体后重点定位；③ 篮板 24 秒牌左右两侧数字正向可读。
 
 **收尾状态**：临时诊断脚本 `UnityProject/Assets/AiBA/Tests/Presentation/Editor/MarvisParticleProbe.cs` 已清理，`git status` 干净、无未提交改动。`marvis/ios-g5-linear-calib-42` 上未完成的 WIP 已 stash 保存（`stash@{0}`，含 `AiBAFilmicGrade.shader` 的 `ToDisplaySpace` / `ToOutputSpace` 分支，修复 Linear 下对线性输入再做反 gamma 导致过曝的根因），**未随本分支合入**，请评估是否需要单独接手。
+
+**Codex 接收结果（2026-12-08）**：`1.0.33 (43)` Release 模拟器包已按 `6ea06f5e` 构建。篮板钟和边线钟主数字朝向通过室内左右翼实拍；场地极端明暗改善，地板和看台光比仍待收口。白色菱形按 Tiger 决定跳过。光影下一步先隔离 Filmic Shader 做同条件 A/B。[43 号包独立复核](migration/IOS-BUILD43-LINEAR-REVIEW.zh-CN.md)
