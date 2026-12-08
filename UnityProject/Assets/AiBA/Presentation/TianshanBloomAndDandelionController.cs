@@ -545,8 +545,11 @@ namespace AiBA.Presentation
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            renderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            renderer.sharedMaterial.color = new Color(0.99f, 0.975f, 0.90f, 0.9f);
+            var seedMat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                       ?? Shader.Find("Sprites/Default"));
+            ParticleSoftTextureUtil.BindSoftAdditive(seedMat);
+            seedMat.color = new Color(0.99f, 0.975f, 0.90f, 0.9f);
+            renderer.sharedMaterial = seedMat;
             dandelionPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
 

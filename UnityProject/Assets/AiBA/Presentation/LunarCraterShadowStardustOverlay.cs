@@ -392,15 +392,15 @@ namespace AiBA.Presentation
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            var pmat = new Material(Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default"))
+            var pmat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                    ?? Shader.Find("Particles/Standard Unlit")
+                                    ?? Shader.Find("Sprites/Default"))
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
-            if (pmat.HasProperty("_Mode"))
-            {
-                // Additive-ish unlit particle look
-            }
+            ParticleSoftTextureUtil.BindSoftAdditive(pmat);
             pmat.color = new Color(0.85f, 0.9f, 1f, 0.7f);
+            if (pmat.HasProperty("_Color")) pmat.SetColor("_Color", pmat.color);
             ownedMats.Add(pmat);
             renderer.sharedMaterial = pmat;
 

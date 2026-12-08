@@ -102,9 +102,12 @@ namespace AiBA.Presentation
         {
             if (built) return;
             starTex = BuildFivePointedStarTexture(64);
-            Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive") ?? Shader.Find("Sprites/Default");
+            Shader addSh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             starMat = new Material(addSh) { mainTexture = starTex };
+            ParticleSoftTextureUtil.BindSoftAdditive(starMat, starTex);
+            // Soft radial feather — untextured Additive defaults to hard white square plates above the rim.
             flameMat = new Material(addSh);
+            ParticleSoftTextureUtil.BindSoftAdditive(flameMat);
 
             starBurstPs = CreateEmitter("PentagramStarEmitter", starMat, 0.55f);
             flameHaloPs = CreateEmitter("RainbowFlameEmitter", flameMat, -0.35f);

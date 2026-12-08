@@ -427,17 +427,18 @@ namespace AiBA.Presentation
             leftMouth = CreateMouth("LeftCannonMouth", hoop + new Vector3(-CannonSideX, CannonYOffset, CannonZOffset), -1f);
             rightMouth = CreateMouth("RightCannonMouth", hoop + new Vector3(CannonSideX, CannonYOffset, CannonZOffset), 1f);
 
-            Shader particleSh = Shader.Find("Sprites/Default")
-                ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+            Shader particleSh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                ?? Shader.Find("Sprites/Default")
                 ?? Shader.Find("Unlit/Color");
             fireworkMat = new Material(particleSh) { name = "GRK16_FireworkMat" };
+            ParticleSoftTextureUtil.BindSoftAdditive(fireworkMat);
             leftFirework = BuildFireworkPs(leftMouth, "LeftFirework");
             rightFirework = BuildFireworkPs(rightMouth, "RightFirework");
 
             // Standard lit cubes — same shader path as verifier evidence spheres (proven Camera.Render visible).
             ribbonTex = BuildRibbonTexture(32, 32);
             Shader lit = Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
-            ribbonMat = new Material(lit) { name = "GRK16_RibbonShared" };
+            ribbonMat = new Material(lit) { name = "GRK16_RibbonShared", mainTexture = ribbonTex };
             if (ribbonMat.HasProperty("_Metallic")) ribbonMat.SetFloat("_Metallic", 0.05f);
             if (ribbonMat.HasProperty("_Glossiness")) ribbonMat.SetFloat("_Glossiness", 0.55f);
             ribbonMesh = null;

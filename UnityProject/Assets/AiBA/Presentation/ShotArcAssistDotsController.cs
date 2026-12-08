@@ -226,8 +226,11 @@ namespace AiBA.Presentation
 
             softDotTex = BuildSoftDot(64);
 
-            Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+            Shader sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                        ?? Shader.Find("Sprites/Default")
+                        ?? Shader.Find("Unlit/Color");
             lineMat = new Material(sh) { name = "GRK16_ArcLine" };
+            ParticleSoftTextureUtil.BindSoftAdditive(lineMat, softDotTex);
             SetMatColor(lineMat, new Color(0.61f, 0.91f, 1f, 0.4f));
 
             var lineGo = new GameObject("VisionAimArc");
@@ -257,6 +260,7 @@ namespace AiBA.Presentation
             emission.enabled = false;
             var ren = dotsPs.GetComponent<ParticleSystemRenderer>();
             dotMat = new Material(sh) { name = "GRK16_ArcDots", mainTexture = softDotTex };
+            ParticleSoftTextureUtil.BindSoftAdditive(dotMat, softDotTex);
             ren.sharedMaterial = dotMat;
             ren.renderMode = ParticleSystemRenderMode.Billboard;
 
