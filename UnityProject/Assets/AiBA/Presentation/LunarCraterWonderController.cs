@@ -925,8 +925,7 @@ namespace AiBA.Presentation
 
         private Material NewParticleMat(Color tint)
         {
-            Shader sh = Shader.Find("Particles/Standard Unlit")
-                        ?? Shader.Find("Particles/Additive")
+            Shader sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
                         ?? Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow")
                         ?? Shader.Find("AiBA/AdditiveGlow")
                         ?? Shader.Find("Sprites/Default");

@@ -496,9 +496,7 @@ namespace AiBA.Presentation
             fxRoot = new GameObject("GRK15_CourtShotRippleFx").transform;
             fxRoot.SetParent(transform, false);
 
-            Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive")
-                            ?? Shader.Find("Particles/Additive")
-                            ?? Shader.Find("Sprites/Default");
+            Shader addSh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
 
             ringTex = BuildRingTexture(128);
             starTex = BuildStarTexture(128);

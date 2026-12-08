@@ -256,9 +256,7 @@ namespace AiBA.Presentation
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            var sh = Shader.Find("Particles/Standard Unlit")
-                     ?? Shader.Find("Legacy Shaders/Particles/Additive")
-                     ?? Shader.Find("Sprites/Default");
+            var sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             if (sh != null)
             {
                 var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };

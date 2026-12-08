@@ -43,13 +43,23 @@ namespace AiBA.Presentation
             }
         }
 
+        /// <summary>
+        /// Build 41 simulator evidence (/private/tmp/aiba-wave1-merged-41): bright magenta (#E700E0)
+        /// square plates. The built-in particle shaders and URP particle shaders are not shipped in the
+        /// iOS player, so prefer the Resources-packaged AiBA/ParticleSoftAdditive (always included),
+        /// then the packaged AiBA/AdditiveGlow, then shipped Sprites/Default. Built-in particle
+        /// shaders are kept only as last-resort Editor fallbacks.
+        /// </summary>
         public static Shader ResolveAdditiveParticleShader()
         {
             if (cachedAdditive != null) return cachedAdditive;
-            cachedAdditive = Shader.Find("Legacy Shaders/Particles/Additive")
-                             ?? Shader.Find("Particles/Additive")
-                             ?? Shader.Find("Particles/Standard Unlit")
-                             ?? Shader.Find("Sprites/Default");
+            cachedAdditive = Resources.Load<Shader>("AiBA/Shaders/AiBAParticleSoftAdditive")
+                             ?? Shader.Find("AiBA/ParticleSoftAdditive")
+                             ?? Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow")
+                             ?? Shader.Find("AiBA/AdditiveGlow")
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Legacy Shaders/Particles/Additive")
+                             ?? Shader.Find("Particles/Standard Unlit");
             return cachedAdditive;
         }
 

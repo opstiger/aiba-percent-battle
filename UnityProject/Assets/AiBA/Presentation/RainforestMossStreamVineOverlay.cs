@@ -786,9 +786,7 @@ namespace AiBA.Presentation
 
         private Material MakeParticleMat(Color tint)
         {
-            Shader sh = Shader.Find("Particles/Standard Unlit")
-                        ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended Premultiply")
-                        ?? Shader.Find("Sprites/Default");
+            Shader sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, color = tint };
             Texture2D soft = MakeSoftDiscTex(32);
             ownedTex.Add(soft);

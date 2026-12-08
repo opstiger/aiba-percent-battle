@@ -862,7 +862,8 @@ namespace AiBA.Presentation
             Texture2D flashTex = CreateCameraFlashTexture();
             runtimeTextures.Add(flashTex);
 
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Unlit/Transparent");
+            // Build 41: URP / built-in particle / Unlit-Transparent shaders are not shipped in the iOS player (magenta squares).
+            Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var pMat = new Material(pShader);
             if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", flashTex);
             if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", flashTex);
@@ -883,7 +884,10 @@ namespace AiBA.Presentation
                 new Vector3(4.8f, 6.4f, -17.0f), new Vector3(9.6f, 5.0f, -15.4f), new Vector3(12.2f, 6.2f, -13.6f),
                 new Vector3(-12.6f, 3.8f, -11.4f), new Vector3(11.4f, 4.1f, -12.0f)
             };
-            Shader unlitFlash = Shader.Find("Unlit/Transparent") ?? Shader.Find("Sprites/Default");
+            // Build 41: "Unlit/Transparent" is not shipped in the iOS player; Sprites/Default is.
+            Shader unlitFlash = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent")
+                                ?? Shader.Find("Sprites/Default")
+                                ?? Shader.Find("Unlit/Transparent");
             var quadMat = new Material(unlitFlash);
             if (quadMat.HasProperty("_MainTex")) quadMat.SetTexture("_MainTex", flashTex);
             if (quadMat.HasProperty("_BaseMap")) quadMat.SetTexture("_BaseMap", flashTex);
@@ -1181,7 +1185,8 @@ namespace AiBA.Presentation
             var psr = go.GetComponent<ParticleSystemRenderer>();
             Texture2D moteTex = CourtTextureGenerator.GenerateDustMoteTexture();
             runtimeTextures.Add(moteTex);
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            // Build 41: URP / built-in particle shaders are not shipped in the iOS player (magenta squares).
+            Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var pMat = new Material(pShader);
             if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", moteTex);
             if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", moteTex);

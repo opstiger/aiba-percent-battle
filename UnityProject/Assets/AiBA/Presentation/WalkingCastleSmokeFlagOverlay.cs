@@ -749,9 +749,7 @@ namespace AiBA.Presentation
 
         private Material MakeParticleMat(Color tint)
         {
-            var sh = Shader.Find("Particles/Standard Unlit")
-                     ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
-                     ?? Shader.Find("Sprites/Default");
+            var sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var mat = new Material(sh) { name = "GRK26_Particle", color = tint };
             if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 2f);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);

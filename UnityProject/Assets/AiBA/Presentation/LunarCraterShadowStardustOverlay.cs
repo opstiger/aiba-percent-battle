@@ -549,9 +549,7 @@ namespace AiBA.Presentation
             go.transform.localScale = scale;
 
             var mr = go.GetComponent<MeshRenderer>();
-            var sh = Shader.Find("Particles/Standard Unlit")
-                     ?? Shader.Find("Sprites/Default")
-                     ?? Shader.Find("Unlit/Transparent");
+            var sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
             Color c = tint;
             c.a = alpha;
