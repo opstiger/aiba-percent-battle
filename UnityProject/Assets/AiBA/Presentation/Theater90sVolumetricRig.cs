@@ -260,8 +260,9 @@ namespace AiBA.Presentation
             if (sh != null)
             {
                 var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
-                if (mat.HasProperty("_Color"))
-                    mat.SetColor("_Color", new Color(1f, 0.94f, 0.82f, 0.5f));
+                // Unbound _MainTex is the white default: hard square plates. Build 42 left
+                // those (and the flash cross) as white hollow diamonds after magenta was fixed.
+                ParticleSoftTextureUtil.BindSoftAdditive(mat, ParticleSoftTextureUtil.SharedRadial64);
                 runtimeMats.Add(mat);
                 renderer.sharedMaterial = mat;
             }

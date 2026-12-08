@@ -86,22 +86,24 @@ namespace AiBA.Presentation
             // NBA indoor — high-gloss waxed maple (Web STRENGTH≈0.62 HDRI)
             new GlossEntry(
                 "indoor", VenuePresetKind.Indoor,
-                roughness: 0.22f, specStrength: 0.68f, specPower: 52f, reflMultiplier: 1.08f,
-                planarStrength: 0.62f, enablePlanar: true,
-                standardGlossiness: 0.72f, standardMetallic: 0.02f,
+                // Linear retune. Before: rough 0.22, spec 0.68, power 52, refl 1.08, planar 0.62, gloss 0.72.
+                roughness: 0.46f, specStrength: 0.26f, specPower: 20f, reflMultiplier: 0.48f,
+                planarStrength: 0.18f, enablePlanar: true,
+                standardGlossiness: 0.32f, standardMetallic: 0.02f,
                 overlay: OverlayMode.None,
                 overlayTint: new Color(1f, 0.96f, 0.88f, 1f), overlayAlpha: 0f,
-                notes: "NBA waxed maple: low roughness, strong varnish + half-res planar 0.62"),
+                notes: "Linear maple: softer varnish, planar 0.18 so blacks are not crushed"),
 
             // theater90s — warm aged wood (Web theater clamp 0.45, rougher clearcoat)
             new GlossEntry(
                 "theater90s", VenuePresetKind.Theater90s,
-                roughness: 0.52f, specStrength: 0.36f, specPower: 22f, reflMultiplier: 0.78f,
-                planarStrength: 0.45f, enablePlanar: true,
-                standardGlossiness: 0.38f, standardMetallic: 0.01f,
+                // Linear retune. Before: rough 0.52, spec 0.36, power 22, refl 0.78, planar 0.45, gloss 0.38.
+                roughness: 0.64f, specStrength: 0.20f, specPower: 16f, reflMultiplier: 0.42f,
+                planarStrength: 0.18f, enablePlanar: true,
+                standardGlossiness: 0.26f, standardMetallic: 0.01f,
                 overlay: OverlayMode.None,
                 overlayTint: new Color(1f, 0.90f, 0.78f, 1f), overlayAlpha: 0f,
-                notes: "Warm aged wood: higher roughness, amber soft planar 0.45"),
+                notes: "Linear aged wood: planar 0.18, spec pulled so the floor is not a black mirror"),
 
             // flowerCourt after rain — water-film mirror (NO planar RT; compose with GRK-12 puddles)
             new GlossEntry(

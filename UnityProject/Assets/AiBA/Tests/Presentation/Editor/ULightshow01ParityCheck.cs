@@ -104,10 +104,11 @@ namespace AiBA.Tests.Presentation
                 failures.Add("Theater mode must keep TheaterVolumetricBeams active (unique writer)");
             if (atm.IndoorBeamsActive)
                 failures.Add("Theater mode must deactivate IndoorVolumetricBeams");
-            if (Mathf.Abs(RenderSettings.fogStartDistance - 2.5f) > 1e-4f)
-                failures.Add("Theater fog near expected 2.5, got " + RenderSettings.fogStartDistance);
-            if (Mathf.Abs(RenderSettings.fogEndDistance - 26.5f) > 1e-4f)
-                failures.Add("Theater fog far expected 26.5, got " + RenderSettings.fogEndDistance);
+            // Linear retune of the gamma-era Web fog (was near 2.5 / far 26.5 / #233142).
+            if (Mathf.Abs(RenderSettings.fogStartDistance - 8.5f) > 1e-4f)
+                failures.Add("Theater fog near expected 8.5, got " + RenderSettings.fogStartDistance);
+            if (Mathf.Abs(RenderSettings.fogEndDistance - 48f) > 1e-4f)
+                failures.Add("Theater fog far expected 48, got " + RenderSettings.fogEndDistance);
 
             float c0 = atm.AtmosphereClock;
             atm.AdvanceAtmosphereClock(0.5f);

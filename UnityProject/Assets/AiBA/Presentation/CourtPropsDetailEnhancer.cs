@@ -730,8 +730,24 @@ namespace AiBA.Presentation
 
         private void RebindScreenMaps()
         {
-            if (dualClockMat != null && dualClockTex != null) BindMap(dualClockMat, dualClockTex, flipU: false);
+            if (dualClockMat != null && dualClockTex != null) BindShotClockMap(dualClockMat, dualClockTex);
             if (scoreboardMat != null && scoreboardTex != null) BindMap(scoreboardMat, scoreboardTex, flipU: true);
+        }
+
+        /// <summary>
+        /// Sideline 24s towers (GRK30 rounded box, local +Z toward center). After yaw ±90
+        /// the face U axis points to the viewer's left, so "24" reads reversed — same class
+        /// of bug as the Wave2 hung-scoreboard U mirror. Clamp wrap needs offset 1 or
+        /// scale -1 collapses onto the U=0 column. Scoreboard keeps its existing scale-only bind.
+        /// </summary>
+        private static void BindShotClockMap(Material mat, Texture2D tex)
+        {
+            BindMap(mat, tex, flipU: true);
+            var offset = new Vector2(1f, 0f);
+            mat.mainTextureOffset = offset;
+            if (mat.HasProperty("_BaseMap")) mat.SetTextureOffset("_BaseMap", offset);
+            if (mat.HasProperty("_MainTex")) mat.SetTextureOffset("_MainTex", offset);
+            if (mat.HasProperty("_EmissionMap")) mat.SetTextureOffset("_EmissionMap", offset);
         }
 
         private static void BindMap(Material mat, Texture2D tex, bool flipU)

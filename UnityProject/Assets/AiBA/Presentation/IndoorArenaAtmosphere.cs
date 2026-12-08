@@ -333,7 +333,8 @@ namespace AiBA.Presentation
                         grade.ApplyVenuePreset("theater90s");
                         var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
                         floorRefl.courtY = 0.015f;
-                        floorRefl.reflectionStrength = 0.45f;
+                        // Linear: 0.45 planar painted hot spots and black stands into the maple.
+                        floorRefl.reflectionStrength = 0.18f;
                         floorRefl.activeForCurrentVenue = true;
                     }
                 }
@@ -371,7 +372,8 @@ namespace AiBA.Presentation
                         grade.ApplyVenuePreset("indoor");
                         var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
                         floorRefl.courtY = 0.015f;
-                        floorRefl.reflectionStrength = 0.38f;
+                        // Linear: 0.38 reflection crushed the paint into a black mirror.
+                        floorRefl.reflectionStrength = 0.16f;
                         floorRefl.activeForCurrentVenue = true;
                     }
                 }
@@ -379,21 +381,24 @@ namespace AiBA.Presentation
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.58f : 0.17f);
+                planarReflection.SetEnabled(true, theater ? 0.20f : 0.10f);
 
             if (theater)
             {
-                // U-LIGHTSHOW-01 / Web environments.js theater90s: fog near=2.5 far=26.5 color=#233142 bg=#141b27
+                // Gamma-era Web fog was #233142 near=2.5 far=26.5. In Linear that start
+                // sits on the camera and the dark fog color holes the upper bowl.
+                // Retune: lifted slate, start 8.5, end 48 (U-LIGHTSHOW gate follows this).
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x233142);
-                RenderSettings.fogStartDistance = 2.5f;
-                RenderSettings.fogEndDistance = 26.5f;
+                RenderSettings.fogColor = HexColor(0x3a4c62);
+                RenderSettings.fogStartDistance = 8.5f;
+                RenderSettings.fogEndDistance = 48f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = HexColor(0x28364a) * 0.28f;
-                RenderSettings.ambientEquatorColor = HexColor(0x3a4c64) * 0.24f;
-                RenderSettings.ambientGroundColor = HexColor(0x7c5428) * 0.34f;
+                // before: sky *0.28, equator *0.24, ground *0.34
+                RenderSettings.ambientSkyColor = HexColor(0x28364a) * 0.92f;
+                RenderSettings.ambientEquatorColor = HexColor(0x3a4c64) * 0.78f;
+                RenderSettings.ambientGroundColor = HexColor(0x7c5428) * 1.05f;
 
                 if (Camera.main != null)
                 {
@@ -404,37 +409,40 @@ namespace AiBA.Presentation
                 if (sceneKeyLight != null)
                 {
                     sceneKeyLight.color = HexColor(0xffdfa8);
-                    sceneKeyLight.intensity = 0.42f;
+                    sceneKeyLight.intensity = 0.58f; // was 0.42 — lift rim / player backs
                 }
                 if (sceneFillLight != null)
                 {
                     sceneFillLight.color = HexColor(0x465c78);
-                    sceneFillLight.intensity = 0.12f;
+                    sceneFillLight.intensity = 0.62f; // was 0.12
                 }
                 if (stageSpotlight != null)
                 {
                     stageSpotlight.transform.position = new Vector3(-3.8f, 16.5f, 3.0f);
                     stageSpotlight.transform.LookAt(new Vector3(0f, 0.7f, -4.2f));
                     stageSpotlight.color = HexColor(0xffe8ba);
-                    stageSpotlight.intensity = 5.4f;
+                    // was 5.4 / 56° / inner 18 — Linear foot pool burned white-yellow
+                    stageSpotlight.intensity = 1.75f;
                     stageSpotlight.range = 48f;
-                    stageSpotlight.spotAngle = 56f;
-                    stageSpotlight.innerSpotAngle = 18f;
+                    stageSpotlight.spotAngle = 72f;
+                    stageSpotlight.innerSpotAngle = 32f;
                 }
             }
             else
             {
-                // Exact 1:1 port of src/rendering/environments.js lines 1196-1225 (Crypto.com / Staples Arena)
+                // Gamma-era indoor fog #080a14 near=4.5 far=86 crushed the bowl in Linear.
+                // Lifted navy, start pushed toward the gamma-era 22m note, end 110.
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x080a14);
-                RenderSettings.fogStartDistance = 4.5f;
-                RenderSettings.fogEndDistance = 86.0f;
+                RenderSettings.fogColor = HexColor(0x1a2233);
+                RenderSettings.fogStartDistance = 16f;
+                RenderSettings.fogEndDistance = 110f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 0.42f;
-                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 0.34f;
-                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 0.44f;
+                // before: sky *0.42, equator *0.34, ground *0.44
+                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 1.15f;
+                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 0.95f;
+                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 1.15f;
 
                 if (Camera.main != null)
                 {
@@ -444,23 +452,33 @@ namespace AiBA.Presentation
                 if (sceneKeyLight != null)
                 {
                     sceneKeyLight.color = HexColor(0xffe0b2);
-                    sceneKeyLight.intensity = 0.34f;
+                    sceneKeyLight.intensity = 0.52f; // was 0.34
                 }
                 if (sceneFillLight != null)
                 {
                     sceneFillLight.color = HexColor(0x647ab8);
-                    sceneFillLight.intensity = 0.14f;
+                    sceneFillLight.intensity = 0.68f; // was 0.14
                 }
                 if (stageSpotlight != null)
                 {
                     stageSpotlight.transform.position = new Vector3(-5.2f, 16.5f, 3.8f);
                     stageSpotlight.transform.LookAt(new Vector3(0f, 0.8f, -4.0f));
                     stageSpotlight.color = HexColor(0xfff0d2);
-                    stageSpotlight.intensity = 4.9f;
+                    // was 4.9 / 68° / inner 22 — Linear foot pool burned white-yellow
+                    stageSpotlight.intensity = 1.65f;
                     stageSpotlight.range = 54f;
-                    stageSpotlight.spotAngle = 68f;
-                    stageSpotlight.innerSpotAngle = 22f;
+                    stageSpotlight.spotAngle = 78f;
+                    stageSpotlight.innerSpotAngle = 36f;
                 }
+            }
+
+            AiBAWave2RenderParity.EnsureLinearStandFill(theater);
+            var nudgeCam = Camera.main;
+            if (nudgeCam != null)
+            {
+                var nudgeGrade = nudgeCam.GetComponent<AiBAFilmicGrade>();
+                if (nudgeGrade != null)
+                    AiBAWave2RenderParity.ApplyLinearGradeNudge(nudgeGrade, theater);
             }
         }
 
@@ -595,9 +613,9 @@ namespace AiBA.Presentation
             stageSideFillLeft = leftSpotGo.AddComponent<Light>();
             stageSideFillLeft.type = LightType.Spot;
             stageSideFillLeft.color = HexColor(0xffe0a8);
-            stageSideFillLeft.intensity = 2.1f;
-            stageSideFillLeft.range = 24f;
-            stageSideFillLeft.spotAngle = 78f;
+            stageSideFillLeft.intensity = 3.4f; // was 2.1 — Linear courtside rows fell off
+            stageSideFillLeft.range = 28f;
+            stageSideFillLeft.spotAngle = 96f;
             stageSideFillLeft.shadows = LightShadows.None;
 
             var rightSpotGo = new GameObject("TheaterCourtsideWarmFillR");
@@ -607,9 +625,9 @@ namespace AiBA.Presentation
             stageSideFillRight = rightSpotGo.AddComponent<Light>();
             stageSideFillRight.type = LightType.Spot;
             stageSideFillRight.color = HexColor(0xffe0a8);
-            stageSideFillRight.intensity = 2.1f;
-            stageSideFillRight.range = 24f;
-            stageSideFillRight.spotAngle = 78f;
+            stageSideFillRight.intensity = 3.4f; // was 2.1
+            stageSideFillRight.range = 28f;
+            stageSideFillRight.spotAngle = 96f;
             stageSideFillRight.shadows = LightShadows.None;
         }
 
@@ -645,8 +663,9 @@ namespace AiBA.Presentation
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
                     if (courtFloorMat.HasProperty("_MainTex")) courtFloorMat.SetTexture("_MainTex", tex);
                     if (courtFloorMat.HasProperty("_Metallic")) courtFloorMat.SetFloat("_Metallic", 0f);
-                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.72f : 0.52f);
-                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.72f : 0.52f);
+                    // Linear specular at 0.72/0.52 crushed the paint to a black mirror with a white hotspot.
+                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.32f : 0.30f);
+                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.32f : 0.30f);
                     r.sharedMaterial = courtFloorMat;
                 }
             }
@@ -859,14 +878,14 @@ namespace AiBA.Presentation
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
             colOverLife.color = grad;
 
-            Texture2D flashTex = CreateCameraFlashTexture();
-            runtimeTextures.Add(flashTex);
+            // Build 42 residual: the old cross/star flash alpha read as white hollow diamonds
+            // near the hoop once the magenta error shader was gone. Soft radial only.
+            Texture2D flashTex = ParticleSoftTextureUtil.SharedRadial64;
 
             // Build 41: URP / built-in particle / Unlit-Transparent shaders are not shipped in the iOS player (magenta squares).
             Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var pMat = new Material(pShader);
-            if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", flashTex);
-            if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", flashTex);
+            ParticleSoftTextureUtil.BindSoftAdditive(pMat, flashTex);
             if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
             if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f);
             pMat.DisableKeyword("FOG_LINEAR");
@@ -889,9 +908,8 @@ namespace AiBA.Presentation
                                 ?? Shader.Find("Sprites/Default")
                                 ?? Shader.Find("Unlit/Transparent");
             var quadMat = new Material(unlitFlash);
-            if (quadMat.HasProperty("_MainTex")) quadMat.SetTexture("_MainTex", flashTex);
-            if (quadMat.HasProperty("_BaseMap")) quadMat.SetTexture("_BaseMap", flashTex);
-            quadMat.color = new Color(0.90f, 0.96f, 1f, 0.85f);
+            ParticleSoftTextureUtil.BindSoftAdditive(quadMat, flashTex);
+            quadMat.color = new Color(0.90f, 0.96f, 1f, 0.55f);
             runtimeMaterials.Add(quadMat);
 
             for (int i = 0; i < accentPos.Length; i++)
@@ -910,32 +928,6 @@ namespace AiBA.Presentation
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
             }
-        }
-
-        private static Texture2D CreateCameraFlashTexture()
-        {
-            const int S = 32;
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
-            var px = new Color[S * S];
-            float c = (S - 1) * 0.5f;
-            for (int y = 0; y < S; y++)
-            {
-                for (int x = 0; x < S; x++)
-                {
-                    float dx = (x - c) / c;
-                    float dy = (y - c) / c;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float core = Mathf.Clamp01(1f - r * 2.2f);
-                    float cross = Mathf.Max(
-                        Mathf.Clamp01(1f - Mathf.Abs(dx) * 8f) * Mathf.Clamp01(1f - Mathf.Abs(dy) * 1.15f),
-                        Mathf.Clamp01(1f - Mathf.Abs(dy) * 8f) * Mathf.Clamp01(1f - Mathf.Abs(dx) * 1.15f));
-                    float a = Mathf.Clamp01(core * 0.95f + cross * 0.65f);
-                    px[y * S + x] = new Color(0.92f, 0.96f, 1f, a);
-                }
-            }
-            tex.SetPixels(px);
-            tex.Apply(false);
-            return tex;
         }
 
         private void BuildTheaterCourtsideVipAndProps()
@@ -1183,13 +1175,12 @@ namespace AiBA.Presentation
             shape.scale = new Vector3(22f, 9.2f, 19f);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            Texture2D moteTex = CourtTextureGenerator.GenerateDustMoteTexture();
-            runtimeTextures.Add(moteTex);
+            // Shared soft radial — do not keep a hard-edged mote disc that aliases to a diamond.
+            Texture2D moteTex = ParticleSoftTextureUtil.SharedRadial64;
             // Build 41: URP / built-in particle shaders are not shipped in the iOS player (magenta squares).
             Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             var pMat = new Material(pShader);
-            if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", moteTex);
-            if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", moteTex);
+            ParticleSoftTextureUtil.BindSoftAdditive(pMat, moteTex);
             if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
             if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f); // Additive
             runtimeMaterials.Add(pMat);
