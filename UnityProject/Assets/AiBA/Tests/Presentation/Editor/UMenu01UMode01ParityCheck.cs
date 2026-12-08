@@ -21,7 +21,7 @@ namespace AiBA.Tests.Presentation
         {
             VerifyStaticCoversLoad();
             VerifyCoverCropMath();
-            VerifyTopFitVideoRect();
+            VerifyHeroFullBleedCover();
             VerifySpeed100SpotAndScoring();
             VerifySubModePageEntry();
             VerifyBuildVersionSync();
@@ -53,17 +53,20 @@ namespace AiBA.Tests.Presentation
             Require(Mathf.Abs(uv.y) < 1e-4f, $"Expected uv.y 0.0, got {uv.y:F6}");
         }
 
-        private static void VerifyTopFitVideoRect()
+        private static void VerifyHeroFullBleedCover()
         {
-            // D-04: 960x540 cover fits 1170x2532 screen width cleanly at top (y=0)
-            Rect topRect = WebExactMainMenuDrawer.ComputeTopFitVideoRect(960f, 540f, 1170f, 2532f);
-            float expectedH = 1170f * (540f / 960f);
-            Require(Mathf.Abs(topRect.x) < 1e-3f && Mathf.Abs(topRect.y) < 1e-3f,
-                $"Expected topRect origin (0,0), got ({topRect.x},{topRect.y})");
-            Require(Mathf.Abs(topRect.width - 1170f) < 1e-2f,
-                $"Expected topRect.width 1170, got {topRect.width}");
-            Require(Mathf.Abs(topRect.height - expectedH) < 1e-2f,
-                $"Expected topRect.height {expectedH}, got {topRect.height}");
+            // Wave2: the hero is Web 100% full-bleed (object-fit:cover) across the whole screen, so the
+            // 960x540 cover must fill 1170x2532 edge to edge and crop horizontally, not sit in a top band.
+            const float screenW = 1170f;
+            const float screenH = 2532f;
+            Rect uv = WebExactMainMenuDrawer.ComputeCoverUvRect(960f, 540f, screenW, screenH, 0.5f, 0.5f);
+            Require(Mathf.Abs(uv.height - 1f) < 1e-4f, $"Expected full-height uv 1.0, got {uv.height:F6}");
+            Require(uv.y < 1e-4f, $"Expected uv.y 0.0, got {uv.y:F6}");
+            Require(uv.width < 1f, $"Expected horizontal crop (uv.width < 1), got {uv.width:F6}");
+            float drawnW = screenW / uv.width;
+            float drawnH = screenH / uv.height;
+            Require(drawnW >= screenW - 1e-2f && drawnH >= screenH - 1e-2f,
+                $"Expected cover to fill {screenW}x{screenH}, got {drawnW}x{drawnH}");
         }
 
         private static void VerifySpeed100SpotAndScoring()

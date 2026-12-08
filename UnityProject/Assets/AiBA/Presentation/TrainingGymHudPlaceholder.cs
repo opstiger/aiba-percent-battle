@@ -261,6 +261,13 @@ namespace AiBA.Presentation
                 float bottomHintAlpha = inPregameShow ? 0f : (onboard != null ? onboard.BottomHintAlpha : 1f);
                 if (bottomHintAlpha <= 0.01f) bottomHint = string.Empty;
 
+                // P0-06: Web 全站只有一个 #hint 元素（styles.css:54），tip()/tipLater() 都是
+                // 临时改写它的文本、到期再恢复常驻文案，绝不会同时出现两行。旧 iOS 把
+                // DrawTip 的黑框气泡和这条常驻 bottomHint 并列渲染，同一句「按住屏幕蓄力 ·
+                // 松开出手」上下各一份，就是公告板点名的「重复提示字」。这里在临时提示
+                // 生效期间抑制常驻文案，等价复刻 Web 的单元素覆盖语义。
+                if (onboard != null && onboard.IsTipVisible) bottomHint = string.Empty;
+
                 WebParityHudRenderer.DrawInGameHud(
                     safeGui,
                     scale,
@@ -310,7 +317,7 @@ namespace AiBA.Presentation
                 }
                 if (activeMode == GameModeKind.PercentBattle && session != null && session.SuperChanceOpen && liveDriver != null)
                 {
-                    if (WebParityHudRenderer.DrawCourtToolButton(new Rect(leftX, auxY, 108 * scale, 36 * scale), "🔥 中场10分", scale, highlight: true))
+                    if (WebParityHudRenderer.DrawCourtToolButton(new Rect(leftX, auxY, 108 * scale, 36 * scale), "中场 10 分", scale, highlight: true, glyph: AiBAVectorGlyphs.Glyph.Flame))
                         liveDriver.JumpToHalfcourtSuperSpot();
                 }
                 if (activeMode == GameModeKind.Panoramic && session != null)

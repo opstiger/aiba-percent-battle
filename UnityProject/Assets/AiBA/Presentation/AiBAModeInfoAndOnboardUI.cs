@@ -426,9 +426,15 @@ namespace AiBA.Presentation
                 HideTip();
             }
 
-            if (seen.sweet == 0 && seen.hold != 0 && shots > 0 && pendingAt < 0f)
+            // P0-06: Web onboarding.js:163-164 是「先 mark('sweet') 再 tipLater」的一次性提示。
+            // 旧实现漏了 Mark(ref seen.sweet)，导致 4.2s 提示到期后条件重新成立，每秒重复排程，
+            // 底部教学横幅从此死锁常驻 → 生产包里出现永久不消失的黑框与重复提示字。
+            if (seen.sweet == 0 && seen.hold != 0 && shots > 0)
+            {
+                Mark(ref seen.sweet);
                 Schedule(0.7f, L("力量条停在<color=#7CFC6B>绿色甜区</color>就是空心",
                     "STOP THE METER IN THE <color=#7CFC6B>GREEN SWEET ZONE</color> FOR A SWISH"), 4200f, mode);
+            }
 
             if (seen.battle == 0 && mode == GameModeKind.PercentBattle)
             {
@@ -491,16 +497,23 @@ namespace AiBA.Presentation
                 return;
             }
 
-            float w = Mathf.Min(safe.width * 0.82f, 460f * scale);
-            int fontSize = Mathf.Max(12, Mathf.RoundToInt(15f * scale));
-            var style = RichStyle(fontSize, Color.white, FontStyle.Normal, TextAnchor.MiddleCenter, w - 40f * scale);
-            float h = Mathf.Max(50f * scale, style.CalcHeight(new GUIContent(tipText), w - 40f * scale) + 22f * scale);
-            var bubble = new Rect(safe.center.x - w * 0.5f, safe.y + safe.height * 0.76f - h * 0.5f, w, h);
+            // 1:1 对齐 Web styles.css:54 `#hint{position:absolute;bottom:max(14px,...);left:50%;
+            // font-size:12px;color:#ddd;text-shadow:2px 2px 0 #000;text-align:center;font-weight:bold;width:92%}`
+            // —— 纯文字 + 硬投影，无底色、无左侧金条。旧实现的半透明深色圆角底就是
+            //    公告板点名的「常驻底部教学黑框」，属于 Web 无对应的额外强叠加 HUD，必须删掉。
+            float w = safe.width * 0.92f;
+            int fontSize = Mathf.Max(11, Mathf.RoundToInt(12f * scale));
+            var style = RichStyle(fontSize, new Color(0.867f, 0.867f, 0.867f, 1f), FontStyle.Bold,
+                TextAnchor.MiddleCenter, w);
+            float textH = Mathf.Max(16f * scale, style.CalcHeight(new GUIContent(tipText), w));
+            float bottomInset = Mathf.Max(14f * scale, safe.height * 0.014f);
+            var textRect = new Rect(safe.center.x - w * 0.5f, safe.yMax - bottomInset - textH, w, textH);
 
-            RoundFill(bubble, BubbleBg, 8f * scale);
-            Fill(new Rect(bubble.x, bubble.y + 4f * scale, 6f * scale, bubble.height - 8f * scale), Gold);
-            GUI.Label(new Rect(bubble.x + 18f * scale, bubble.y + 11f * scale, bubble.width - 30f * scale, bubble.height - 22f * scale),
-                tipText, style);
+            var shadowStyle = new GUIStyle(style);
+            shadowStyle.normal.textColor = new Color(0f, 0f, 0f, 0.92f);
+            float sh = Mathf.Max(1f, 2f * scale);
+            GUI.Label(new Rect(textRect.x + sh, textRect.y + sh, textRect.width, textRect.height), tipText, shadowStyle);
+            GUI.Label(textRect, tipText, style);
         }
 
         /* ------------------------------------------------------------------ paint */

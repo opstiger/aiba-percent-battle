@@ -43,6 +43,12 @@ namespace AiBA.Presentation
         private static readonly Color Ink = new Color(0.106f, 0.106f, 0.141f, 1f);          // #1b1b24
         private static readonly Color InkRing = new Color(0.290f, 0.290f, 0.369f, 1f);      // #4a4a5e
         private static readonly Color CardFill = new Color(0.137f, 0.137f, 0.180f, 1f);     // #23232e
+        // 暂停面板暗玻璃底板：透出背后球场，避免不透明死黑块
+        private static readonly Color GlassPanel = new Color(0.082f, 0.086f, 0.118f, 0.82f);
+        // 全屏遮罩：压暗但不吞掉画面层次
+        private static readonly Color GlassScrim = new Color(0.016f, 0.024f, 0.047f, 0.62f);
+        // 玻璃顶部边缘高光
+        private static readonly Color GlassEdge = new Color(0.62f, 0.70f, 0.82f, 0.35f);
         private static readonly Color Gold = new Color(1f, 0.824f, 0.247f, 1f);             // #ffd23f
         private static readonly Color Meta = new Color(0.557f, 0.639f, 0.722f, 1f);         // #8ea3b8
         private static readonly Color Soft = new Color(0.604f, 0.671f, 0.729f, 1f);         // #9ab
@@ -71,7 +77,7 @@ namespace AiBA.Presentation
 
         public void Draw(Rect safe, float scale, View view)
         {
-            Fill(safe, new Color(0.016f, 0.024f, 0.047f, 0.72f));
+            Fill(safe, GlassScrim);
             if (IsSettingsOpen)
             {
                 DrawPausedSettings(safe, scale, view);
@@ -96,7 +102,9 @@ namespace AiBA.Presentation
             Fill(new Rect(box.x + 4f * scale, box.y + 8f * scale, box.width, box.height), new Color(0f, 0f, 0f, 0.5f));
             Fill(new Rect(box.x - 2.5f * scale, box.y - 2.5f * scale, box.width + 5f * scale, box.height + 5f * scale), InkRing);
             Fill(new Rect(box.x - 3.5f * scale, box.y - 3.5f * scale, box.width + 7f * scale, box.height + 7f * scale), Color.black);
-            Fill(box, Ink);
+            Fill(box, GlassPanel);
+            // 顶部 1px 玻璃反光边，强调"暗玻璃"而不是纯色块
+            Fill(new Rect(box.x, box.y, box.width, Mathf.Max(1f, 1.2f * scale)), GlassEdge);
 
             float x = box.x + padX;
             float y = box.y + padY;
@@ -145,32 +153,32 @@ namespace AiBA.Presentation
             y += quickH + 8f * scale;
 
             int actFont = Mathf.Max(11, Mathf.RoundToInt(12.5f * scale));
-            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("▶  继续比赛", "▶  RESUME"), scale,
-                    GreenTop, GreenMid, GreenBot, actFont))
+            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("继续比赛", "RESUME"), scale,
+                    GreenTop, GreenMid, GreenBot, actFont, AiBAVectorGlyphs.Glyph.Play))
             {
                 IsSettingsOpen = false;
                 view.Resume?.Invoke();
             }
             y += actionH + actionGap;
 
-            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("⚙  游戏设置", "⚙  GAME SETTINGS"), scale,
-                    GrayTop, GrayMid, GrayBot, actFont))
+            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("游戏设置", "GAME SETTINGS"), scale,
+                    GrayTop, GrayMid, GrayBot, actFont, AiBAVectorGlyphs.Glyph.Gear))
             {
                 if (view.OpenSettings != null) view.OpenSettings.Invoke();
                 else OpenSettingsSubpanel();
             }
             y += actionH + actionGap;
 
-            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("↻  重开当前模式", "↻  RESTART MODE"), scale,
-                    GoldTop, GoldMid, GoldBot, actFont))
+            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("重开当前模式", "RESTART MODE"), scale,
+                    GoldTop, GoldMid, GoldBot, actFont, AiBAVectorGlyphs.Glyph.Restart))
             {
                 IsSettingsOpen = false;
                 view.Restart?.Invoke();
             }
             y += actionH + actionGap;
 
-            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("⌂  返回首页", "⌂  RETURN HOME"), scale,
-                    RedTop, RedMid, RedBot, actFont))
+            if (ChunkyButton(new Rect(x, y, contentW, actionH), L("返回首页", "RETURN HOME"), scale,
+                    RedTop, RedMid, RedBot, actFont, AiBAVectorGlyphs.Glyph.Home))
             {
                 IsSettingsOpen = false;
                 view.Quit?.Invoke();
@@ -192,14 +200,16 @@ namespace AiBA.Presentation
             Fill(new Rect(box.x + 4f * scale, box.y + 8f * scale, box.width, box.height), new Color(0f, 0f, 0f, 0.5f));
             Fill(new Rect(box.x - 2.5f * scale, box.y - 2.5f * scale, box.width + 5f * scale, box.height + 5f * scale), InkRing);
             Fill(new Rect(box.x - 3.5f * scale, box.y - 3.5f * scale, box.width + 7f * scale, box.height + 7f * scale), Color.black);
-            Fill(box, Ink);
+            Fill(box, GlassPanel);
+            // 顶部 1px 玻璃反光边，强调"暗玻璃"而不是纯色块
+            Fill(new Rect(box.x, box.y, box.width, Mathf.Max(1f, 1.2f * scale)), GlassEdge);
 
             float x = box.x + padX;
             float y = box.y + padY;
             Label(new Rect(x, y, contentW, 12f * scale), L("暂停中 · 比赛时钟已冻结", "PAUSED · CLOCK FROZEN"),
                 Mathf.Max(9, Mathf.RoundToInt(9f * scale)), Meta, FontStyle.Bold, TextAnchor.MiddleLeft, false);
             y += 14f * scale;
-            Label(new Rect(x, y, contentW, 22f * scale), L("⚙ 游戏设置", "⚙ GAME SETTINGS"),
+            Label(new Rect(x, y, contentW, 22f * scale), L("游戏设置", "GAME SETTINGS"),
                 Mathf.Max(14, Mathf.RoundToInt(17f * scale)), Gold, FontStyle.Bold, TextAnchor.MiddleLeft, true);
             y += 26f * scale;
 
@@ -262,7 +272,8 @@ namespace AiBA.Presentation
         }
 
         private static bool ChunkyButton(Rect rect, string label, float scale,
-            Color top, Color mid, Color bot, int fontSize)
+            Color top, Color mid, Color bot, int fontSize,
+            AiBAVectorGlyphs.Glyph glyph = AiBAVectorGlyphs.Glyph.None)
         {
             bool pressed = GUIUtility.hotControl != 0 && rect.Contains(Event.current.mousePosition);
             float sink = pressed ? 2.5f * scale : 0f;
@@ -291,6 +302,13 @@ namespace AiBA.Presentation
             shadow.normal.textColor = new Color(0f, 0f, 0f, 0.85f);
             GUI.Label(new Rect(body.x + 1.5f * scale, body.y + 2f * scale, body.width, body.height), label, shadow);
             GUI.Label(body, label, style);
+            // 图标一律矢量自绘，杜绝 TTF 缺字形导致的空心方框 □
+            if (glyph != AiBAVectorGlyphs.Glyph.None)
+            {
+                float iconSize = Mathf.Min(body.height * 0.62f, 20f * scale);
+                var iconRect = new Rect(body.x + 9f * scale, body.y + (body.height - iconSize) * 0.5f, iconSize, iconSize);
+                AiBAVectorGlyphs.Draw(iconRect, glyph, new Color(1f, 1f, 1f, 0.92f));
+            }
             return GUI.Button(body, GUIContent.none, GUIStyle.none);
         }
 

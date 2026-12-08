@@ -55,7 +55,7 @@ namespace AiBA.Runtime
             { "hud.lastshot_5v5", ("5v5 关键球绝杀", "5v5 clutch winner") }, // 新英译
             { "hud.script", ("剧本 {0}/5", "Script {0}/5") }, // 新英译
             { "hud.reset_angle", ("0° 归零", "Reset to 0°") }, // 新英译
-            { "hud.halfcourt_10", ("🔥 中场10分", "🔥 Halfcourt 10") }, // 新英译
+            { "hud.halfcourt_10", ("中场 10 分", "HALFCOURT 10") }, // 火焰图标由 AiBAVectorGlyphs 矢量绘制
             { "hud.hero_ball", ("英雄时刻", "Hero moment") },
             { "hud.behind", ("落后 {0} 分", "Down {0} pts") }, // 新英译
             { "hud.tied", ("平分 · 绝杀一投", "Tied — one shot to win it") }, // 新英译
@@ -120,7 +120,7 @@ namespace AiBA.Runtime
             { "contest.board", ("半决赛榜单", "Semifinal board") },
             { "contest.advance_top2", ("前 2 名晋级决赛", "Top 2 advance to the final") },
             { "contest.advance", ("晋级决赛！", "Through to the final!") },
-            { "contest.to_final", ("进入决赛 🏆", "To the final 🏆") },
+            { "contest.to_final", ("进入决赛", "TO THE FINAL") },
             { "contest.order_semi", ("半决赛出场顺序：", "Semifinal shooting order:") },
             { "contest.order_final", ("决赛出场顺序：", "Final shooting order:") },
             { "contest.order_redraw", ("出手顺序重新抽签 · 决赛分数定冠军", "Order redrawn — final score decides the champion") },
@@ -239,10 +239,10 @@ namespace AiBA.Runtime
             { "pause.hint", ("可以继续、重开当前模式，或直接返回首页。", "Resume, restart this mode, or return home.") },
             { "pause.camera", ("视角 · ", "CAM · ") },
             { "pause.sound", ("声音 · ", "SOUND · ") },
-            { "pause.resume", ("▶ 继续比赛", "▶ RESUME") },
-            { "pause.settings", ("⚙ 游戏设置", "⚙ GAME SETTINGS") },
-            { "pause.restart", ("↻ 重开当前模式", "↻ RESTART MODE") },
-            { "pause.home", ("⌂ 返回首页", "⌂ RETURN HOME") },
+            { "pause.resume", ("继续比赛", "RESUME") },
+            { "pause.settings", ("游戏设置", "GAME SETTINGS") },
+            { "pause.restart", ("重开当前模式", "RESTART MODE") },
+            { "pause.home", ("返回首页", "RETURN HOME") },
             { "pause.frozen", ("暂停中 · 比赛时钟已冻结", "PAUSED · CLOCK FROZEN") },
             { "pause.camera_label", ("视角机位：", "CAMERA: ") },
             { "pause.audio_label", ("游戏声音：", "AUDIO: ") },

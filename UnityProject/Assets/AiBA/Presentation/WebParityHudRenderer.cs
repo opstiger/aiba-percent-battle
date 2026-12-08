@@ -94,7 +94,8 @@ namespace AiBA.Presentation
             FillRect(new Rect(r.x + borderPx, r.y + borderPx, r.width - borderPx * 2f, r.height - borderPx * 2f), fill);
         }
 
-        public static bool DrawCourtToolButton(Rect r, string label, float scale, bool highlight = false)
+        public static bool DrawCourtToolButton(Rect r, string label, float scale, bool highlight = false,
+            AiBAVectorGlyphs.Glyph glyph = AiBAVectorGlyphs.Glyph.None)
         {
             Color border = highlight ? Gold : new Color(0.61f, 0.72f, 0.82f, 0.48f);
             Color fill = new Color(0.02f, 0.03f, 0.055f, 0.76f);
@@ -107,6 +108,12 @@ namespace AiBA.Presentation
                 normal = { textColor = new Color(0.93f, 0.97f, 1f, 1f) }
             };
             DrawShadowLabel(r, label, st, 1.2f * scale);
+            if (glyph != AiBAVectorGlyphs.Glyph.None)
+            {
+                float gs = Mathf.Min(r.height * 0.52f, 16f * scale);
+                AiBAVectorGlyphs.Draw(new Rect(r.x + 6f * scale, r.y + (r.height - gs) * 0.5f, gs, gs), glyph,
+                    highlight ? Gold : new Color(0.93f, 0.97f, 1f, 1f));
+            }
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
 
@@ -289,7 +296,12 @@ namespace AiBA.Presentation
                     alignment = TextAnchor.MiddleLeft,
                     normal = { textColor = StreakOrange }
                 };
-                DrawShadowLabel(new Rect(safeGui.x + pad, safeGui.center.y - 24f * scale, 120f * scale, 32f * scale), $"🔥 x{streak}", streakStyle, 2f * scale);
+                // 火焰图标走矢量自绘：打包 TTF 无 U+1F525 字形，直接写 emoji 会渲染成空心方框 □
+                float flameSize = 22f * scale;
+                float flameY = safeGui.center.y - 24f * scale + (32f * scale - flameSize) * 0.5f;
+                AiBAVectorGlyphs.Draw(new Rect(safeGui.x + pad, flameY, flameSize, flameSize), AiBAVectorGlyphs.Glyph.Flame, StreakOrange);
+                float flameW = flameSize + 4f * scale;
+                DrawShadowLabel(new Rect(safeGui.x + pad + flameW, safeGui.center.y - 24f * scale, 120f * scale, 32f * scale), $"x{streak}", streakStyle, 2f * scale);
             }
 
             // 6. Right-Side Vertical #courtTools (Web mobile styles.css:557-560: compact 38x38 icon buttons, right:10px)

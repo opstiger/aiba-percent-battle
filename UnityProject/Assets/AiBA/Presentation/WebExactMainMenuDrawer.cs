@@ -28,6 +28,8 @@ namespace AiBA.Presentation
         private static Texture2D leaderboardBtnTex;
         private static Texture2D gearBtnTex;
         private static Texture2D brandLogoTex;
+        // Wave2: profile bar folds away smoothly once the player confirms the nickname and takes the court.
+        private static float profileCollapseStart = -1f;
         private static bool brandLogoLoaded;
         private static string playerNickname;
         private static bool settingsDrawerOpen;
@@ -51,17 +53,14 @@ namespace AiBA.Presentation
             if (playerNickname == null)
                 playerNickname = PlayerPrefs.GetString(NicknamePrefKey, "TigerBro");
 
-            // 1. U-MENU-01 (D-04): Opaque #03040a floor -> width-fit top-aligned video/cover -> bottom black fade
-            //    (dissolves seamlessly into lower black canvas and hides bottom-right AI watermark).
+            // 1. Wave2 Web parity: 100% full-bleed hero (object-fit:cover / aspectFill) instead of a
+            //    top-cropped video band over an opaque black floor. Cards below stay translucent so the
+            //    stadium footage keeps reading through them, matching the Web full-bleed cover.
             Color prev = GUI.color;
             Rect fullScreen = new Rect(0f, 0f, Screen.width, Screen.height);
             WebParityHudRenderer.FillRect(fullScreen, new Color(3f / 255f, 5f / 255f, 9f / 255f, 1f));
 
-            Rect topVideoRect = videoTex != null
-                ? ComputeTopFitVideoRect(videoTex.width, videoTex.height, Screen.width, Screen.height)
-                : (staticCoverTex != null
-                    ? ComputeTopFitVideoRect(staticCoverTex.width, staticCoverTex.height, Screen.width, Screen.height)
-                    : ComputeTopFitVideoRect(960f, 540f, Screen.width, Screen.height));
+            Rect topVideoRect = fullScreen;
 
             if (staticCoverTex != null)
             {
@@ -118,10 +117,14 @@ namespace AiBA.Presentation
                     MakeStyle(9.5f * scale, new Color(0.78f, 0.85f, 0.92f), FontStyle.Bold, TextAnchor.MiddleLeft));
             }
 
-            // 3. D-04 bottom-anchored stack: reserve upper screen for top-aligned video playback.
+            // 3. Bottom-anchored stack over the full-bleed hero (Web index.html bottom stack).
             float logoW = Mathf.Min(w * 0.58f, 204f * scale);
             float logoH = brandLogoTex != null ? logoW * (425f / 768f) : 44f * scale;
-            float profH = 54f * scale;
+            float profHRest = 54f * scale;
+            float profileCollapse = 0f;
+            if (profileCollapseStart >= 0f)
+                profileCollapse = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - profileCollapseStart) / 0.42f));
+            float profH = profHRest * (1f - profileCollapse);
             float rushH = 100f * scale;
             float qH = 72f * scale;
             float panoH = 60f * scale;
@@ -131,7 +134,7 @@ namespace AiBA.Presentation
             float menuStackH =
                 logoH + 6f * scale +
                 24f * scale +
-                profH + 10f * scale +
+                profH + (profH > 1f ? 10f * scale : 0f) +
                 rushH + gap +
                 qH + gap +
                 qH + gap +
@@ -164,38 +167,42 @@ namespace AiBA.Presentation
             y += 24f * scale;
 
             // 5. 1:1 .playerProfile bar (styles.css:236, 330-341)
-            Rect profRect = new Rect(x, y, w, profH);
-            GUI.DrawTexture(profRect, profileBarTex, ScaleMode.StretchToFill);
-            float col1W = 84f * scale;
-            float btnW = 54f * scale;
-            float innerPad = 10f * scale;
-
-            GUI.Label(new Rect(profRect.x + innerPad, profRect.y + 8f * scale, col1W, 13f * scale),
-                "PLAYER", MakeStyle(8.5f * scale, new Color(0.73f, 0.79f, 0.85f), FontStyle.Bold, TextAnchor.MiddleLeft));
-            GUI.Label(new Rect(profRect.x + innerPad, profRect.y + 23f * scale, col1W, 22f * scale),
-                "取个球场名", MakeStyle(12.5f * scale, new Color(0.92f, 0.78f, 0.56f), FontStyle.Bold, TextAnchor.MiddleLeft));
-
-            float inputX = profRect.x + innerPad + col1W + 6f * scale;
-            float inputW = profRect.width - (innerPad * 2f + col1W + btnW + 14f * scale);
-            GUI.Label(new Rect(inputX, profRect.y + 6f * scale, inputW, 12f * scale),
-                "昵称", MakeStyle(8.5f * scale, new Color(0.73f, 0.79f, 0.85f), FontStyle.Bold, TextAnchor.MiddleLeft));
-            Rect inputRect = new Rect(inputX, profRect.y + 20f * scale, inputW, 28f * scale);
-            WebParityHudRenderer.FillRect(new Rect(inputRect.x - 1f, inputRect.y - 1f, inputRect.width + 2f, inputRect.height + 2f), new Color(0.35f, 0.39f, 0.45f, 0.9f));
-            WebParityHudRenderer.FillRect(inputRect, new Color(0.043f, 0.063f, 0.094f, 1f));
-            var fieldStyle = MakeStyle(12f * scale, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
-            fieldStyle.padding = new RectOffset(8, 6, 0, 0);
-            string edited = GUI.TextField(inputRect, playerNickname, 16, fieldStyle);
-            if (edited != playerNickname) playerNickname = edited;
-
-            Rect goBtnRect = new Rect(profRect.xMax - innerPad - btnW, profRect.y + 20f * scale, btnW, 28f * scale);
-            WebParityHudRenderer.FillRect(goBtnRect, new Color(0.87f, 0.75f, 0.54f, 1f));
-            GUI.Label(goBtnRect, "上场", MakeStyle(11.5f * scale, new Color(0.13f, 0.09f, 0.03f), FontStyle.Bold, TextAnchor.MiddleCenter));
-            if (GUI.Button(goBtnRect, GUIContent.none, GUIStyle.none))
+            if (profH > 1f)
             {
-                PlayerPrefs.SetString(NicknamePrefKey, string.IsNullOrWhiteSpace(playerNickname) ? "TigerBro" : playerNickname.Trim());
-                PlayerPrefs.Save();
+                Rect profRect = new Rect(x, y, w, profH);
+                GUI.DrawTexture(profRect, profileBarTex, ScaleMode.StretchToFill);
+                float col1W = 84f * scale;
+                float btnW = 54f * scale;
+                float innerPad = 10f * scale;
+
+                GUI.Label(new Rect(profRect.x + innerPad, profRect.y + 8f * scale, col1W, 13f * scale),
+                    "PLAYER", MakeStyle(8.5f * scale, new Color(0.73f, 0.79f, 0.85f), FontStyle.Bold, TextAnchor.MiddleLeft));
+                GUI.Label(new Rect(profRect.x + innerPad, profRect.y + 23f * scale, col1W, 22f * scale),
+                    "取个球场名", MakeStyle(12.5f * scale, new Color(0.92f, 0.78f, 0.56f), FontStyle.Bold, TextAnchor.MiddleLeft));
+
+                float inputX = profRect.x + innerPad + col1W + 6f * scale;
+                float inputW = profRect.width - (innerPad * 2f + col1W + btnW + 14f * scale);
+                GUI.Label(new Rect(inputX, profRect.y + 6f * scale, inputW, 12f * scale),
+                    "昵称", MakeStyle(8.5f * scale, new Color(0.73f, 0.79f, 0.85f), FontStyle.Bold, TextAnchor.MiddleLeft));
+                Rect inputRect = new Rect(inputX, profRect.y + 20f * scale, inputW, 28f * scale);
+                WebParityHudRenderer.FillRect(new Rect(inputRect.x - 1f, inputRect.y - 1f, inputRect.width + 2f, inputRect.height + 2f), new Color(0.35f, 0.39f, 0.45f, 0.9f));
+                WebParityHudRenderer.FillRect(inputRect, new Color(0.043f, 0.063f, 0.094f, 1f));
+                var fieldStyle = MakeStyle(12f * scale, Color.white, FontStyle.Bold, TextAnchor.MiddleLeft);
+                fieldStyle.padding = new RectOffset(8, 6, 0, 0);
+                string edited = GUI.TextField(inputRect, playerNickname, 16, fieldStyle);
+                if (edited != playerNickname) playerNickname = edited;
+
+                Rect goBtnRect = new Rect(profRect.xMax - innerPad - btnW, profRect.y + 20f * scale, btnW, 28f * scale);
+                WebParityHudRenderer.FillRect(goBtnRect, new Color(0.87f, 0.75f, 0.54f, 1f));
+                GUI.Label(goBtnRect, "上场", MakeStyle(11.5f * scale, new Color(0.13f, 0.09f, 0.03f), FontStyle.Bold, TextAnchor.MiddleCenter));
+                if (GUI.Button(goBtnRect, GUIContent.none, GUIStyle.none))
+                {
+                    PlayerPrefs.SetString(NicknamePrefKey, string.IsNullOrWhiteSpace(playerNickname) ? "TigerBro" : playerNickname.Trim());
+                    PlayerPrefs.Save();
+                    profileCollapseStart = Time.unscaledTime;
+                }
             }
-            y += profH + 10f * scale;
+            y += profH + (profH > 1f ? 10f * scale : 0f);
 
             // 6. 1:1 Featured .modeTile.rush.featured (styles.css:255-283: beveled bronze-gold polygon + slanted parallelogram button)
             Rect rushRect = new Rect(x, y, w, rushH);
@@ -231,7 +238,7 @@ namespace AiBA.Presentation
                 onEnterMode?.Invoke(GameModeKind.RackRushClassic);
             y += rushH + gap;
 
-            // 7. 1:1 .quickModes 2 + 1 Mobile Grid (exact web_01_main_menu.jpg: Row 1 = PERCENT + CLASSIC, Row 2 = DAILY)
+            // 7. 1:1 .quickModes Mobile Grid (web_01_main_menu.jpg: Row 1 = PERCENT + CLASSIC, Row 2 = full-width DAILY)
             float qGap = 10f * scale;
             float qW = (w - qGap) * 0.5f;
 
@@ -243,13 +250,10 @@ namespace AiBA.Presentation
                 () => onOpenModeInfo?.Invoke("contest"));
             y += qH + gap;
 
-            DrawQuickModeTile(new Rect(x, y, qW, qH), scale, false, "DAILY", "绝杀时刻", "每天一次",
+            // Wave2 main path: Web keeps DAILY as a single full-width tile; Free Practice is off the primary path.
+            DrawQuickModeTile(new Rect(x, y, w, qH), scale, false, "DAILY", "绝杀时刻", "每天一次",
                 () => onEnterMode?.Invoke(GameModeKind.LastShot),
                 () => onOpenModeInfo?.Invoke("lastshot"));
-            // Keep Free Practice accessible in the right half of Row 2 in identical chamfered style
-            DrawQuickModeTile(new Rect(x + qW + qGap, y, qW, qH), scale, false, "PRACTICE", "自由练习", "五点热身",
-                () => onEnterMode?.Invoke(GameModeKind.FreePractice),
-                () => onOpenModeInfo?.Invoke("contest"));
             y += qH + gap;
 
             // 8. 1:1 .panoModeBar (exact web_01_main_menu.jpg: dark navy cyan-bordered card + right square 'i')
@@ -366,8 +370,8 @@ namespace AiBA.Presentation
             // Web .modeTile polygon(0 0, 100% 0, 95% 50%, 100% 100%, 0 100%, 3% 50%)
             featuredCardTex = BuildPolygonCardTexture(512, 160,
                 new Vector2[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.955f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(0.03f, 0.5f) },
-                new Color(0.188f, 0.157f, 0.118f, 0.96f),
-                new Color(0.082f, 0.082f, 0.102f, 0.97f),
+                new Color(0.188f, 0.157f, 0.118f, 0.80f),
+                new Color(0.082f, 0.082f, 0.102f, 0.78f),
                 new Color(0.788f, 0.643f, 0.420f, 0.95f),
                 new Color(0.957f, 0.824f, 0.612f, 0.65f));
             // Web .modePlay polygon(14% 0, 100% 0, 86% 100%, 0 100%)
@@ -380,30 +384,30 @@ namespace AiBA.Presentation
             // Web .quickMode.primary polygon(0 0, 100% 0, 92% 100%, 0 100%, 7% 50%)
             Vector2[] quickPoly = { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.92f, 1f), new Vector2(0f, 1f), new Vector2(0.065f, 0.5f) };
             quickPrimaryTex = BuildPolygonCardTexture(256, 120, quickPoly,
-                new Color(0.208f, 0.141f, 0.165f, 0.95f),
-                new Color(0.067f, 0.098f, 0.137f, 0.96f),
+                new Color(0.208f, 0.141f, 0.165f, 0.78f),
+                new Color(0.067f, 0.098f, 0.137f, 0.74f),
                 new Color(0.886f, 0.604f, 0.576f, 0.82f),
                 new Color(0.886f, 0.604f, 0.576f, 0.72f));
             quickDefaultTex = BuildPolygonCardTexture(256, 120, quickPoly,
-                new Color(0.106f, 0.149f, 0.196f, 0.95f),
-                new Color(0.067f, 0.098f, 0.137f, 0.96f),
+                new Color(0.106f, 0.149f, 0.196f, 0.78f),
+                new Color(0.067f, 0.098f, 0.137f, 0.74f),
                 new Color(0.620f, 0.753f, 0.859f, 0.75f),
                 new Color(0.620f, 0.753f, 0.859f, 0.62f));
             // Sharp rectangular cards
             Vector2[] rectPoly = { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
             profileBarTex = BuildPolygonCardTexture(256, 80, rectPoly,
-                new Color(0.114f, 0.133f, 0.169f, 0.96f),
-                new Color(0.047f, 0.067f, 0.098f, 0.96f),
+                new Color(0.114f, 0.133f, 0.169f, 0.80f),
+                new Color(0.047f, 0.067f, 0.098f, 0.76f),
                 new Color(0.318f, 0.325f, 0.353f, 0.95f),
                 new Color(0.914f, 0.867f, 0.800f, 0.25f));
             panoBarTex = BuildPolygonCardTexture(256, 80, rectPoly,
-                new Color(0.045f, 0.086f, 0.135f, 0.95f),
-                new Color(0.032f, 0.056f, 0.096f, 0.96f),
+                new Color(0.045f, 0.086f, 0.135f, 0.80f),
+                new Color(0.032f, 0.056f, 0.096f, 0.76f),
                 new Color(0.240f, 0.380f, 0.520f, 0.85f),
                 new Color(0.467f, 0.906f, 1.000f, 0.35f));
             leaderboardBtnTex = BuildPolygonCardTexture(192, 48, rectPoly,
-                new Color(0.125f, 0.169f, 0.216f, 0.95f),
-                new Color(0.071f, 0.102f, 0.145f, 0.96f),
+                new Color(0.125f, 0.169f, 0.216f, 0.82f),
+                new Color(0.071f, 0.102f, 0.145f, 0.78f),
                 new Color(0.325f, 0.376f, 0.439f, 0.92f),
                 new Color(0.875f, 0.922f, 0.984f, 0.22f));
             gearBtnTex = BuildGearButtonTexture(96);
@@ -470,10 +474,12 @@ namespace AiBA.Presentation
             for (int y = 0; y < h; y++)
             {
                 float ny = y / (float)(h - 1); // 0 bottom edge of video, 1 top edge
-                // Keep top 55% clear, then fade smoothly to solid #03040a by bottom edge (ny = 0)
-                float bottomFade = ny < 0.45f
-                    ? Mathf.SmoothStep(1f, 0f, ny / 0.45f)
+                // Wave2 full-bleed: keep the mid screen readable, darken the lower band just enough for the
+                // translucent menu stack, and add a light top scrim under the gear / version chrome.
+                float bottomFade = ny < 0.62f
+                    ? Mathf.Lerp(0.88f, 0f, Mathf.SmoothStep(0f, 1f, ny / 0.62f))
                     : 0f;
+                float topFade = ny > 0.88f ? Mathf.SmoothStep(0f, 0.40f, (ny - 0.88f) / 0.12f) : 0f;
 
                 for (int x = 0; x < w; x++)
                 {
@@ -482,7 +488,7 @@ namespace AiBA.Presentation
                     float cornerX = nx > 0.70f ? Mathf.SmoothStep(0f, 1f, (nx - 0.70f) / 0.14f) : 0f;
                     float cornerY = ny < 0.34f ? Mathf.SmoothStep(1f, 0f, ny / 0.34f) : 0f;
                     float cornerMask = cornerX * cornerY;
-                    float a = Mathf.Clamp01(Mathf.Max(bottomFade, cornerMask));
+                    float a = Mathf.Clamp01(Mathf.Max(Mathf.Max(bottomFade, topFade), cornerMask));
                     px[y * w + x] = new Color(3f / 255f, 5f / 255f, 9f / 255f, a);
                 }
             }
