@@ -14,9 +14,12 @@ namespace AiBA.Presentation
     public static class WebExactMainMenuDrawer
     {
         private const string NicknamePrefKey = "aiba_player_nickname_v1";
+        // UI-FINISH · 昵称收起状态落盘：0 = 展开，1 = 收起；默认收起，杀进程重启后仍保持收起。
+        private const string NicknameCollapsedKey = "aiba.nickname.collapsed";
 
         private static Texture2D scrimTex;
         private static Texture2D topVideoFadeTex;
+        private static Texture2D videoDimTex;
         private static Texture2D featuredCardTex;
         private static Texture2D goldSlantBtnTex;
         private static Texture2D quickPrimaryTex;
@@ -33,6 +36,9 @@ namespace AiBA.Presentation
         private static bool brandLogoLoaded;
         private static string playerNickname;
         private static bool settingsDrawerOpen;
+        // UI-FINISH · 收起态持久化（默认收起）+ 只读一次的初始化标记。
+        private static bool nicknameCollapsed = true;
+        private static bool nicknameStateLoaded;
 
         public static void Draw(
             Rect safe,
@@ -52,6 +58,11 @@ namespace AiBA.Presentation
             EnsureAssets();
             if (playerNickname == null)
                 playerNickname = PlayerPrefs.GetString(NicknamePrefKey, "TigerBro");
+            if (!nicknameStateLoaded)
+            {
+                nicknameCollapsed = PlayerPrefs.GetInt(NicknameCollapsedKey, 1) == 1;
+                nicknameStateLoaded = true;
+            }
 
             // 1. Wave2 Web parity: 100% full-bleed hero (object-fit:cover / aspectFill) instead of a
             //    top-cropped video band over an opaque black floor. Cards below stay translucent so the
@@ -75,6 +86,13 @@ namespace AiBA.Presentation
             }
             GUI.color = Color.white;
             GUI.DrawTexture(topVideoRect, topVideoFadeTex != null ? topVideoFadeTex : scrimTex, ScaleMode.StretchToFill);
+            // UI-FINISH · 首页视频压暗：UI 层叠一层柔和藏青暗角（中心 14% → 四角 40%），让卡片与文案对比度
+            // 对齐 Web 原版观感。只走 UI 贴图 + 颜色叠加，不动 shader / 材质 / 渲染管线，画面不会压到发黑。
+            if (videoDimTex != null)
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(topVideoRect, videoDimTex, ScaleMode.StretchToFill);
+            }
 
             float pad = 18f * scale;
             float x = safe.x + pad;
@@ -121,10 +139,16 @@ namespace AiBA.Presentation
             float logoW = Mathf.Min(w * 0.58f, 204f * scale);
             float logoH = brandLogoTex != null ? logoW * (425f / 768f) : 44f * scale;
             float profHRest = 54f * scale;
+            float profChipH = 30f * scale;
             float profileCollapse = 0f;
-            if (profileCollapseStart >= 0f)
-                profileCollapse = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - profileCollapseStart) / 0.42f));
+            if (nicknameCollapsed)
+                profileCollapse = profileCollapseStart >= 0f
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - profileCollapseStart) / 0.42f))
+                    : 1f;
             float profH = profHRest * (1f - profileCollapse);
+            // 收起后不留空白占位：折叠态改画一枚可点击的小 chip，占位高度随之收缩。
+            float profBlockH = profH > 1f ? profH : profChipH;
+            float profBlockGap = profH > 1f ? 10f * scale : 6f * scale;
             float rushH = 100f * scale;
             float qH = 72f * scale;
             float panoH = 60f * scale;
@@ -134,7 +158,7 @@ namespace AiBA.Presentation
             float menuStackH =
                 logoH + 6f * scale +
                 24f * scale +
-                profH + (profH > 1f ? 10f * scale : 0f) +
+                profBlockH + profBlockGap +
                 rushH + gap +
                 qH + gap +
                 qH + gap +
@@ -197,12 +221,33 @@ namespace AiBA.Presentation
                 GUI.Label(goBtnRect, "上场", MakeStyle(11.5f * scale, new Color(0.13f, 0.09f, 0.03f), FontStyle.Bold, TextAnchor.MiddleCenter));
                 if (GUI.Button(goBtnRect, GUIContent.none, GUIStyle.none))
                 {
-                    PlayerPrefs.SetString(NicknamePrefKey, string.IsNullOrWhiteSpace(playerNickname) ? "TigerBro" : playerNickname.Trim());
+                    playerNickname = string.IsNullOrWhiteSpace(playerNickname) ? "TigerBro" : playerNickname.Trim();
+                    PlayerPrefs.SetString(NicknamePrefKey, playerNickname);
+                    // UI-FINISH · 收起动作落盘，重启 App 后仍保持收起。
+                    nicknameCollapsed = true;
+                    PlayerPrefs.SetInt(NicknameCollapsedKey, 1);
                     PlayerPrefs.Save();
                     profileCollapseStart = Time.unscaledTime;
                 }
             }
-            y += profH + (profH > 1f ? 10f * scale : 0f);
+            else
+            {
+                // UI-FINISH · 折叠态不是空白：留一枚可点的 PLAYER chip，点一下即展开并把展开态落盘。
+                Rect chipRect = new Rect(x, y, Mathf.Min(w * 0.62f, 196f * scale), profChipH);
+                WebParityHudRenderer.FillRect(chipRect, new Color(0.043f, 0.063f, 0.094f, 0.72f));
+                WebParityHudRenderer.FillRect(new Rect(chipRect.x, chipRect.yMax - 1.5f * scale, chipRect.width, 1.5f * scale),
+                    new Color(0.87f, 0.75f, 0.54f, 0.5f));
+                GUI.Label(new Rect(chipRect.x + 10f * scale, chipRect.y, chipRect.width - 20f * scale, chipRect.height),
+                    $"PLAYER · {playerNickname}  ›", MakeStyle(11f * scale, new Color(0.92f, 0.78f, 0.56f), FontStyle.Bold, TextAnchor.MiddleLeft));
+                if (GUI.Button(chipRect, GUIContent.none, GUIStyle.none))
+                {
+                    nicknameCollapsed = false;
+                    PlayerPrefs.SetInt(NicknameCollapsedKey, 0);
+                    PlayerPrefs.Save();
+                    profileCollapseStart = -1f;
+                }
+            }
+            y += profBlockH + profBlockGap;
 
             // 6. 1:1 Featured .modeTile.rush.featured (styles.css:255-283: beveled bronze-gold polygon + slanted parallelogram button)
             Rect rushRect = new Rect(x, y, w, rushH);
@@ -367,6 +412,7 @@ namespace AiBA.Presentation
 
             scrimTex = BuildHeroScrimTexture(128, 128);
             topVideoFadeTex = BuildTopVideoFadeTexture(128, 128);
+            videoDimTex = BuildVideoVignetteTexture(128, 128);
             // Web .modeTile polygon(0 0, 100% 0, 95% 50%, 100% 100%, 0 100%, 3% 50%)
             featuredCardTex = BuildPolygonCardTexture(512, 160,
                 new Vector2[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.955f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(0.03f, 0.5f) },
@@ -465,6 +511,29 @@ namespace AiBA.Presentation
             float aspectHOverW = (texW > 0f && texH > 0f) ? (texH / texW) : (9f / 16f);
             float h = Mathf.Min(screenW * aspectHOverW, screenH * 0.50f);
             return new Rect(0f, 0f, screenW, h);
+        }
+
+        // UI-FINISH · 首页视频压暗：柔和藏青暗角贴图（中心 14% → 四角 40% 不透明度），
+        // 纯 UI 层叠加，用来把视频对比度压到 Web 原版观感，不涉及 shader / 材质 / 渲染管线。
+        private static Texture2D BuildVideoVignetteTexture(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[w * h];
+            float navyR = 0.043f, navyG = 0.086f, navyB = 0.184f;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y + 0.5f) / h * 2f - 1f;
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x + 0.5f) / w * 2f - 1f;
+                    float r = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny) / 1.4142136f);
+                    float a = Mathf.Lerp(0.14f, 0.40f, r * r);
+                    px[y * w + x] = new Color(navyR, navyG, navyB, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
         }
 
         private static Texture2D BuildTopVideoFadeTexture(int w, int h)

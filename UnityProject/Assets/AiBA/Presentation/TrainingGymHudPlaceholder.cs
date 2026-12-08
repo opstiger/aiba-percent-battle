@@ -309,12 +309,8 @@ namespace AiBA.Presentation
                 // Mode-specific secondary pills on top-left below modeSub (never colliding with #courtTools on top-right)
                 float leftX = safeGui.x + pad;
                 float auxY = topY + 56 * scale;
-                if ((activeMode == GameModeKind.FreePractice || activeMode == GameModeKind.PercentBattle) && liveDriver != null)
-                {
-                    if (WebParityHudRenderer.DrawCourtToolButton(new Rect(leftX, auxY, 84 * scale, 36 * scale), "切换点位", scale))
-                        liveDriver.CyclePracticeSpot();
-                    leftX += 90 * scale;
-                }
+                // UI-FINISH · 「切换点位」与 Web 主路径无对应，整组移除（自由练习/百分大战共用），
+                // 也不保留任何占位与透明命中层。
                 if (activeMode == GameModeKind.PercentBattle && session != null && session.SuperChanceOpen && liveDriver != null)
                 {
                     if (WebParityHudRenderer.DrawCourtToolButton(new Rect(leftX, auxY, 108 * scale, 36 * scale), "中场 10 分", scale, highlight: true, glyph: AiBAVectorGlyphs.Glyph.Flame))
@@ -568,8 +564,10 @@ namespace AiBA.Presentation
                     zh ? $"命中 {session.Makes}/{session.Attempts} · {session.ActiveSpotLabel}"
                        : $"MADE {session.Makes}/{session.Attempts} · {session.ActiveSpotLabel}",
                 GameModeKind.RackRushSpeed100 => zh ? $"{totalScore} 分 · {timerSec:F1} 秒" : $"{totalScore} PTS · {timerSec:F1}s",
+                // UI-FINISH · 快照里的 level 已是 1-based（ClassicRackRush.cs:544 `level = levelIndex + 1`），
+                // 旧代码再 +1 会把开局第 1 关错显成 L2。这里直接取 level 并夹到 >=1。
                 GameModeKind.RackRushClassic when session != null =>
-                    zh ? $"{totalScore} 分 · L{session.Current.level + 1}" : $"{totalScore} PTS · L{session.Current.level + 1}",
+                    zh ? $"{totalScore} 分 · L{Mathf.Max(1, session.Current.level)}" : $"{totalScore} PTS · L{Mathf.Max(1, session.Current.level)}",
                 _ => zh ? $"{totalScore} 分 · {timerSec:F1} 秒" : $"{totalScore} PTS · {timerSec:F1}s"
             };
             string cameraLabel = cameraRig != null ? cameraRig.ActivePreset switch

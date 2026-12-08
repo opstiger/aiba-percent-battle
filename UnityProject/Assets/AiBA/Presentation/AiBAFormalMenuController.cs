@@ -83,6 +83,17 @@ namespace AiBA.Presentation
         public void OpenPageForVerify(Page page) => CurrentPage = page;
         public void OpenDifficulty() => CurrentPage = Page.Difficulty;
         public void OpenLocker() => CurrentPage = Page.Locker;
+
+        /// <summary>
+        /// UI-FINISH · 堵死「首页齿轮 → 球员 → 确认上场」旁路：旧实现确认后直接落回 Page.Difficulty，
+        /// 会在非赛前上下文里露出「装备工坊 / 随机对手 MATCHUP」两段。现在确认上场统一回首页并清掉预置比赛卡，
+        /// 想开局必须从首页重新点模式，链路只有一条。
+        /// </summary>
+        private void ConfirmStarter()
+        {
+            NotifyGameStarted();
+            CurrentPage = Page.Main;
+        }
         public void OpenCustom() => CurrentPage = Page.Custom;
         public void OpenGear() => CurrentPage = Page.Gear;
         public void OpenVenues() => CurrentPage = Page.Venues;
@@ -436,8 +447,10 @@ namespace AiBA.Presentation
                 () => StartRackRushVariant(GameModeKind.RackRushSpeed100));
             y += cardH + 12f * scale;
 
+            // UI-FINISH · 晋级线按当前难度取列（不再写死 normal 一列），真源为 Web src/config.js:10-16
+            // RACK_RUSH_LEVELS[].targets{easy,normal,hard} = 18/20/22 → 26/30/34 → 36/42/48 → 48/56/64 → 62/72/80。
             GUI.Label(new Rect(x, y, w, 20f * scale),
-                L("闯关晋级线 · L1 20 · L2 30 · L3 42 · L4 56 · L5 72", "TARGETS · L1 20 · L2 30 · L3 42 · L4 56 · L5 72"),
+                L($"闯关晋级线（{DifficultyDisplayName()}）· {LadderTargetList()}", $"TARGETS ({DifficultyDisplayName()}) · {LadderTargetList()}"),
                 Label(scale * 0.68f, new Color(0.60f, 0.70f, 0.77f), FontStyle.Normal, TextAnchor.MiddleCenter));
 
             float backH = 44f * scale;
@@ -479,6 +492,36 @@ namespace AiBA.Presentation
             ShotDifficulty.Hard => L("名人堂", "HALL OF FAME"),
             _ => L("全明星", "ALL-STAR")
         };
+
+        // UI-FINISH · 闯关晋级线真源（Web src/config.js:10-16 RACK_RUSH_LEVELS 前 5 档 targets）。
+        // 列顺序 = easy / normal / hard，L1…L5 逐关对应，不写死单一难度。
+        private static readonly int[][] RackRushLadder =
+        {
+            new[] { 18, 20, 22 },
+            new[] { 26, 30, 34 },
+            new[] { 36, 42, 48 },
+            new[] { 48, 56, 64 },
+            new[] { 62, 72, 80 }
+        };
+
+        private int LadderColumn() => difficulty switch
+        {
+            ShotDifficulty.Easy => 0,
+            ShotDifficulty.Hard => 2,
+            _ => 1
+        };
+
+        private string LadderTargetList()
+        {
+            int col = LadderColumn();
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < RackRushLadder.Length; i++)
+            {
+                if (i > 0) sb.Append(" · ");
+                sb.Append('L').Append(i + 1).Append(' ').Append(RackRushLadder[i][col]);
+            }
+            return sb.ToString();
+        }
 
         private void DrawLocker(Rect safe, float scale)
         {
@@ -551,7 +594,7 @@ namespace AiBA.Presentation
 
             if (GlassButton(new Rect(x, safe.yMax - confirmH - 12f * scale, w, confirmH),
                 L("确认上场 ›", "CONFIRM STARTER ›"), scale, primary: true))
-                CurrentPage = Page.Difficulty;
+                ConfirmStarter();
         }
 
         private void DrawCustom(Rect safe, float scale)

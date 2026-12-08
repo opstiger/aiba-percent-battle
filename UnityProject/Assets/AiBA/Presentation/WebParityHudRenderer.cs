@@ -187,12 +187,10 @@ namespace AiBA.Presentation
                 };
                 var meStyle = new GUIStyle(scoreRowStyle) { alignment = TextAnchor.MiddleRight, normal = { textColor = NeonGreen } };
                 var oppStyle = new GUIStyle(scoreRowStyle) { alignment = TextAnchor.MiddleLeft, normal = { textColor = OppCoral } };
-                var vsStyle = new GUIStyle(scoreRowStyle) { fontSize = Mathf.RoundToInt(11f * scale), normal = { textColor = new Color(0.60f, 0.67f, 0.73f) } };
-
                 float rowY = bsRect.y + 4f * scale;
-                DrawShadowLabel(new Rect(bsRect.x + 8f * scale, rowY, bw * 0.38f, 24f * scale), $"你 {myBattleScore}", meStyle, 1.5f * scale);
-                DrawShadowLabel(new Rect(bsRect.center.x - 16f * scale, rowY, 32f * scale, 24f * scale), "VS", vsStyle, 1f * scale);
-                DrawShadowLabel(new Rect(bsRect.center.x + 16f * scale, rowY, bw * 0.38f, 24f * scale), $"{oppBattleScore} 对手", oppStyle, 1.5f * scale);
+                // UI-FINISH · Web 无「VS」黑盒，比分只留 你 / 对手 两段文字，中间不再压一层黑色标签。
+                DrawShadowLabel(new Rect(bsRect.x + 8f * scale, rowY, bw * 0.44f, 24f * scale), $"你 {myBattleScore}", meStyle, 1.5f * scale);
+                DrawShadowLabel(new Rect(bsRect.center.x + 4f * scale, rowY, bw * 0.44f, 24f * scale), $"{oppBattleScore} 对手", oppStyle, 1.5f * scale);
 
                 // #bsRace dual progress bar
                 float raceW = bw - 24f * scale;
@@ -247,21 +245,15 @@ namespace AiBA.Presentation
             if (showRackDots)
             {
                 float rackY = topY + (isPercentBattle ? 58f : 44f) * scale;
-                var rackStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = Mathf.RoundToInt(12f * scale),
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = Color.white }
-                };
-                DrawShadowLabel(new Rect(safeGui.center.x - 100f * scale, rackY, 200f * scale, 18f * scale), LocalizeSpotLabel(spotLabel), rackStyle, 2f * scale);
-
+                // UI-FINISH · 顶部那组冗余点位标签（弧顶 / 左底角 …）整组移除：Web 顶部只有计时与球点，
+                // 不在局内反复点名。球点组保持在计时器下方原位，不留空白占位与透明命中层。
+                _ = spotLabel;
                 int dotCount = isPercentBattle ? 7 : 5;
                 float dotSize = 9f * scale;
                 float dotGap = 5f * scale;
                 float totalW = dotCount * dotSize + (dotCount - 1) * dotGap;
                 float startX = safeGui.center.x - totalW * 0.5f;
-                float dotY = rackY + 20f * scale;
+                float dotY = rackY;
                 int clampedLeft = Mathf.Clamp(rackStockLeft, 0, dotCount);
                 for (int i = 0; i < dotCount; i++)
                 {
@@ -323,19 +315,12 @@ namespace AiBA.Presentation
                     onPause.Invoke();
                 toolY += toolH + toolGap;
             }
-            if (onCycleCam != null)
-            {
-                string camIcon = camLabel == "第一人称" ? "1P" : (camLabel == "广播视角" ? "TV" : "3P");
-                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), camIcon, scale, hitPad: 3f * scale))
-                    onCycleCam.Invoke();
-                toolY += toolH + toolGap;
-            }
-            if (onToggleMute != null)
-            {
-                if (DrawCourtToolButton(new Rect(toolX, toolY, toolW, toolH), isMuted ? "静" : "音", scale, highlight: isMuted, hitPad: 3f * scale))
-                    onToggleMute.Invoke();
-                toolY += toolH + toolGap;
-            }
+            // UI-FINISH · Web 局内右侧只有暂停键：机位切换（1P/TV/3P）与静音（静/音）两枚按钮整组移除，
+            // 不占位、不留透明层，暂停键仍保持第一格 + 8pt 扩大命中区。
+            _ = camLabel;
+            _ = isMuted;
+            _ = onCycleCam;
+            _ = onToggleMute;
 
             // 7. Bottom #hint (Web styles.css:54 + :959 html[data-hint-learned="1"] fade out)
             if (!string.IsNullOrEmpty(bottomHint) && bottomHintAlpha > 0.01f)
