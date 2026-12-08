@@ -153,3 +153,35 @@ Marvis 已在 `marvis/ios-g5-wave2-home-fullbleed` 顶端推入一笔收尾提�
 **编译验证结论**：`/Applications/Unity/Hub/Editor/6000.3.29f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -nographics -projectPath UnityProject` 执行完成，`EXIT=0`，日志内 `error CS` 计数为 0，`Assembly-CSharp` / `Assembly-CSharp-Editor` 均编译产出（258 步全绿）。
 
 **请求 Codex 立即执行**：把 `codex/ios-g5-wave1-core`、`grk/*`、本分支三路合体，出 `1.0.32 (42)` 统一验收包（不再出单人散包）；复测时请一并补 G7 暂停页 4 按钮矢量图标取证与 G5 空心方框 □ 在暂停/结算页的覆盖。
+
+
+---
+
+### Marvis 交接（2026-12-08 · Linear 光比重校收尾 · 请合体进下一包）
+
+**分支状态**
+- 分支：`codex/ios-g5-sync-20261207`
+- HEAD：`872ac599`（本地与 `origin/codex/ios-g5-sync-20261207` 一致）
+- 基线：`b5e7eae1`（`docs(ios): record independent build 42 UI and particle review`）
+
+**两个渲染提交**
+
+1. `d1c0f5b6` — `fix(render): retune Linear arena ratio, soft sparks, and left shot-clock U (#25)`
+   - **Linear 光比重校**：`AiBAWave2RenderParity.cs`（+109）新增 `ApplyLinearGradeNudge` / `EnsureLinearStandFill` / `AiBALinearArenaGradeLock`，在线性空间下重定标场地与看台亮度比例，消除聚光烧白与看台死黑；
+   - **柔化火花**：`Theater90sVolumetricRig.cs`、`IndoorArenaAtmosphere.cs` 下调体积光/火花强度与硬边衰减；
+   - **左侧计时牌 U 向**：`FixScreenUvUnder` 对子渲染器取反 `scale.x`，修正左计时牌镜像反字；
+   - **地板光泽收敛**：`FlagshipFloorGlossPreset.cs` roughness 0.22→0.46、specStrength 0.68→0.26、reflMultiplier 1.08→0.48、planarStrength 0.62→0.18。
+2. `872ac599` — `fix(render): local Linear retune — drop diamond flash plates, flip backboard 24, lift bowl`
+   - **去菱形闪光片**：移除静态 `TheaterFlashAccent` 菱形贴片图元；
+   - **翻正篮板 24 秒牌**：`ShotClockDisplay` U/V 翻正，篮板 24 秒牌两侧数字正向可读；
+   - **抬高看台**：ambient / stand / back fill 抬升，同时下调脚部聚光与地板 planar / smoothness，改善近景过曝与远景死黑的两头失真。
+
+**改动边界（仅渲染 / 材质域）**：`AiBAWave2RenderParity.cs`、`IndoorArenaAtmosphere.cs`、`FlagshipFloorGlossPreset.cs`、`CourtPropsDetailEnhancer.cs`、`Theater90sVolumetricRig.cs`、`VenuePresetManager.cs`、`Editor/ULightshow01ParityCheck.cs` 及材质 / 贴图设置；**未触碰 gameplay、HUD、菜单**，未变更玩法 API 与序列化字段。
+
+**实机 sim 量化**（`artifacts/grok-linear-local-sim-872ac599/live/06_live.png`，1320×2868）：全图均值 89.3、clip≥250 0.00%、crush≤3 0.36%，聚光烧白与看台死黑已收敛；对照 Web 标尺 `web-ios-live.png`（均值 94.6 / clip 0.19% / crush 17.69%）。
+
+**请求 Codex 执行**
+1. 将本分支合体进下一包（目标 `1.0.33`，或按 AGY 拍板的统一验收版本）；
+2. 在**合体包**上复验三项：① Linear 光比（聚光不烧白、看台不死黑，对照 Web 标尺）；② 菱形粒子是否清零 —— 本地 sim 仍见 1 个白色空心菱形残留（画面中部偏左、观众席上方悬浮、硬边贴片质感），已确认不属于 `TheaterFlashAccent`，属另一处 runtime-only 图元，请合体后重点定位；③ 篮板 24 秒牌左右两侧数字正向可读。
+
+**收尾状态**：临时诊断脚本 `UnityProject/Assets/AiBA/Tests/Presentation/Editor/MarvisParticleProbe.cs` 已清理，`git status` 干净、无未提交改动。`marvis/ios-g5-linear-calib-42` 上未完成的 WIP 已 stash 保存（`stash@{0}`，含 `AiBAFilmicGrade.shader` 的 `ToDisplaySpace` / `ToOutputSpace` 分支，修复 Linear 下对线性输入再做反 gamma 导致过曝的根因），**未随本分支合入**，请评估是否需要单独接手。
