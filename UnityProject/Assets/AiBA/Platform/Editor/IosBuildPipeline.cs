@@ -123,15 +123,16 @@ namespace AiBA.Platform.Editor
                 if (scenes.Length == 0)
                     throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings.");
 
+                bool release = GetArgValue("-aibaRelease") == "1";
                 var options = new BuildPlayerOptions
                 {
                     scenes = scenes,
                     locationPathName = fullOutputPath,
                     target = BuildTarget.iOS,
-                    options = BuildOptions.Development
+                    options = release ? BuildOptions.None : BuildOptions.Development
                 };
 
-                Debug.Log($"[AiBA][IOS-SIM] Exporting iOS Simulator Xcode project to {fullOutputPath}");
+                Debug.Log($"[AiBA][IOS-SIM] Exporting {(release ? "Release" : "Development")} simulator project to {fullOutputPath}");
                 BuildReport report = BuildPipeline.BuildPlayer(options);
                 BuildSummary summary = report.summary;
                 if (summary.result != BuildResult.Succeeded)

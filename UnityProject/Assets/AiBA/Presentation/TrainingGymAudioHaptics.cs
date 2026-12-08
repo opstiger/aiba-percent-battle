@@ -1,5 +1,6 @@
 using AiBA.Bootstrap;
 using AiBA.Contracts;
+using AiBA.Gameplay;
 using AiBA.Runtime;
 using UnityEngine;
 
@@ -26,6 +27,10 @@ namespace AiBA.Presentation
         private bool suppressAmbientInVacuum;
 
         private AudioClip menuBgm;
+        private AudioClip menuWhoosh;
+        private AudioClip contestStartCue;
+        private AiBAVenueAudioEngineV3 venueAudio;
+        private bool rackClearAnnounced;
         private AudioClip crowdLoop;
         private AudioClip swish1;
         private AudioClip swish2;
@@ -37,7 +42,13 @@ namespace AiBA.Presentation
         private AudioClip startWhistle;
         private AudioClip shoeSqueak;
 
-        private bool subscribed;
+        private RackRushSession subscribedSession;
+        private bool silentLaunch;
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        private static extern void AibaActivatePlaybackAudio();
+#endif
         private bool wasInMenu = true;
         private long lastRunId;
         private bool sweetSpotPulsed;
@@ -48,19 +59,18 @@ namespace AiBA.Presentation
 
         private void Awake()
         {
+            silentLaunch = Application.isBatchMode || HasSilentLaunchFlag();
+            IsMuted = silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
             EnsureAudioListener();
-            bool silentLaunch = HasSilentLaunchFlag();
-            IsMuted = Application.isBatchMode || silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
-            if (silentLaunch)
-            {
-                AudioListener.volume = 0f;
-            }
+            if (silentLaunch) AudioListener.volume = 0f;
 
             bgmSource = CreateSource("AiBA_BGM", true, 0.28f);
             ambienceSource = CreateSource("AiBA_Ambience", true, 0.22f);
             sfxSource = CreateSource("AiBA_SFX", false, 0.85f);
 
             menuBgm = LoadClip("menu-basketball-dubstep");
+            menuWhoosh = LoadClip("ui_mode_whoosh_01");
+            contestStartCue = LoadClip("ui_start_game_01");
             crowdLoop = LoadClip("crowd-basketball-game");
             swish1 = LoadClip("swish-01");
             swish2 = LoadClip("swish-02");
@@ -75,10 +85,8 @@ namespace AiBA.Presentation
             ApplyMuteState();
         }
 
-        private static bool HasSilentLaunchFlag()
+        internal static bool HasSilentLaunchFlag()
         {
-            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SIMULATOR_UDID")))
-                return true;
             try
             {
                 string[] args = System.Environment.GetCommandLineArgs();
@@ -125,43 +133,59 @@ namespace AiBA.Presentation
             venueManager = FindFirstObjectByType<VenuePresetManager>();
             TrySubscribe();
             SyncVenueAudioProfile(force: true);
+            ActivatePlaybackAudio();
             UpdateMusicState();
         }
 
         private void OnEnable() => TrySubscribe();
 
-        private void OnDisable()
+        private void OnApplicationPause(bool paused)
         {
-            if (subscribed && liveDriver != null && liveDriver.Session != null)
-            {
-                liveDriver.Session.SnapshotPublished -= HandleSnapshot;
-                liveDriver.Session.NoticePublished -= HandleNotice;
-                subscribed = false;
-            }
+            if (!paused) ActivatePlaybackAudio();
+        }
+
+        private void ActivatePlaybackAudio()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            if (!silentLaunch && !IsMuted) AibaActivatePlaybackAudio();
+#endif
+        }
+
+        private void OnDisable() => UnsubscribeFromSession();
+
+        private void UnsubscribeFromSession()
+        {
+            if (subscribedSession == null) return;
+            subscribedSession.SnapshotPublished -= HandleSnapshot;
+            subscribedSession.NoticePublished -= HandleNotice;
+            subscribedSession = null;
         }
 
         public void ToggleMute()
         {
+            if (silentLaunch) return;
             IsMuted = !IsMuted;
-            if (!Application.isBatchMode)
-            {
-                PlayerPrefs.SetInt(MutePrefKey, IsMuted ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            PlayerPrefs.SetInt(MutePrefKey, IsMuted ? 1 : 0);
+            PlayerPrefs.Save();
+            ActivatePlaybackAudio();
             ApplyMuteState();
             UpdateMusicState();
         }
 
         private void TrySubscribe()
         {
-            if (subscribed || liveDriver == null || liveDriver.Session == null) return;
-            liveDriver.Session.SnapshotPublished += HandleSnapshot;
-            liveDriver.Session.NoticePublished += HandleNotice;
-            subscribed = true;
+            var session = liveDriver != null ? liveDriver.Session : null;
+            if (session == subscribedSession) return;
+            UnsubscribeFromSession();
+            if (session == null) return;
+            session.SnapshotPublished += HandleSnapshot;
+            session.NoticePublished += HandleNotice;
+            subscribedSession = session;
         }
 
         private void Update()
         {
+            TrySubscribe();
             SyncVenueAudioProfile(force: false);
             if (liveDriver == null) return;
             bool inMenu = liveDriver.IsInMenu;
@@ -169,7 +193,9 @@ namespace AiBA.Presentation
             {
                 wasInMenu = inMenu;
                 UpdateMusicState();
-                if (!inMenu) PlayOneShot(startWhistle, 0.65f);
+                if (inMenu) PlayOneShot(menuWhoosh, 0.42f);
+                else if (liveDriver.Session?.Mode == GameModeKind.ThreePointContest)
+                    PlayOneShot(contestStartCue, 1f);
             }
         }
 
@@ -218,6 +244,7 @@ namespace AiBA.Presentation
             if (snapshot.runId != lastRunId && snapshot.runId > 0)
             {
                 lastRunId = snapshot.runId;
+                rackClearAnnounced = false;
                 sweetSpotPulsed = false;
                 PlayOneShot(startWhistle, 0.62f);
             }
@@ -256,6 +283,13 @@ namespace AiBA.Presentation
                         PlayOneShot(swish, 0.90f);
                         PlayOneShot(crowdCheer, venueCheerGain);
                         TriggerHaptic(light: false);
+                        var session = liveDriver?.Session;
+                        if (!rackClearAnnounced && session?.Mode == GameModeKind.RackRushClassic &&
+                            session.LevelTarget > 0 && session.LevelScore >= session.LevelTarget)
+                        {
+                            rackClearAnnounced = true;
+                            PlayRackCommentary("rack_clear");
+                        }
                     }
                     else
                     {
@@ -269,11 +303,23 @@ namespace AiBA.Presentation
                     break;
 
                 case RackRushEvent.LevelEnded:
+                    rackClearAnnounced = false;
+                    break;
+
                 case RackRushEvent.RunEnded:
+                    if (liveDriver?.Session?.Mode == GameModeKind.RackRushClassic && !liveDriver.Session.Completed)
+                        PlayRackCommentary("rack_fail");
                     PlayOneShot(gameHorn, 0.78f);
                     TriggerHaptic(light: false);
                     break;
             }
+        }
+
+        private void PlayRackCommentary(string eventId)
+        {
+            if (IsMuted) return;
+            if (venueAudio == null) venueAudio = FindFirstObjectByType<AiBAVenueAudioEngineV3>();
+            venueAudio?.PlayCommentary(eventId);
         }
 
         private void UpdateMusicState()

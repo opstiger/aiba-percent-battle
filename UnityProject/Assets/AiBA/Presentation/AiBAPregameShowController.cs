@@ -198,6 +198,7 @@ namespace AiBA.Presentation
                     activeActIndex = -1;
                     phaseElapsed = 0f;
                     pops?.StartMatchCountdown(3);
+                    FindFirstObjectByType<AiBAVenueAudioEngineV3>()?.PlayPregameCountdown();
                     return;
                 }
 

@@ -124,8 +124,10 @@ namespace AiBA.Runtime
                 case RackRushEvent.BallReleased:
                     BallReleasedTriggerCount++;
                     ApplyBallVisual(ToVector3(notice.ballPosition), RackRushPhase.Flight);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                     LastEventBanner = $"Shot #{notice.shotId} Released";
                     BannerRemainingSeconds = 0.9f;
+#endif
                     break;
 
                 case RackRushEvent.ShotResolved:

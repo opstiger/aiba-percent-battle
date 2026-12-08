@@ -94,12 +94,12 @@ namespace AiBA.Gameplay
 
         private static readonly Level[] Levels =
         {
-            new Level(30, 1.35, 18, 20, 22),
-            new Level(35, 1.25, 26, 30, 34),
-            new Level(40, 1.15, 36, 42, 48),
-            new Level(40, 1.05, 48, 56, 64),
-            new Level(45, .95, 62, 72, 80),
-            new Level(30, .90, 0, 0, 0)
+            new Level(30, 1.35, 10),
+            new Level(35, 1.25, 20),
+            new Level(40, 1.15, 36),
+            new Level(40, 1.05, 49),
+            new Level(45, .95, 62),
+            new Level(30, .90, 0)
         };
 
         private readonly RackRushShotSettings settings;
@@ -203,7 +203,7 @@ namespace AiBA.Gameplay
             GameModeKind.ThreePointContest => 20,
             GameModeKind.FreePractice => 0,
             GameModeKind.Panoramic => 0,
-            _ => Levels[levelIndex].Target(difficulty)
+            _ => Levels[levelIndex].Target
         };
         public bool PowerMeterVisible => runId != 0 && (mode != GameModeKind.RackRushClassic || (levelIndex switch
         {
@@ -300,17 +300,20 @@ namespace AiBA.Gameplay
 
         public CourtPoint CurrentShooterOrigin => ActiveOrigin;
 
+        private bool UsesNonDefaultRackSpot =>
+            (mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100) && ActiveSpotIndex != 2;
+
         private CourtPoint ActiveOrigin =>
             mode == GameModeKind.PercentBattle
                 ? PercentBattleSpots.Get(ActiveSpotIndex).Origin
                 : (mode == GameModeKind.Panoramic
                     ? panoramic.CurrentOrigin()
-                    : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice
+                    : (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || UsesNonDefaultRackSpot
                         ? ThreePointSpots.Get(ActiveSpotIndex).Origin
                         : settings.Origin));
 
         private double ActiveFlightSeconds =>
-            (mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic
+            (mode == GameModeKind.PercentBattle || mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || mode == GameModeKind.Panoramic || UsesNonDefaultRackSpot
                 ? ThreePointSpots.FlightSecondsFor(ActiveOrigin)
                 : settings.FlightSeconds) * Math.Max(0.5, physicsProfile.FlightTimeMultiplier);
 
@@ -850,12 +853,12 @@ namespace AiBA.Gameplay
             var target = LevelTarget;
             var passed = final || levelScore >= target;
             levels.Add(new RackRushLevelResult(levelIndex + 1, levelScore, target, levelAttempts, levelMakes, passed));
-            Publish(RackRushEvent.LevelEnded, shotId, settings.Origin);
+            Publish(RackRushEvent.LevelEnded, shotId, ActiveOrigin);
             if (final || !passed)
             {
                 finished = true;
                 Completed = final;
-                Publish(RackRushEvent.RunEnded, shotId, settings.Origin);
+                Publish(RackRushEvent.RunEnded, shotId, ActiveOrigin);
             }
             else
             {
@@ -871,8 +874,7 @@ namespace AiBA.Gameplay
                 shotId = id, ballPosition = position, made = made, points = points
             });
 
-        private CourtPoint PositionAt(ActiveShot shot, double age)
-            => age == 0 ? settings.Origin : shot.Ball.SampleAt(age).Position;
+        private static CourtPoint PositionAt(ActiveShot shot, double age) => shot.Ball.SampleAt(age).Position;
 
         private double SecondsSince(int start) => (simTick - start) / (double)TicksPerSecond;
         private static int TicksFor(double seconds) => (int)Math.Ceiling(seconds * TicksPerSecond);
@@ -881,17 +883,14 @@ namespace AiBA.Gameplay
         {
             public readonly int Seconds;
             public readonly double FeedSeconds;
-            private readonly int easy, normal, hard;
-            public Level(int seconds, double feedSeconds, int easy, int normal, int hard)
+            public readonly int Target;
+
+            public Level(int seconds, double feedSeconds, int target)
             {
                 Seconds = seconds;
                 FeedSeconds = feedSeconds;
-                this.easy = easy;
-                this.normal = normal;
-                this.hard = hard;
+                Target = target;
             }
-            public int Target(ShotDifficulty difficulty) => difficulty == ShotDifficulty.Easy ? easy
-                : difficulty == ShotDifficulty.Hard ? hard : normal;
         }
 
         private readonly struct PendingRelease
