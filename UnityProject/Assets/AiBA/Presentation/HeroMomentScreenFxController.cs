@@ -693,6 +693,7 @@ namespace AiBA.Presentation
             letterBotMr.enabled = false;
 
             speedLineMat = new Material(additive) { name = "HeroSpeedLines" };
+            ParticleSoftTextureUtil.BindSoftAdditive(speedLineMat);
             speedLineMat.renderQueue = 3520;
             for (int i = 0; i < speedLineMrs.Length; i++)
             {

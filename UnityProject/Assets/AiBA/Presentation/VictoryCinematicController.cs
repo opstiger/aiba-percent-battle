@@ -166,10 +166,15 @@ namespace AiBA.Presentation
             noise.strength = 0.65f;
             noise.frequency = 0.8f;
 
-            Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            Shader sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                        ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+                        ?? Shader.Find("Sprites/Default");
             confettiMat = new Material(sh);
+            // Soft rounded-rect Alpha — confetti chips must not render as opaque square plates.
+            ParticleSoftTextureUtil.BindSoftAdditive(confettiMat, ParticleSoftTextureUtil.SharedSoftRect64);
             var ren = confettiPs.GetComponent<ParticleSystemRenderer>();
             ren.sharedMaterial = confettiMat;
+            ren.renderMode = ParticleSystemRenderMode.Billboard;
             built = true;
         }
 

@@ -1577,11 +1577,12 @@ namespace AiBA.Presentation
 
         private Material NewParticleMat(Color tint)
         {
-            Shader sh = Shader.Find("Particles/Standard Unlit")
-                        ?? Shader.Find("Particles/Additive")
+            Shader sh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                        ?? Shader.Find("Particles/Standard Unlit")
                         ?? Resources.Load<Shader>("AiBA/Shaders/AiBAAdditiveGlow")
                         ?? Shader.Find("Sprites/Default");
             var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+            ParticleSoftTextureUtil.BindSoftAdditive(mat);
             // PIT-01 aware callers use Color32 on ParticleSystem.startColor; material tint is Color
             if (mat.HasProperty("_Color")) mat.color = tint;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);

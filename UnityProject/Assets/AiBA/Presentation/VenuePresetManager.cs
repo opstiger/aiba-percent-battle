@@ -3644,8 +3644,11 @@ namespace AiBA.Presentation
             vel.z = 0.15f;
 
             var pr = go.GetComponent<ParticleSystemRenderer>();
-            Shader pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
             var pMat = new Material(pShader);
+            ParticleSoftTextureUtil.BindSoftAdditive(pMat);
             pMat.color = new Color(0.86f, 0.92f, 0.96f, 0.52f);
             venueMaterials.Add(pMat);
             pr.sharedMaterial = pMat;
@@ -3947,8 +3950,11 @@ namespace AiBA.Presentation
             pr.renderMode = ParticleSystemRenderMode.Stretch;
             pr.lengthScale = 18.0f;
             pr.velocityScale = 0.025f;
-            Shader pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+            Shader pShader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended");
             var pMat = new Material(pShader);
+            ParticleSoftTextureUtil.BindSoftAdditive(pMat);
             pMat.color = new Color(0.86f, 0.92f, 0.96f, 0.26f);
             venueMaterials.Add(pMat);
             pr.sharedMaterial = pMat;

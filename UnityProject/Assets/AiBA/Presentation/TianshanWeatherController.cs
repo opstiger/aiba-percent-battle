@@ -309,8 +309,11 @@ namespace AiBA.Presentation
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
             renderer.lengthScale = 1.4f;
             renderer.velocityScale = 0.08f;
-            renderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            renderer.sharedMaterial.color = new Color(0.64f, 0.75f, 0.84f, 0.85f);
+            var rainMat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                       ?? Shader.Find("Sprites/Default"));
+            ParticleSoftTextureUtil.BindSoftAdditive(rainMat);
+            rainMat.color = new Color(0.64f, 0.75f, 0.84f, 0.85f);
+            renderer.sharedMaterial = rainMat;
             rainPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
 

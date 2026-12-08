@@ -489,15 +489,15 @@ namespace AiBA.Presentation
             auraRoot = new GameObject("GRK13_HotHandAura").transform;
             auraRoot.SetParent(transform, false);
 
-            Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive")
-                            ?? Shader.Find("Particles/Additive")
-                            ?? Shader.Find("Sprites/Default");
-            Shader unlit = Shader.Find("Legacy Shaders/Particles/Additive")
+            Shader addSh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
+            Shader unlit = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
                             ?? Shader.Find("Unlit/Color")
                             ?? Shader.Find("Sprites/Default");
 
             emberMat = new Material(addSh);
+            ParticleSoftTextureUtil.BindSoftAdditive(emberMat);
             wristMat = new Material(addSh);
+            ParticleSoftTextureUtil.BindSoftAdditive(wristMat);
 
             for (int i = 0; i < 3; i++)
             {
@@ -507,8 +507,10 @@ namespace AiBA.Presentation
                 mf.sharedMesh = BuildRingMesh(inner: 0.72f, outer: 1.00f, segments: 48);
                 var mr = ringGo.AddComponent<MeshRenderer>();
                 var mat = new Material(unlit);
+                ParticleSoftTextureUtil.BindSoftAdditive(mat);
                 mat.color = RingColors[i];
                 if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", RingColors[i]);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", RingColors[i]);
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;

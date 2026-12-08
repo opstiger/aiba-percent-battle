@@ -556,11 +556,15 @@ namespace AiBA.Presentation
 
         Material NewUnlitParticles(Color tint)
         {
-            var shader = Shader.Find("Particles/Standard Unlit")
-                         ?? Shader.Find("Legacy Shaders/Particles/Additive")
+            var shader = ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                         ?? Shader.Find("Particles/Standard Unlit")
                          ?? Shader.Find("Sprites/Default");
             var mat = new Material(shader);
+            ParticleSoftTextureUtil.BindSoftAdditive(mat);
             mat.color = tint;
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", tint);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             ownedMats.Add(mat);
             return mat;
         }

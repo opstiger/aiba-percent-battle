@@ -312,12 +312,12 @@ namespace AiBA.Presentation
                 firePos[i] = new Vector3(0f, -99f, 0f);
             }
 
-            Shader addSh = Shader.Find("Legacy Shaders/Particles/Additive")
-                            ?? Shader.Find("Particles/Additive")
-                            ?? Shader.Find("Sprites/Default");
+            Shader addSh = ParticleSoftTextureUtil.ResolveAdditiveParticleShader();
             fireMat = new Material(addSh);
+            ParticleSoftTextureUtil.BindSoftAdditive(fireMat);
             starTex = BuildFourPointStarTexture(48);
             starMat = new Material(addSh) { mainTexture = starTex };
+            ParticleSoftTextureUtil.BindSoftAdditive(starMat, starTex);
 
             firePs = CreateEmitter("BallFireTrailEmitter", fireMat, gravityMod: 0f, maxParticles: FireN * 4);
             starPs = CreateEmitter("BallTrailStarEmitter", starMat, gravityMod: 0.15f, maxParticles: 160);

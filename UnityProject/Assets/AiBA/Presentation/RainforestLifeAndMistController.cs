@@ -498,10 +498,13 @@ namespace AiBA.Presentation
             var renderer = mistGo.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            var mistMat = new Material(Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default"))
+            var mistMat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                         ?? Shader.Find("Particles/Standard Unlit")
+                                         ?? Shader.Find("Sprites/Default"))
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
+            ParticleSoftTextureUtil.BindSoftAdditive(mistMat);
             if (mistMat.HasProperty("_Color"))
                 mistMat.SetColor("_Color", new Color(0.85f, 0.92f, 0.88f, 0.3f));
             runtimeMats.Add(mistMat);
@@ -645,10 +648,13 @@ namespace AiBA.Presentation
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            var mat = new Material(Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default"))
+            var mat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                     ?? Shader.Find("Particles/Standard Unlit")
+                                     ?? Shader.Find("Sprites/Default"))
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
+            ParticleSoftTextureUtil.BindSoftAdditive(mat);
             if (mat.HasProperty("_Color"))
                 mat.SetColor("_Color", new Color(0.85f, 1f, 0.4f, 1f));
             runtimeMats.Add(mat);

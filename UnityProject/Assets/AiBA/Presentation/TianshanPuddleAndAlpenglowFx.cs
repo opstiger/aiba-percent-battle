@@ -548,8 +548,12 @@ namespace AiBA.Presentation
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
-            var mat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color"));
+            var mat = new Material(ParticleSoftTextureUtil.ResolveAdditiveParticleShader()
+                                   ?? Shader.Find("Sprites/Default")
+                                   ?? Shader.Find("Unlit/Color"));
+            ParticleSoftTextureUtil.BindSoftAdditive(mat);
             mat.color = col;
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
             TrackMat(mat);
             renderer.sharedMaterial = mat;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
