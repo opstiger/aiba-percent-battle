@@ -838,12 +838,12 @@ namespace AiBA.Gameplay
             var target = LevelTarget;
             var passed = final || levelScore >= target;
             levels.Add(new RackRushLevelResult(levelIndex + 1, levelScore, target, levelAttempts, levelMakes, passed));
-            Publish(RackRushEvent.LevelEnded, shotId, settings.Origin);
+            Publish(RackRushEvent.LevelEnded, shotId, ActiveOrigin);
             if (final || !passed)
             {
                 finished = true;
                 Completed = final;
-                Publish(RackRushEvent.RunEnded, shotId, settings.Origin);
+                Publish(RackRushEvent.RunEnded, shotId, ActiveOrigin);
             }
             else
             {
@@ -859,8 +859,7 @@ namespace AiBA.Gameplay
                 shotId = id, ballPosition = position, made = made, points = points
             });
 
-        private CourtPoint PositionAt(ActiveShot shot, double age)
-            => age == 0 ? settings.Origin : shot.Ball.SampleAt(age).Position;
+        private static CourtPoint PositionAt(ActiveShot shot, double age) => shot.Ball.SampleAt(age).Position;
 
         private double SecondsSince(int start) => (simTick - start) / (double)TicksPerSecond;
         private static int TicksFor(double seconds) => (int)Math.Ceiling(seconds * TicksPerSecond);
