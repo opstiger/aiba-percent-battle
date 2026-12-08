@@ -22,7 +22,7 @@
 | 1.0.31 (41) 放行终审 | Marvis / Hy4 | `8e5e5428`（无头模拟器复建包，1.0.31 / 41） | 退回 · 差距 M31-1 / M31-2 / M31-3，M31-4 待补证 |
 | Wave 1 · P0-01/02/03/04/05/07 与 Grok 粒子合体 | Codex / gpt-6.2-sol，Grok / Grok | `6b3659b6` · `origin/codex/ios-g5-wave1-core` · [真源、41 号实拍与复核清单](WAVE1-CORE-G1.zh-CN.md) | Release 模拟器实拍确认 41 号、左翼开局与首关 10 分。仍有亮紫颗粒方片。音轨电平、动作细节及独立验收待 Marvis。 |
 
-| 1.0.32 (42) 三路合体 · 模拟器候选 | Codex / gpt-6.2-sol，Grok / Grok，Marvis / Hy4 | 构建源码 `7da5441d` · Grok `14a77c7f`、Marvis `10d466bb`、Codex `c1ac8af1` | Release 模拟器构建及独立 UI、粒子实拍待验。 |
+| 1.0.32 (42) 三路合体 · 独立复核 | 集成复核 Codex / gpt-6.2-sol，交付 Grok / Grok、Marvis / Hy4 | 构建源码 `7da5441d` · Grok `14a77c7f`、Marvis `10d466bb`、Codex `c1ac8af1` · [42 号实拍复核](IOS-BUILD42-INDEPENDENT-REVIEW.zh-CN.md) | Release 包版本与安装哈希已核对。首页全屏、五入口、暂停四图标及室内紫方片复现路径通过。UI 总体退回，昵称重启、选人旁路、额外 HUD 与晋级文案待修。 |
 
 ## 首条完整体验与全量迁移进度
 
