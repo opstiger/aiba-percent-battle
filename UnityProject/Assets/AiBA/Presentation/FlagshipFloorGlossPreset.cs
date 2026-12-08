@@ -87,8 +87,8 @@ namespace AiBA.Presentation
             new GlossEntry(
                 "indoor", VenuePresetKind.Indoor,
                 // Linear retune. Before: rough 0.22, spec 0.68, power 52, refl 1.08, planar 0.62, gloss 0.72.
-                roughness: 0.46f, specStrength: 0.26f, specPower: 20f, reflMultiplier: 0.48f,
-                planarStrength: 0.18f, enablePlanar: true,
+                roughness: 0.52f, specStrength: 0.18f, specPower: 16f, reflMultiplier: 0.36f,
+                planarStrength: 0.12f, enablePlanar: true,
                 standardGlossiness: 0.32f, standardMetallic: 0.02f,
                 overlay: OverlayMode.None,
                 overlayTint: new Color(1f, 0.96f, 0.88f, 1f), overlayAlpha: 0f,
@@ -98,8 +98,8 @@ namespace AiBA.Presentation
             new GlossEntry(
                 "theater90s", VenuePresetKind.Theater90s,
                 // Linear retune. Before: rough 0.52, spec 0.36, power 22, refl 0.78, planar 0.45, gloss 0.38.
-                roughness: 0.64f, specStrength: 0.20f, specPower: 16f, reflMultiplier: 0.42f,
-                planarStrength: 0.18f, enablePlanar: true,
+                roughness: 0.70f, specStrength: 0.14f, specPower: 14f, reflMultiplier: 0.30f,
+                planarStrength: 0.12f, enablePlanar: true,
                 standardGlossiness: 0.26f, standardMetallic: 0.01f,
                 overlay: OverlayMode.None,
                 overlayTint: new Color(1f, 0.90f, 0.78f, 1f), overlayAlpha: 0f,

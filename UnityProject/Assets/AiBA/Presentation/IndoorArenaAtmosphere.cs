@@ -381,7 +381,7 @@ namespace AiBA.Presentation
 
             ApplyCourtAndApronMaterial(theater);
             if (planarReflection != null)
-                planarReflection.SetEnabled(true, theater ? 0.20f : 0.10f);
+                planarReflection.SetEnabled(true, theater ? 0.12f : 0.06f);
 
             if (theater)
             {
@@ -390,15 +390,15 @@ namespace AiBA.Presentation
                 // Retune: lifted slate, start 8.5, end 48 (U-LIGHTSHOW gate follows this).
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x3a4c62);
+                RenderSettings.fogColor = HexColor(0x46586e);
                 RenderSettings.fogStartDistance = 8.5f;
                 RenderSettings.fogEndDistance = 48f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // before: sky *0.28, equator *0.24, ground *0.34
-                RenderSettings.ambientSkyColor = HexColor(0x28364a) * 0.92f;
-                RenderSettings.ambientEquatorColor = HexColor(0x3a4c64) * 0.78f;
-                RenderSettings.ambientGroundColor = HexColor(0x7c5428) * 1.05f;
+                RenderSettings.ambientSkyColor = HexColor(0x36475f) * 1.15f;
+                RenderSettings.ambientEquatorColor = HexColor(0x4a5f7c) * 0.98f;
+                RenderSettings.ambientGroundColor = HexColor(0x7c5428) * 0.95f;
 
                 if (Camera.main != null)
                 {
@@ -422,7 +422,7 @@ namespace AiBA.Presentation
                     stageSpotlight.transform.LookAt(new Vector3(0f, 0.7f, -4.2f));
                     stageSpotlight.color = HexColor(0xffe8ba);
                     // was 5.4 / 56° / inner 18 — Linear foot pool burned white-yellow
-                    stageSpotlight.intensity = 1.75f;
+                    stageSpotlight.intensity = 1.30f;
                     stageSpotlight.range = 48f;
                     stageSpotlight.spotAngle = 72f;
                     stageSpotlight.innerSpotAngle = 32f;
@@ -434,15 +434,15 @@ namespace AiBA.Presentation
                 // Lifted navy, start pushed toward the gamma-era 22m note, end 110.
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x1a2233);
+                RenderSettings.fogColor = HexColor(0x243044);
                 RenderSettings.fogStartDistance = 16f;
                 RenderSettings.fogEndDistance = 110f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // before: sky *0.42, equator *0.34, ground *0.44
-                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 1.15f;
-                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 0.95f;
-                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 1.15f;
+                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 1.45f;
+                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 1.20f;
+                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 1.05f;
 
                 if (Camera.main != null)
                 {
@@ -465,7 +465,7 @@ namespace AiBA.Presentation
                     stageSpotlight.transform.LookAt(new Vector3(0f, 0.8f, -4.0f));
                     stageSpotlight.color = HexColor(0xfff0d2);
                     // was 4.9 / 68° / inner 22 — Linear foot pool burned white-yellow
-                    stageSpotlight.intensity = 1.65f;
+                    stageSpotlight.intensity = 1.20f;
                     stageSpotlight.range = 54f;
                     stageSpotlight.spotAngle = 78f;
                     stageSpotlight.innerSpotAngle = 36f;
@@ -613,7 +613,7 @@ namespace AiBA.Presentation
             stageSideFillLeft = leftSpotGo.AddComponent<Light>();
             stageSideFillLeft.type = LightType.Spot;
             stageSideFillLeft.color = HexColor(0xffe0a8);
-            stageSideFillLeft.intensity = 3.4f; // was 2.1 — Linear courtside rows fell off
+            stageSideFillLeft.intensity = 3.8f; // was 2.1 — Linear courtside rows fell off
             stageSideFillLeft.range = 28f;
             stageSideFillLeft.spotAngle = 96f;
             stageSideFillLeft.shadows = LightShadows.None;
@@ -625,7 +625,7 @@ namespace AiBA.Presentation
             stageSideFillRight = rightSpotGo.AddComponent<Light>();
             stageSideFillRight.type = LightType.Spot;
             stageSideFillRight.color = HexColor(0xffe0a8);
-            stageSideFillRight.intensity = 3.4f; // was 2.1
+            stageSideFillRight.intensity = 3.8f; // was 2.1
             stageSideFillRight.range = 28f;
             stageSideFillRight.spotAngle = 96f;
             stageSideFillRight.shadows = LightShadows.None;
@@ -664,8 +664,8 @@ namespace AiBA.Presentation
                     if (courtFloorMat.HasProperty("_MainTex")) courtFloorMat.SetTexture("_MainTex", tex);
                     if (courtFloorMat.HasProperty("_Metallic")) courtFloorMat.SetFloat("_Metallic", 0f);
                     // Linear specular at 0.72/0.52 crushed the paint to a black mirror with a white hotspot.
-                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.32f : 0.30f);
-                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.32f : 0.30f);
+                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.22f : 0.20f);
+                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.22f : 0.20f);
                     r.sharedMaterial = courtFloorMat;
                 }
             }
@@ -856,7 +856,7 @@ namespace AiBA.Presentation
             main.prewarm = true;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.36f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.34f);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.92f, 0.96f, 1f, 0.95f),
                 new Color(0.75f, 0.88f, 1f, 0.85f));
@@ -896,38 +896,9 @@ namespace AiBA.Presentation
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
 
-            // Static camera flash star accents in the upper bowl so EditMode captures also show 90s broadcast flash pops
-            Vector3[] accentPos =
-            {
-                new Vector3(-11.2f, 4.6f, -15.0f), new Vector3(-7.4f, 6.1f, -16.8f), new Vector3(-3.2f, 5.2f, -16.2f),
-                new Vector3(4.8f, 6.4f, -17.0f), new Vector3(9.6f, 5.0f, -15.4f), new Vector3(12.2f, 6.2f, -13.6f),
-                new Vector3(-12.6f, 3.8f, -11.4f), new Vector3(11.4f, 4.1f, -12.0f)
-            };
-            // Build 41: "Unlit/Transparent" is not shipped in the iOS player; Sprites/Default is.
-            Shader unlitFlash = Resources.Load<Shader>("AiBA/Shaders/AiBAUnlitColorTransparent")
-                                ?? Shader.Find("Sprites/Default")
-                                ?? Shader.Find("Unlit/Transparent");
-            var quadMat = new Material(unlitFlash);
-            ParticleSoftTextureUtil.BindSoftAdditive(quadMat, flashTex);
-            quadMat.color = new Color(0.90f, 0.96f, 1f, 0.55f);
-            runtimeMaterials.Add(quadMat);
-
-            for (int i = 0; i < accentPos.Length; i++)
-            {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                q.name = $"TheaterFlashAccent_{i}";
-                q.transform.SetParent(go.transform, false);
-                q.transform.position = accentPos[i];
-                q.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-                float sz = 0.30f + (i % 3) * 0.10f;
-                q.transform.localScale = new Vector3(sz, sz, 1f);
-                var col = q.GetComponent<Collider>();
-                if (col != null) DestroySafe(col);
-                var mr = q.GetComponent<MeshRenderer>();
-                mr.sharedMaterial = quadMat;
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-            }
+            // Local build-42 frame check: axis-aligned soft-radial quads still read as white
+            // hollow diamonds against the dark bowl (especially left of the backboard). Drop the
+            // static accent plates; keep only the soft-radial particle flashes.
         }
 
         private void BuildTheaterCourtsideVipAndProps()
@@ -1434,6 +1405,14 @@ namespace AiBA.Presentation
             if (screenMat.HasProperty("_BaseMap")) screenMat.SetTexture("_BaseMap", shotClockTex);
             if (screenMat.HasProperty("_MainTex")) screenMat.SetTexture("_MainTex", shotClockTex);
             if (screenMat.HasProperty("_EmissionMap")) screenMat.SetTexture("_EmissionMap", shotClockTex);
+            // Local live frame: center backboard 24 still read U-mirrored from court cam.
+            var clockScale = new Vector2(-1f, 1f);
+            var clockOffset = new Vector2(1f, 0f);
+            screenMat.mainTextureScale = clockScale;
+            screenMat.mainTextureOffset = clockOffset;
+            if (screenMat.HasProperty("_BaseMap")) { screenMat.SetTextureScale("_BaseMap", clockScale); screenMat.SetTextureOffset("_BaseMap", clockOffset); }
+            if (screenMat.HasProperty("_MainTex")) { screenMat.SetTextureScale("_MainTex", clockScale); screenMat.SetTextureOffset("_MainTex", clockOffset); }
+            if (screenMat.HasProperty("_EmissionMap")) { screenMat.SetTextureScale("_EmissionMap", clockScale); screenMat.SetTextureOffset("_EmissionMap", clockOffset); }
 
             CreateBox(arenaRoot, "ShotClockHousing", new Vector3(0f, 4.46f, -8.45f), new Vector3(0.68f, 0.48f, 0.24f), Quaternion.identity, frameMat);
             CreateBox(arenaRoot, "ShotClockDisplay", new Vector3(0f, 4.46f, -8.32f), new Vector3(0.58f, 0.38f, 0.02f), Quaternion.identity, screenMat);

@@ -237,8 +237,8 @@ namespace AiBA.Presentation
         /// </summary>
         public static void EnsureLinearStandFill(bool theater)
         {
-            float standI = theater ? 2.6f : 3.1f;
-            float backI = theater ? 0.85f : 1.05f;
+            float standI = theater ? 3.4f : 4.2f;
+            float backI = theater ? 1.15f : 1.45f;
             var cool = new Color(0.72f, 0.80f, 1f);
             var warm = new Color(1f, 0.94f, 0.86f);
             EnsureSpot("AiBA_LinearStandFill_L", new Vector3(-9.5f, 11.5f, -4f), new Vector3(-2f, 5.5f, -14f), cool, standI, 96f, 48f);
