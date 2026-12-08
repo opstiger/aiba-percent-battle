@@ -37,7 +37,13 @@ namespace AiBA.Presentation
         private AudioClip startWhistle;
         private AudioClip shoeSqueak;
 
-        private bool subscribed;
+        private RackRushSession subscribedSession;
+        private bool silentLaunch;
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        private static extern void AibaActivatePlaybackAudio();
+#endif
         private bool wasInMenu = true;
         private long lastRunId;
         private bool sweetSpotPulsed;
@@ -48,13 +54,10 @@ namespace AiBA.Presentation
 
         private void Awake()
         {
+            silentLaunch = Application.isBatchMode || HasSilentLaunchFlag();
+            IsMuted = silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
             EnsureAudioListener();
-            bool silentLaunch = HasSilentLaunchFlag();
-            IsMuted = Application.isBatchMode || silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
-            if (silentLaunch)
-            {
-                AudioListener.volume = 0f;
-            }
+            if (silentLaunch) AudioListener.volume = 0f;
 
             bgmSource = CreateSource("AiBA_BGM", true, 0.28f);
             ambienceSource = CreateSource("AiBA_Ambience", true, 0.22f);
@@ -75,10 +78,8 @@ namespace AiBA.Presentation
             ApplyMuteState();
         }
 
-        private static bool HasSilentLaunchFlag()
+        internal static bool HasSilentLaunchFlag()
         {
-            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SIMULATOR_UDID")))
-                return true;
             try
             {
                 string[] args = System.Environment.GetCommandLineArgs();
@@ -125,43 +126,59 @@ namespace AiBA.Presentation
             venueManager = FindFirstObjectByType<VenuePresetManager>();
             TrySubscribe();
             SyncVenueAudioProfile(force: true);
+            ActivatePlaybackAudio();
             UpdateMusicState();
         }
 
         private void OnEnable() => TrySubscribe();
 
-        private void OnDisable()
+        private void OnApplicationPause(bool paused)
         {
-            if (subscribed && liveDriver != null && liveDriver.Session != null)
-            {
-                liveDriver.Session.SnapshotPublished -= HandleSnapshot;
-                liveDriver.Session.NoticePublished -= HandleNotice;
-                subscribed = false;
-            }
+            if (!paused) ActivatePlaybackAudio();
+        }
+
+        private void ActivatePlaybackAudio()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            if (!silentLaunch && !IsMuted) AibaActivatePlaybackAudio();
+#endif
+        }
+
+        private void OnDisable() => UnsubscribeFromSession();
+
+        private void UnsubscribeFromSession()
+        {
+            if (subscribedSession == null) return;
+            subscribedSession.SnapshotPublished -= HandleSnapshot;
+            subscribedSession.NoticePublished -= HandleNotice;
+            subscribedSession = null;
         }
 
         public void ToggleMute()
         {
+            if (silentLaunch) return;
             IsMuted = !IsMuted;
-            if (!Application.isBatchMode)
-            {
-                PlayerPrefs.SetInt(MutePrefKey, IsMuted ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            PlayerPrefs.SetInt(MutePrefKey, IsMuted ? 1 : 0);
+            PlayerPrefs.Save();
+            ActivatePlaybackAudio();
             ApplyMuteState();
             UpdateMusicState();
         }
 
         private void TrySubscribe()
         {
-            if (subscribed || liveDriver == null || liveDriver.Session == null) return;
-            liveDriver.Session.SnapshotPublished += HandleSnapshot;
-            liveDriver.Session.NoticePublished += HandleNotice;
-            subscribed = true;
+            var session = liveDriver != null ? liveDriver.Session : null;
+            if (session == subscribedSession) return;
+            UnsubscribeFromSession();
+            if (session == null) return;
+            session.SnapshotPublished += HandleSnapshot;
+            session.NoticePublished += HandleNotice;
+            subscribedSession = session;
         }
 
         private void Update()
         {
+            TrySubscribe();
             SyncVenueAudioProfile(force: false);
             if (liveDriver == null) return;
             bool inMenu = liveDriver.IsInMenu;

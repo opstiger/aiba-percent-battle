@@ -250,7 +250,7 @@ namespace AiBA.Presentation
 
         private void Awake()
         {
-            bool silentLaunch = HasSilentLaunchFlag();
+            bool silentLaunch = TrainingGymAudioHaptics.HasSilentLaunchFlag();
             IsMuted = Application.isBatchMode || silentLaunch || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
             if (silentLaunch)
             {
@@ -318,8 +318,12 @@ namespace AiBA.Presentation
             if (mutePollTimer >= 1f)
             {
                 mutePollTimer = 0f;
-                bool muted = Application.isBatchMode || HasSilentLaunchFlag() || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
-                if (muted != IsMuted) SetMuted(muted);
+                bool muted = Application.isBatchMode || TrainingGymAudioHaptics.HasSilentLaunchFlag() || PlayerPrefs.GetInt(MutePrefKey, 0) != 0;
+                if (muted != IsMuted)
+                {
+                    IsMuted = muted;
+                    ApplyMuteState();
+                }
             }
 
             float pauseMul = pauseDuck ? PauseDuckLevel : 1f;
@@ -601,26 +605,6 @@ namespace AiBA.Presentation
         public void SetFinalRun(bool finalRun)
         {
             this.finalRun = finalRun;
-        }
-
-        private static bool HasSilentLaunchFlag()
-        {
-            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SIMULATOR_UDID")))
-                return true;
-            try
-            {
-                string[] args = System.Environment.GetCommandLineArgs();
-                for (int i = 0; i < args.Length; i++)
-                {
-                    if (args[i] == "-aibaSilent" || args[i] == "--silent")
-                        return true;
-                }
-            }
-            catch (System.Exception)
-            {
-                // Ignore command line access restriction on sandboxed mobile targets.
-            }
-            return false;
         }
 
         public void SetMuted(bool muted)

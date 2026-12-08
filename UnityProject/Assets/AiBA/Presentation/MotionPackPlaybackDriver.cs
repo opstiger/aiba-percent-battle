@@ -32,7 +32,10 @@ namespace AiBA.Presentation
         private TrainingGymRackRushDriver liveDriver;
         private RackRushScenePresenter presenter;
         private PlayerRosterSwitcher roster;
-        private Transform cachedRigRoot;
+        private Transform overlayRig;
+        private Transform[] overlayBones;
+        private Quaternion[] overlayBindRotations;
+        private MotionPackId boundOverlayClip;
         private MotionPackId activeClip = MotionPackId.Dances;
         private float clipElapsed;
         private float clipDuration;
@@ -58,6 +61,7 @@ namespace AiBA.Presentation
         private int lastReleaseCount;
         private int lastTick;
         private long shotRunId = -1;
+        private bool useBaseJumpShot;
 
         public bool IsPlayingOverlay => isPlayingOverlay;
         public MotionPackId ActiveClip => activeClip;
@@ -134,8 +138,21 @@ namespace AiBA.Presentation
                 return;
             }
 
-            cachedRigRoot = ResolveActiveRig();
-            if (cachedRigRoot == null) return;
+            var rig = ResolveActiveRig();
+            if (rig == null) return;
+            if (overlayRig != rig || boundOverlayClip != activeClip || overlayBones == null)
+            {
+                if (!MotionPackLibrary.TryBindClipBones(rig, activeClip, out var bones, out var bindRotations))
+                {
+                    isPlayingOverlay = false;
+                    forcePregameOverlay = false;
+                    return;
+                }
+                overlayBones = bones;
+                overlayBindRotations = bindRotations;
+                overlayRig = rig;
+                boundOverlayClip = activeClip;
+            }
 
             clipElapsed += forcePregameOverlay ? Time.unscaledDeltaTime : Time.deltaTime;
             if (clipElapsed >= clipDuration)
@@ -148,9 +165,10 @@ namespace AiBA.Presentation
             float t01 = Mathf.Clamp01(clipElapsed / clipDuration);
             // Smooth ease-in / ease-out envelope (kept full during pregame showcase)
             float env = forcePregameOverlay ? 1f : Mathf.Sin(t01 * Mathf.PI);
-            MotionPackLibrary.ApplyPoseToRig(cachedRigRoot, activeClip, t01, blendWeight * env, loop: !forcePregameOverlay);
-            EnforceFlatBindSoles(cachedRigRoot, 0f);
-            SyncHeldBallAfterClip(cachedRigRoot);
+            MotionPackLibrary.ApplyBoundPose(rig, activeClip, overlayBones, overlayBindRotations,
+                t01, blendWeight * env, loop: !forcePregameOverlay);
+            EnforceFlatBindSoles(rig, 0f);
+            SyncHeldBallAfterClip(rig);
         }
 
         /// <summary>Drives the active player's shot clip; returns true when it has taken over the rig this frame.</summary>
@@ -178,6 +196,7 @@ namespace AiBA.Presentation
                 lastReleaseCount = 0;
                 lastTick = snap.tick;
                 shotWeight = 0f;
+                useBaseJumpShot = false;
             }
 
             int tickDelta = snap.tick - lastTick;
@@ -201,6 +220,16 @@ namespace AiBA.Presentation
             float afterRelease = releaseTick >= 0 ? (snap.tick - releaseTick) / TicksPerSecond : 0f;
             bool following = releaseTick >= 0 && afterRelease < 0.62f;
             bool inShot = charging || pending || following;
+
+            // Keep the procedural pose through the money ball's follow-through.
+            if (charging || pending) useBaseJumpShot = session.IsMoneyBallInHand;
+            else if (!following) useBaseJumpShot = false;
+            if (useBaseJumpShot)
+            {
+                shotWeight = 0f;
+                chargeFrameValid = false;
+                return false;
+            }
 
             if (!inShot && shotWeight <= 0.001f)
             {

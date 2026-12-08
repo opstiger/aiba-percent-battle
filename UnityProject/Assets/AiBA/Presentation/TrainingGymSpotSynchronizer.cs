@@ -60,7 +60,8 @@ namespace AiBA.Presentation
             {
                 var mode = liveDriver.Session.Mode;
                 isBattle = mode == GameModeKind.PercentBattle;
-                spotIdx = (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice || isBattle)
+                spotIdx = (mode == GameModeKind.ThreePointContest || mode == GameModeKind.FreePractice ||
+                    mode == GameModeKind.RackRushClassic || mode == GameModeKind.RackRushSpeed100 || isBattle)
                     ? liveDriver.Session.ActiveSpotIndex
                     : 2;
             }
@@ -68,6 +69,7 @@ namespace AiBA.Presentation
             int key = (isBattle ? 100 : 0) + spotIdx;
             if (key == lastSpotIndex) return;
             lastSpotIndex = key;
+            if (!isBattle) cameraRig?.SetSpotIndex(spotIdx, applyAnchors: false);
             ApplySpot(spotIdx, isBattle);
         }
 

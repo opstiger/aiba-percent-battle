@@ -288,11 +288,11 @@ namespace AiBA.Runtime
             }
         }
 
-        public void SetSpotIndex(int index)
+        public void SetSpotIndex(int index, bool applyAnchors = true)
         {
             int count = TrainingGymConfig.Racks.Length;
             activeSpotIndex = ((index % count) + count) % count;
-            ApplySpotAndCamera();
+            if (applyAnchors) ApplySpotAndCamera();
         }
 
         public void NextSpot()

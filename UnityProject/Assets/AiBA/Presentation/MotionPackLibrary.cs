@@ -205,35 +205,6 @@ namespace AiBA.Presentation
         }
 
         /// <summary>
-        /// Applies interpolated quaternion bone rotations from a loaded motion pack onto a Mixamo rig hierarchy.
-        /// Keeps root transform grounded and blends smoothly via blendWeight in [0, 1].
-        /// </summary>
-        public static int ApplyPoseToRig(Transform rigRoot, MotionPackId id, float t01, float blendWeight = 1f, bool loop = true)
-        {
-            if (rigRoot == null || blendWeight <= 0.001f) return 0;
-            if (!TryLoad(id, out MotionClipAsset clip) || !clip.HasSkeletalFrames) return 0;
-
-            var boneMap = new Dictionary<string, Transform>(32, StringComparer.OrdinalIgnoreCase);
-            foreach (Transform t in rigRoot.GetComponentsInChildren<Transform>(true))
-            {
-                string norm = NormalizeMixamoBoneName(t.name);
-                if (!boneMap.ContainsKey(norm)) boneMap[norm] = t;
-            }
-
-            int driven = 0;
-            float w = Mathf.Clamp01(blendWeight);
-            for (int i = 0; i < clip.Bones.Length; i++)
-            {
-                string boneName = clip.Bones[i];
-                if (!boneMap.TryGetValue(boneName, out Transform boneTf)) continue;
-                Quaternion targetRot = clip.SampleBone(i, t01, loop);
-                boneTf.localRotation = w >= 0.999f ? targetRot : Quaternion.Slerp(boneTf.localRotation, targetRot, w);
-                driven++;
-            }
-            return driven;
-        }
-
-        /// <summary>
         /// Binds a motion clip's bones to a rig and records each bone's rest rotation relative to the rig root
         /// (derived from skinned bind poses). Shot clips store samples relative to the bind orientation, so
         /// playback must compose rigRoot * sample * restRotation, exactly like the frozen web applyDance.
@@ -414,8 +385,8 @@ namespace AiBA.Presentation
                         for (int b = 0; b < boneCount; b++)
                         {
                             int o = b * 4;
-                            // Convert Three.js right-handed quaternion (x,y,z,w) -> Unity left-handed (-x, y, z, -w)
-                            var q = new Quaternion(-frameFloats[o], frameFloats[o + 1], frameFloats[o + 2], -frameFloats[o + 3]);
+                            // Reflect X, matching the avatar FBX basis: RUnity = S * RThree * S.
+                            var q = new Quaternion(frameFloats[o], -frameFloats[o + 1], -frameFloats[o + 2], frameFloats[o + 3]);
                             float magSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
                             if (magSq > 1e-6f)
                             {
