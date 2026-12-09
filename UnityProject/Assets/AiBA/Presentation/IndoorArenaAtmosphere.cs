@@ -372,9 +372,8 @@ namespace AiBA.Presentation
                         grade.ApplyVenuePreset("indoor");
                         var floorRefl = mainCam.GetComponent<AiBAPlanarFloorReflection>() ?? mainCam.gameObject.AddComponent<AiBAPlanarFloorReflection>();
                         floorRefl.courtY = 0.015f;
-                        // After Filmic Linear-safe path: restore a touch of maple sheen without
-                        // re-crushing the paint into a black mirror (was 0.38 gamma-era).
-                        floorRefl.reflectionStrength = 0.22f;
+                        // Brighter maple + readable sheen after stand wash dial-down.
+                        floorRefl.reflectionStrength = 0.28f;
                         floorRefl.activeForCurrentVenue = true;
                     }
                 }
@@ -433,20 +432,20 @@ namespace AiBA.Presentation
             }
             else
             {
-                // Gamma-era indoor fog #080a14 near=4.5 far=86 crushed the bowl in Linear.
-                // Lifted navy, start pushed toward the gamma-era 22m note, end 110.
+                // Post-Filmic: Build-43 stand-fill / lifted fog washed the bowl white while maple stayed muddy.
+                // Target Web left panel ratio — dark stands + bright light maple (not 1:1 claim).
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                // Web left panel: cold-blue stand fog over warm maple. Nudge navy toward slate-cyan.
-                RenderSettings.fogColor = HexColor(0x2c3e58);
-                RenderSettings.fogStartDistance = 16f;
-                RenderSettings.fogEndDistance = 110f;
+                // Darker cool fog; start pushed past the near bowl so stands keep depth.
+                RenderSettings.fogColor = HexColor(0x0c121c);
+                RenderSettings.fogStartDistance = 36f;
+                RenderSettings.fogEndDistance = 95f;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                // before: sky *0.42, equator *0.34, ground *0.44
-                RenderSettings.ambientSkyColor = HexColor(0x647ab8) * 1.45f;
-                RenderSettings.ambientEquatorColor = HexColor(0x7d8eb4) * 1.20f;
-                RenderSettings.ambientGroundColor = HexColor(0x4c351d) * 1.05f;
+                // Cut sky/equator wash harder; warm ground bounce still feeds maple.
+                RenderSettings.ambientSkyColor = HexColor(0x1e2a3c) * 0.38f;
+                RenderSettings.ambientEquatorColor = HexColor(0x2a3648) * 0.34f;
+                RenderSettings.ambientGroundColor = HexColor(0x6a4824) * 1.10f;
 
                 if (Camera.main != null)
                 {
@@ -455,13 +454,13 @@ namespace AiBA.Presentation
                 }
                 if (sceneKeyLight != null)
                 {
-                    sceneKeyLight.color = HexColor(0xffe0b2);
-                    sceneKeyLight.intensity = 0.52f; // was 0.34
+                    sceneKeyLight.color = HexColor(0xffe6c0);
+                    sceneKeyLight.intensity = 0.92f; // brighten court key after stand wash dial-down
                 }
                 if (sceneFillLight != null)
                 {
-                    sceneFillLight.color = HexColor(0x647ab8);
-                    sceneFillLight.intensity = 0.68f; // was 0.14
+                    sceneFillLight.color = HexColor(0x5a6a88);
+                    sceneFillLight.intensity = 0.32f; // was 0.68 — stop cool wash on stands
                 }
                 if (stageSpotlight != null)
                 {
@@ -661,16 +660,16 @@ namespace AiBA.Presentation
                     }
 
                     Texture2D tex = theater ? theaterCourtTex : indoorCourtTex;
-                    // Warm light maple toward Web left panel (was dark brown under double-gamma).
-                    Color tint = theater ? HexColor(0xe2d0b0) : HexColor(0xe8d6b4);
+                    // Light maple base toward Web #c89c5e family — brighter than post-Filmic muddy brown.
+                    Color tint = theater ? HexColor(0xe8d6b4) : HexColor(0xf7e8cc);
                     courtFloorMat.color = tint;
                     if (courtFloorMat.HasProperty("_BaseColor")) courtFloorMat.SetColor("_BaseColor", tint);
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
                     if (courtFloorMat.HasProperty("_MainTex")) courtFloorMat.SetTexture("_MainTex", tex);
                     if (courtFloorMat.HasProperty("_Metallic")) courtFloorMat.SetFloat("_Metallic", 0f);
-                    // Filmic path fixed; restore a touch of varnish sheen without black-mirror paint.
-                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.30f : 0.28f);
-                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.30f : 0.28f);
+                    // A bit more varnish so key light shows on maple without black-mirror paint.
+                    if (courtFloorMat.HasProperty("_Smoothness")) courtFloorMat.SetFloat("_Smoothness", theater ? 0.32f : 0.34f);
+                    if (courtFloorMat.HasProperty("_Glossiness")) courtFloorMat.SetFloat("_Glossiness", theater ? 0.32f : 0.34f);
                     r.sharedMaterial = courtFloorMat;
                 }
             }

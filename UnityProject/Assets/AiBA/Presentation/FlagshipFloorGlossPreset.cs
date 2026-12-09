@@ -86,14 +86,13 @@ namespace AiBA.Presentation
             // NBA indoor — high-gloss waxed maple (Web STRENGTH≈0.62 HDRI)
             new GlossEntry(
                 "indoor", VenuePresetKind.Indoor,
-                // After Filmic Linear-safe path: warm maple sheen closer to Web left panel.
-                // Before crush-era: rough 0.52/spec 0.18/planar 0.12.
-                roughness: 0.46f, specStrength: 0.24f, specPower: 18f, reflMultiplier: 0.44f,
-                planarStrength: 0.18f, enablePlanar: true,
-                standardGlossiness: 0.38f, standardMetallic: 0.02f,
+                // Dark-stand / light-maple retune: more sheen so court reads brighter than bowl.
+                roughness: 0.40f, specStrength: 0.30f, specPower: 20f, reflMultiplier: 0.52f,
+                planarStrength: 0.24f, enablePlanar: true,
+                standardGlossiness: 0.44f, standardMetallic: 0.02f,
                 overlay: OverlayMode.None,
                 overlayTint: new Color(1f, 0.96f, 0.88f, 1f), overlayAlpha: 0f,
-                notes: "Linear maple post-filmic: planar 0.18 warm sheen, not black mirror"),
+                notes: "Light maple after stand wash dial-down; planar 0.24"),
 
             // theater90s — warm aged wood (Web theater clamp 0.45, rougher clearcoat)
             new GlossEntry(

@@ -118,14 +118,18 @@ namespace AiBA.Presentation
                         if (scale.x >= 0f) scale.x = -Mathf.Abs(scale.x == 0f ? 1f : scale.x);
                         // keep V; canvas already matches Unity Y-up after import flipY=true
                     }
-                    if (underLedRibbon)
+                    // Indoor LED atlases tex_5 / tex_6 are stored mirrored ("#LES SHOWTIME").
+                    // Positive U keeps that mirror (!H2IW2). Negative U reads them upright.
+                    // Offset += previous positive scale keeps the same repeated tile (wrapU = Repeat).
+                    // Do not apply this to hanging championship banners: those source plates
+                    // (tex_36 etc.) already read left-to-right.
+                    if (underLedRibbon && !supporterBanner)
                     {
-                        if (scale.x >= 0f) scale.x = -Mathf.Abs(scale.x == 0f ? 1f : scale.x);
-                        // Roof / fascia boards: force upright text (ON FIRE! was V-inverted).
-                        if (IsCeilingFacing(r.transform))
-                        {
-                            if (scale.y >= 0f) scale.y = -Mathf.Abs(scale.y == 0f ? 1f : scale.y);
-                        }
+                        float ax = Mathf.Abs(scale.x) < 1e-4f ? 1f : Mathf.Abs(scale.x);
+                        if (scale.x >= 0f)
+                            offset.x += ax;
+                        scale.x = -ax;
+                        // Keep V. High fascia is a vertical wall ribbon, not a roof.
                     }
                     mat.mainTextureScale = scale;
                     mat.mainTextureOffset = offset;
@@ -205,15 +209,31 @@ namespace AiBA.Presentation
 
         static bool LooksLikeLedRibbon(Renderer r)
         {
+            // Texture identity only. Geometry "wide strip" also matches the hanging
+            // championship banners (≈2m wide, y≈13), and applying the LED U change
+            // mirrored those banners in the round-2 capture.
+            return RendererUsesLedRibbonTexture(r);
+        }
+
+        static bool RendererUsesLedRibbonTexture(Renderer r)
+        {
             if (r == null) return false;
-            var b = r.bounds;
-            // Wide shallow boards (fascia / LED ribbons), not floor / walls.
-            float sx = b.size.x, sy = b.size.y, sz = b.size.z;
-            float maxH = Mathf.Max(sx, sz);
-            float minH = Mathf.Min(sx, sz);
-            bool wideStrip = maxH > 4f && sy > 0.25f && sy < 2.8f && minH < 3.5f;
-            bool highEnough = b.center.y > 8f;
-            return wideStrip && highEnough;
+            var mats = r.sharedMaterials;
+            if (mats == null) return false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var m = mats[i];
+                if (m == null) continue;
+                Texture tex = m.mainTexture;
+                if (tex == null && m.HasProperty("_BaseMap")) tex = m.GetTexture("_BaseMap");
+                if (tex == null && m.HasProperty("_MainTex")) tex = m.GetTexture("_MainTex");
+                if (tex == null) continue;
+                string tn = tex.name ?? string.Empty;
+                // Indoor A+ LED ribbon atlases: tex_5 / tex_6 (SHOWTIME LES), plus close variants.
+                if (tn == "tex_5" || tn == "tex_6")
+                    return true;
+            }
+            return false;
         }
 
         static bool IsCeilingFacing(Transform t)
@@ -246,12 +266,12 @@ namespace AiBA.Presentation
             else
             {
                 // before: bloom 0.36, vignette 0.23, ao 0.48, contrast 1.20124, lift -0.009, dof 0.39
-                grade.bloomStrength = 0.14f;
-                grade.vignette = 0.10f;
-                grade.aoStrength = 0.16f;
-                grade.contrast = 1.06f;
-                grade.lift = 0.028f;
-                grade.dofStrength = 0.16f;
+                grade.bloomStrength = 0.12f;
+                grade.vignette = 0.11f;
+                grade.aoStrength = 0.18f;
+                grade.contrast = 1.05f;
+                grade.lift = 0.010f;
+                grade.dofStrength = 0.14f;
             }
         }
 
@@ -262,13 +282,15 @@ namespace AiBA.Presentation
         /// </summary>
         public static void EnsureLinearStandFill(bool theater)
         {
-            float standI = theater ? 3.4f : 4.2f;
-            float backI = theater ? 1.15f : 1.45f;
-            var cool = new Color(0.72f, 0.80f, 1f);
+            // After Filmic Linear-safe path these cool fills washed stands/benches white.
+            // Keep a soft rim, not a bowl flood. Indoor values cut hardest.
+            float standI = theater ? 1.2f : 0.55f;
+            float backI = theater ? 0.70f : 0.55f;
+            var cool = new Color(0.55f, 0.62f, 0.78f);
             var warm = new Color(1f, 0.94f, 0.86f);
-            EnsureSpot("AiBA_LinearStandFill_L", new Vector3(-9.5f, 11.5f, -4f), new Vector3(-2f, 5.5f, -14f), cool, standI, 96f, 48f);
-            EnsureSpot("AiBA_LinearStandFill_R", new Vector3(9.5f, 11.5f, -4f), new Vector3(2f, 5.5f, -14f), cool, standI, 96f, 48f);
-            EnsureSpot("AiBA_LinearBackFill", new Vector3(0f, 5.2f, 6.5f), new Vector3(0f, 1.5f, -4f), warm, backI, 110f, 36f);
+            EnsureSpot("AiBA_LinearStandFill_L", new Vector3(-9.5f, 11.5f, -4f), new Vector3(-2f, 5.5f, -14f), cool, standI, 88f, 42f);
+            EnsureSpot("AiBA_LinearStandFill_R", new Vector3(9.5f, 11.5f, -4f), new Vector3(2f, 5.5f, -14f), cool, standI, 88f, 42f);
+            EnsureSpot("AiBA_LinearBackFill", new Vector3(0f, 5.2f, 6.5f), new Vector3(0f, 1.5f, -4f), warm, backI, 100f, 34f);
         }
 
         static void EnsureSpot(string name, Vector3 pos, Vector3 lookAt, Color color, float intensity, float angle, float range)
