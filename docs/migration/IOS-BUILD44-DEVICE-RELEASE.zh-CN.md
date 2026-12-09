@@ -8,7 +8,7 @@
 - Classic Rack Rush 五关目标已与 Web `src/config.js` 对齐。Easy 为 `18/26/36/48/62`，Normal 为 `20/30/42/56/72`，Hard 为 `22/34/48/64/80`。第六个终局关继续不设目标。此前普通难度第一关显示的 `0/10` 更正为 `0/20`。
 - 版本升为 `1.0.34 (44)`。iOS 导出阶段在 Info.plist 写入 `AibaGitSha`，值取 iOS worktree 的 `git rev-parse --short HEAD`，脏工作区追加 `-dirty`。首页版本标记拼接此值。
 - 关闭 `MARVIS-RECHECK-iPhone17ProMax`，状态为 Shutdown。
-- Unity 6000.3.29f1 ARM64 iOS Release 工程导出成功，路径 `/private/tmp/aiba-build44-device/xcode`。导出 Info.plist 已核对版本 `1.0.34`、build `44`、SHA `2cdf947d`。源码提交 `2cdf947d`。
+- Unity 6000.3.29f1 ARM64 iOS Release 工程导出成功，路径 `/private/tmp/aiba-build44-device/xcode`。最终推送后重新导出，Info.plist 已核对版本 `1.0.34`、build `44`、SHA `1bfec5b6`。代码提交 `76e4619b`，构建集成基线 `1bfec5b6`。
 
 ## 真机安装与声音
 
