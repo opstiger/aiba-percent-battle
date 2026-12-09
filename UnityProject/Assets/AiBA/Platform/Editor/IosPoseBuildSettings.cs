@@ -34,7 +34,9 @@ namespace AiBA.Platform.Editor
         private static string GetGitShaWithDirtyMarker()
         {
             string root = Directory.GetCurrentDirectory();
-            while (!string.IsNullOrEmpty(root) && !Directory.Exists(Path.Combine(root, ".git")))
+            while (!string.IsNullOrEmpty(root) &&
+                   !Directory.Exists(Path.Combine(root, ".git")) &&
+                   !File.Exists(Path.Combine(root, ".git")))
                 root = Directory.GetParent(root)?.FullName;
 
             if (string.IsNullOrEmpty(root))
