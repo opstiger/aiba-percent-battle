@@ -26,6 +26,8 @@
 
 | 1.0.33 (43) · Linear 候选与独立复核 | 交付 Grok / Grok，交接 Marvis / Hy4，构建复核 Codex / gpt-6.2-sol | 构建源码 `6ea06f5e` · 渲染 `d1c0f5b6`、`872ac599` · [真点按复核与 Web 对照](IOS-BUILD43-LINEAR-REVIEW.zh-CN.md) | Release 模拟器构建、安装哈希及首页版号确认。室内篮板钟与边线钟主数字朝向通过；极端明暗改善，光影复刻退回，地板偏暗和看台偏蓝待修；白色菱形按 Tiger 决定跳过。 |
 
+| 1.0.34 (44) · 难度目标与构建溯源 | Grok 渲染基准 / Grok Bot；玩法与发版 / Codex / gpt-6-luna | [44 号真机发版记录](IOS-BUILD44-DEVICE-RELEASE.zh-CN.md) · `a727feb8`（三个 Grok 渲染文件独立基准，不签 1:1）· `40752fee`、`2cdf947d`（目标表、plist Git SHA 与首页显示） | Unity iOS Release 导出通过，plist 版本 `1.0.34 (44)`、`AibaGitSha=2cdf947d` 已核对。Xcode archive 因无 Apple 团队账号和 `com.aiba.basketball.dev` profile 失败，未安装 TigerBro；设备声音未测。待添加签名账号/profile 后重跑 archive、安装和有声验证。 |
+
 ## 首条完整体验与全量迁移进度
 
 **Codex 独立负责首次启动、主菜单和选人、赛前入场、比赛 HUD、结束演出和比分卡、音频接线、整局验收与装包。** 首条验收路径固定为写实库里 30 号、复古剧院、经典投篮机。AGY 负责动作/手球接触、角色受光、场馆比例与观众反应。以冻结 Web `71d3509` 和同一 iOS 构建逐项对照。
