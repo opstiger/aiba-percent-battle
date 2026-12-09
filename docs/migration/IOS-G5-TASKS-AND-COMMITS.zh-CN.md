@@ -2,7 +2,30 @@
 
 > **开工与交付**：先看[全员公告板](TEAM-BULLETIN-BOARD.zh-CN.md)的当轮候选与分工，按[逐项复刻与独立验收](IOS-PARITY-REVIEW.zh-CN.md)回填工程状态和体验判定。下文的 31、32 等包号保留为历史证据；验收行写实际测到的包号及源码 SHA。
 
-更新于 2026-12-06。所有协作者从本地 `ios-version/docs/` 找到本表，领任务、记录改动并回填交付。由当轮主控维护任务分工和集成状态，每项任务由执行人更新自己的行；主控按 Tiger 指示在 Codex 与 AGY 间轮换。
+更新于 2026-12-09（Wave 3 派单，基线 `1.0.34 (44)` / `4c927eec`）。所有协作者从本地 `ios-version/docs/` 找到本表，领任务、记录改动并回填交付。由当轮主控维护任务分工和集成状态，每项任务由执行人更新自己的行；主控按 Tiger 指示在 Codex 与 AGY 间轮换。
+
+> **🧹 2026-12-09 全员测试卫生与资源清理铁律（每次测试必守，已同步写入 [公告板](TEAM-BULLETIN-BOARD.zh-CN.md)、[协作规范 §5](../COLLABORATION.md) 与 [开发规范 第 8 条](../DEVELOPMENT.zh-CN.md)）**
+>
+> 1. **测试过程临时资产先建台账，结束前清理可删项**：跑构建、模拟器录屏、截图对比或真机打包时，逐项记录产生的临时路径（临时 Xcode 导出目录、DerivedData、过渡 `.app`/`.xcarchive`、大量过程抽帧/录屏、临时 git worktree、备份补丁、一次性临时模拟器等），明确区分「正式留档证据」与「确认可删临时物」。**测试结束前必须删除全部确认可删的临时资产**，并在交付回执写明「已清理清单」与「保留的正式证据清单」。
+> 2. **不需要的模拟器 / Xcode Simulator 用完即关**：无论测试成败（建议脚本加 `trap` 兜底），收尾时必须关闭不需要的模拟器（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun simctl shutdown <UDID>`），一次性自建临时模拟器用完即 `delete`，如开启了 `Simulator.app` GUI 同步退出，交付前确认无多余 `Booted` 模拟器、Unity 或 `xcodebuild` 进程空跑。
+
+## 🎯 2026-12-09 Wave 3 新一轮全员派单（基线 Build 44 `1.0.34 (44)` · `4c927eec` · 文件域零冲突）
+
+> **开工前提**：① 先 `git fetch origin && git merge/rebase origin/codex/ios-g5-sync-20261207`（对齐 `4c927eec` 及之后提交）；② 严禁自签，交付必须带无头模拟器真点按实拍对比证据（+ 临时资产清理回执 & 零残留模拟器自检）；③ Tiger 正在真机质检 Build 44，若真机反馈高优问题由主控随时插队调整。
+
+| 任务编号 | 唯一负责人 | 独占文件域（严禁跨界） | 具体任务与验收口径 | 独立复核人 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| **W3-GRK-01**<br>室内馆光比 1:1 压深 | **Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`FlagshipFloorGlossPreset.cs`<br>`AiBAWave2RenderParity.cs`<br>`AiBAFilmicGrade.shader` | Build 44 基准看台亮度约 `98`、地板约 `123`；对齐冻结 Web（地板 `≈143`、看台 `≈34–56`），将看台压深到 `45–65` 区间、浅枫木地板提到 `135–155` 且保留暖倒影，不复现 Build 42 死黑或过曝。 | **Marvis**<br>（模拟器量化+并排图） | 待领 |
+| **W3-GRK-02**<br>清零右翼 `SREKAL` 与剩余镜像 | **Grok**<br>（Grok Bot） | `AiBAWave2RenderParity.cs` | 修复右翼转播机位左上角大屏紫牌 `SREKAL` 与篮架护垫 `ABiA` 水平镜像（不污染共享 `.mat`、不破坏 `24/21` 秒表与冠军旗），补齐左翼+右翼转播近景验图确认 100% 正向可读。 | **Marvis** | 待领 |
+| **W3-GRK-03**<br>复古馆与室外代表场 Linear 复查 | **Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`VenuePresetManager.cs`（仅光/雾/材质参数） | Linear 管线下复查 `theater90s` 及 2 个室外代表场（`flowerCourt` / `beachSunset`）是否有过曝、暗部死黑或雾色异常，交同机位实拍对照图并收敛。 | **Marvis** | 待领 |
+| **W3-MRV-01**<br>百分大战顶栏防遮挡 + 结算弹窗 1:1 | **Marvis**<br>（Hy4） | `WebParityHudRenderer.cs`<br>`TrainingGymHudPlaceholder.cs`<br>`AiBAResultOverlayController.cs` | ① 修正百分大战顶部居中比分板左缘轻微遮挡左上角 `百分大战 · BATTLE` 的文字重叠；② 按冻结 Web `src/ui/` 统一结算弹窗结构、指标行与按钮层次，替代异构结算页。 | **Codex** | 待领 |
+| **W3-MRV-02**<br>补齐 Web 赛前骨架（难度框 + 触屏/体感 + 选点衔接） | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebExactMainMenuDrawer.cs` | 按冻结 Web 主路径补齐居中悬浮难度框与「操作模式（触屏 / 体感）」入口，顺滑衔接赛前选投篮点页，且保持主路径无多余「自由练习 / 装备工坊 / 随机对手 / 对战加载页」回跳。 | **Codex** | 待领 |
+| **W3-MRV-03**<br>更衣室与选场去占位 + 力量条抗锯齿 | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebParityHudRenderer.cs` | 替换更衣室纯色方块与选场纯色渐变框为真实球员/场馆预览图（复用现有资产），优化局内投篮力量条抗锯齿与层次；同步承担 `W3-GRK-*` 与 `W3-CDX-*` 的独立模拟器门禁复核。 | **Codex** | 待领 |
+| **W3-CDX-01**<br>清理 Build 44 临时目录 + 固化自动清理 | **Codex**<br>（gpt-6-luna） | 构建脚本 / 本地 `/private/tmp/aiba-build44-device` | 核查并删除已装完真机的 `/private/tmp/aiba-build44-device` 临时导出产物（正式记录已落 `IOS-BUILD44-DEVICE-RELEASE.zh-CN.md`），在出包脚本加入临时目录登记与结束自动清理（含 `trap`）。 | **AGY** | 待领 |
+| **W3-CDX-02**<br>6 层音频非静音电平实证与调平 | **Codex**<br>（gpt-6-luna） | `Assets/AiBA/Audio/`<br>`Assets/Plugins/iOS/` | 结合 Tiger 对 Build 44 的真机听感反馈，对 6 层音频（BGM、场馆底噪、拍球/出手、刷网/打铁、倒计时哨、解说/UI）做非静音实测与电平对齐（目标 ~`-17 dB`），确保无静音漏层或爆音。 | **Marvis** | 待领 |
+| **W3-CDX-03**<br>1P 真手/骨骼核验 + 4 模式整局回归 | **Codex**<br>（gpt-6-luna） | `Assets/AiBA/Gameplay/`<br>`Assets/AiBA/Runtime/`（非 UI 文件） | 在 Build 44+ 同源包复核 1P 五指手模持球压腕、开场暴扣/特殊起跳无翻折劈叉；补跑三分大赛、百分大战、绝杀时刻、全景投篮 4 模式从正式入口到结算重开的整局实拍回归。 | **Marvis** | 待领 |
+| **W3-CDX-04**<br>交叉复核 UI + 封包 Build `1.0.35 (45)` | **Codex**<br>（gpt-6-luna） | `ProjectSettings.asset`<br>`CHANGELOG.md`<br>`IosPoseBuildSettings.cs` | 独立复核 Marvis `W3-MRV-*` 并合入三方通过项（吸收 Tiger Build 44 真机反馈），带 `AibaGitSha` 升版本至 `1.0.35 (45)` 安装 `TigerBro`，交付时附临时资产清理清单与零运行模拟器确认。 | **AGY / Tiger** | 待领 |
+| **W3-AGY-00**<br>统筹、证据复核与放行 | **Antigravity**<br>（AGY） | 仅文档与验收门禁 | 收集 Tiger Build 44 真机质检反馈、调优 Wave 3 优先级、肉眼复核三方实拍证据并把关 Build 45 放行，不直接写业务代码。 | **Tiger** | 进行中 |
 
 > **轮值交接：2026-12-06 晚由 Codex 交给 AGY 主控。** 当前主控负责今晚的优先级、协作者分工和集成协调。31 号包已装入并启动，Tiger 正在体验；收到反馈前不要覆盖手机上的 31。交接细则见 [AGY 当前主控任务](../TASKS-FOR-AGY.md)。
 
