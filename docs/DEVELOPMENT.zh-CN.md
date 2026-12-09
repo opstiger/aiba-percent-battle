@@ -141,3 +141,7 @@ node scripts/rng-determinism.test.mjs   # 验证同种子逐球一致(无头浏�
 7. **右手系（Three.js）→ 左手系（Unity）双重翻转必查**
    - **贴图与大屏 UV**：所有由 Web/A+ 导出的场馆吊屏、LED 滚屏与广告板，导入后必须在实拍近景检查文字方向，防止 U 轴水平镜像（`AIBA CLUTCH` → `HCTULC ABIA`）与 V 轴上下倒置（`ON FIRE!` 倒立）。
    - **骨骼与蒙皮**：所有开场暴扣、跳投、特殊动作 Clip 必须采用同一套坐标系四元数与逆绑定矩阵（IBM）转换规范，并在实拍开场与连续投篮录屏中核验零半空翻折、零空中劈叉。
+
+8. **测试过程临时资产台账与模拟器用完即关（2026-12-09 新增）**
+   - 跑本地构建、无头模拟器或自动化对照脚本时，随手记录产生的临时目录与产物（临时导出工程、DerivedData、过程抽帧/大录屏、临时 worktree、临时备份等），只保留提交或独立复核所需的正式证据，其余确认可删的临时资产必须在结束测试前删除干净。
+   - 脚本与人工验证收尾时（建议用 `trap` 兜底）必须关闭不需要的 Xcode Simulator（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun simctl shutdown <UDID>` 及退出 `Simulator.app` GUI），严禁测完后挂着多余 `Booted` 模拟器占内存或干扰其他协作者。

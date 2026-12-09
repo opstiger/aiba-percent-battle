@@ -1,5 +1,11 @@
 # aiBA iOS 迁移全员协作公告板（开工必读）
 
+> **🧹 2026-12-09 13:50 全员测试卫生与资源清理铁律（虎哥最新通知，即刻生效）**
+>
+> 1. **测试临时资产必须建台账，结束前清理可删项**：测试、构建或抓图过程中，记录产生的所有临时资产路径（如临时 Xcode 导出目录、DerivedData、过渡 `.app`/`.xcarchive`、过程抽帧与大体积录屏、临时 git worktree、脚本备份目录、一次性临时模拟器等），明确区分「正式留档证据」与「确认可删临时物」。**结束测试前必须删除全部确认可删的临时资产**，并在交付回执中写明「已清理清单」与「保留的正式证据清单」。
+> 2. **不需要的模拟器与 Xcode Simulator 用完即关**：禁止测试结束后把不需要的 Xcode Simulator（含 `Simulator.app` GUI 与后台无头 `Booted` 模拟器设备）或 Unity / `xcodebuild` 留在后台空跑。每次测试收尾（无论成败，建议加 `trap` 兜底）必须关闭自己启用的模拟器（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun simctl shutdown <UDID>`；如无他人并发可用 `shutdown all`；一次性自建临时模拟器测完可一并 `delete`），若开启了 GUI 需退出 `Simulator.app`，交付前确认 `xcrun simctl list devices booted` 无多余残留。
+> 3. **同步入规**：已同步写入 `docs/COLLABORATION.md` §5 与 `docs/DEVELOPMENT.zh-CN.md` 第 8 条，即日起作为每次测试交付的必查项。
+
 > **🚨 2026-12-08 15:05 全员停工复盘与新规生效公告（Build 40 双路显微审计 · 虎哥最新拍板）**
 >
 > 外部真机显微报告与 Marvis 模拟器全流程录屏对比（模拟器与真机 UI 区 NCC = `0.9991`）一致判定当前 `v1.0.30 (40)` **FAIL（8 P0 · 18 P1 · 9 P2）**。暴露的四大系统性根因：**旧调试/占位未拆+HUD/流程自作主张叠罗汉、Gamma/零雾/零后处理错位、A+ 大屏 UV 与骨骼坐标系翻转、音频与图标/粒子贴图打包缺失**。
