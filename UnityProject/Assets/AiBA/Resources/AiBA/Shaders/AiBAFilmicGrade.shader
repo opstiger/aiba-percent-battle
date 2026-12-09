@@ -154,6 +154,9 @@ Shader "Hidden/AiBA/FilmicGrade"
             float _LunarGrade;
             float _GrainAmp;
             float _UseDepth;
+            // W3-GRK-01 globals (set from IndoorArenaAtmosphere). 0 = off.
+            float _AiBAIndoorStandDarken;
+            float _AiBAIndoorFloorLift;
             float4x4 _CamInvProj;
             float4x4 _CamToWorld;
 
@@ -479,6 +482,23 @@ Shader "Hidden/AiBA/FilmicGrade"
                 float peak = max(col.r, max(col.g, col.b));
                 float shoulder = max(peak - 0.78, 0.0);
                 col *= 1.0 - (shoulder - shoulder / (1.0 + 2.5 * shoulder)) / max(0.0001, peak);
+
+                // W3-GRK-01: portrait left-wing stands sit in the upper frame; maple floor in the lower.
+                // uv.y = 1 is the top of the screen. Darken the bowl, lift the nearer maple without
+                // a global exposure move that would drag both the same way.
+                if (_AiBAIndoorStandDarken > 0.001 || _AiBAIndoorFloorLift > 0.001)
+                {
+                    float fromTop = 1.0 - uv.y;
+                    float standMask = 1.0 - smoothstep(0.46, 0.58, fromTop);
+                    float floorMask = smoothstep(0.50, 0.62, fromTop);
+                    float standMul = lerp(1.0, 0.52, standMask * saturate(_AiBAIndoorStandDarken));
+                    col *= standMul;
+                    float floorLum = luma(col);
+                    // Lift darker maple more than already-bright foreground maple.
+                    float floorRoom = 1.0 - smoothstep(0.42, 0.72, floorLum);
+                    float floorMul = 1.0 + _AiBAIndoorFloorLift * floorMask * floorRoom;
+                    col *= floorMul;
+                }
 
                 // 7) Aspect-corrected 35mm Vignette (grade.js:624-625)
                 float2 vd = (uv - 0.5) * float2(aspect, 1.0);

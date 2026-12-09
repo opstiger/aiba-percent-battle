@@ -284,8 +284,9 @@ namespace AiBA.Presentation
         {
             // After Filmic Linear-safe path these cool fills washed stands/benches white.
             // Keep a soft rim, not a bowl flood. Indoor values cut hardest.
-            float standI = theater ? 1.2f : 0.55f;
-            float backI = theater ? 0.70f : 0.55f;
+            // W3-GRK-01: indoor stand spots were the remaining bowl wash (stands ~98 vs target 45–65).
+            float standI = theater ? 1.2f : 0.10f;
+            float backI = theater ? 0.70f : 0.28f;
             var cool = new Color(0.55f, 0.62f, 0.78f);
             var warm = new Color(1f, 0.94f, 0.86f);
             EnsureSpot("AiBA_LinearStandFill_L", new Vector3(-9.5f, 11.5f, -4f), new Vector3(-2f, 5.5f, -14f), cool, standI, 88f, 42f);

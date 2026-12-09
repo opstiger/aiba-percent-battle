@@ -61,6 +61,7 @@ namespace AiBA.Presentation
         private Texture2D indoorCourtTex;
         private Texture2D theaterCourtTex;
         private Material courtFloorMat;
+        private Material indoorAPlusCourtFloorMat;
         private Material apronFloorMat;
         private Material theaterHazeMat;
         private Material indoorBeamMat;
@@ -270,6 +271,8 @@ namespace AiBA.Presentation
                 victoryCinematic?.StopAndReset();
                 if (theaterAPlusInstance != null) theaterAPlusInstance.SetActive(false);
                 if (indoorAPlusInstance != null) indoorAPlusInstance.SetActive(false);
+                Shader.SetGlobalFloat("_AiBAIndoorStandDarken", 0f);
+                Shader.SetGlobalFloat("_AiBAIndoorFloorLift", 0f);
                 var mainCam = Camera.main;
                 if (mainCam != null)
                 {
@@ -297,8 +300,18 @@ namespace AiBA.Presentation
             if (theaterVipAndPropsGroup != null) theaterVipAndPropsGroup.SetActive(true);
             if (theaterUpperCrowdGroup != null) theaterUpperCrowdGroup.SetActive(theater);
             if (sharedCameraFlashesGroup != null) sharedCameraFlashesGroup.SetActive(true);
-            if (stageSideFillLeft != null) stageSideFillLeft.enabled = true;
-            if (stageSideFillRight != null) stageSideFillRight.enabled = true;
+            if (stageSideFillLeft != null)
+            {
+                stageSideFillLeft.enabled = true;
+                // W3-GRK-01: indoor courtside warm fills were washing the left/right stands.
+                // Keep the Theater 90s courtside value; cut indoor only.
+                stageSideFillLeft.intensity = theater ? 3.8f : 0.85f;
+            }
+            if (stageSideFillRight != null)
+            {
+                stageSideFillRight.enabled = true;
+                stageSideFillRight.intensity = theater ? 3.8f : 0.85f;
+            }
 
             if (theater)
             {
@@ -443,8 +456,9 @@ namespace AiBA.Presentation
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // Cut sky/equator wash harder; warm ground bounce still feeds maple.
-                RenderSettings.ambientSkyColor = HexColor(0x1e2a3c) * 0.38f;
-                RenderSettings.ambientEquatorColor = HexColor(0x2a3648) * 0.34f;
+                // W3-GRK-01: Build 44 stands ~98 vs Web stands ~34–56. Cut cool sky/equator wash.
+                RenderSettings.ambientSkyColor = HexColor(0x1e2a3c) * 0.14f;
+                RenderSettings.ambientEquatorColor = HexColor(0x2a3648) * 0.12f;
                 RenderSettings.ambientGroundColor = HexColor(0x6a4824) * 1.10f;
 
                 if (Camera.main != null)
@@ -460,7 +474,7 @@ namespace AiBA.Presentation
                 if (sceneFillLight != null)
                 {
                     sceneFillLight.color = HexColor(0x5a6a88);
-                    sceneFillLight.intensity = 0.32f; // was 0.68 — stop cool wash on stands
+                    sceneFillLight.intensity = 0.08f; // W3-GRK-01: directional cool fill still lit the bowl
                 }
                 if (stageSpotlight != null)
                 {
@@ -468,14 +482,21 @@ namespace AiBA.Presentation
                     stageSpotlight.transform.LookAt(new Vector3(0f, 0.8f, -4.0f));
                     stageSpotlight.color = HexColor(0xfff0d2);
                     // was 4.9 / 68° / inner 22 — Linear foot pool burned white-yellow
-                    stageSpotlight.intensity = 1.20f;
-                    stageSpotlight.range = 54f;
-                    stageSpotlight.spotAngle = 78f;
-                    stageSpotlight.innerSpotAngle = 36f;
+                    // W3-GRK-01: narrower court pool so maple brightens without flooding the bowl.
+                    stageSpotlight.intensity = 1.55f;
+                    stageSpotlight.range = 46f;
+                    stageSpotlight.spotAngle = 52f;
+                    stageSpotlight.innerSpotAngle = 26f;
                 }
             }
 
             AiBAWave2RenderParity.EnsureLinearStandFill(theater);
+            // W3-GRK-01: bowl geometry is mostly unlit / base-lit, so light cuts barely moved
+            // stands (~103). Upper-frame darken + lower-frame maple lift are applied in FilmicGrade.
+            Shader.SetGlobalFloat("_AiBAIndoorStandDarken", theater ? 0f : 1f);
+            Shader.SetGlobalFloat("_AiBAIndoorFloorLift", theater ? 0f : 0.22f);
+            if (!theater)
+                BrightenIndoorAPlusCourtFloor();
             var nudgeCam = Camera.main;
             if (nudgeCam != null)
             {
@@ -634,6 +655,32 @@ namespace AiBA.Presentation
             stageSideFillRight.shadows = LightShadows.None;
         }
 
+        private void BrightenIndoorAPlusCourtFloor()
+        {
+            if (indoorAPlusInstance == null) return;
+            var renderers = indoorAPlusInstance.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (r.gameObject.name.IndexOf("courtFloor", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (indoorAPlusCourtFloorMat == null)
+                {
+                    var src = r.sharedMaterial;
+                    if (src == null) continue;
+                    indoorAPlusCourtFloorMat = new Material(src) { name = src.name + " (W3-GRK-01)" };
+                    runtimeMaterials.Add(indoorAPlusCourtFloorMat);
+                }
+                // A+ courtFloor is CourtReflective, not the legacy MapleCourtFloor object.
+                // Lift maple albedo toward the 135–155 display band; keep warm.
+                Color tint = new Color(0.70f, 0.62f, 0.48f, 1f); // slight lift over asset 0.58/0.52/0.42
+                indoorAPlusCourtFloorMat.color = tint;
+                if (indoorAPlusCourtFloorMat.HasProperty("_Color")) indoorAPlusCourtFloorMat.SetColor("_Color", tint);
+                if (indoorAPlusCourtFloorMat.HasProperty("_BaseColor")) indoorAPlusCourtFloorMat.SetColor("_BaseColor", tint);
+                r.sharedMaterial = indoorAPlusCourtFloorMat;
+            }
+        }
+
         private void ApplyCourtAndApronMaterial(bool theater)
         {
             var floor = GameObject.Find("MapleCourtFloor");
@@ -661,7 +708,8 @@ namespace AiBA.Presentation
 
                     Texture2D tex = theater ? theaterCourtTex : indoorCourtTex;
                     // Light maple base toward Web #c89c5e family — brighter than post-Filmic muddy brown.
-                    Color tint = theater ? HexColor(0xe8d6b4) : HexColor(0xf7e8cc);
+                    // W3-GRK-01: push indoor maple toward the light end (Build 44 floor ~123, target 135–155).
+                    Color tint = theater ? HexColor(0xe8d6b4) : HexColor(0xfff3dc);
                     courtFloorMat.color = tint;
                     if (courtFloorMat.HasProperty("_BaseColor")) courtFloorMat.SetColor("_BaseColor", tint);
                     if (courtFloorMat.HasProperty("_BaseMap")) courtFloorMat.SetTexture("_BaseMap", tex);
