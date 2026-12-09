@@ -12,8 +12,8 @@
 
 ## 真机安装与声音
 
-TigerBro `BCA54631-E11A-5B6C-8B62-2F2A7F47C9B4` 在线且已配对。本机有 Apple Development 证书，但 Xcode 没有其 Team 的账号登录状态，也没有 `com.aiba.basketball.dev` 的 provisioning profile。常规 archive 和开启 Xcode 自动签名的 archive 均失败，错误为 `No Account for Team "GUYTCBS83B"` 和找不到匹配 profile。44 号包未签名、未安装，不能报告真机播放是否有声。
+TigerBro `BCA54631-E11A-5B6C-8B62-2F2A7F47C9B4` 在线且已配对。首轮失败是 Team ID 配错：Xcode 登录的 Personal Team 是 `6XK2F34XNV`，而本机现有证书所属 Team 为 `GUYTCBS83B`。使用前者和 Xcode 自动签名后，archive 成功，生成 `com.aiba.basketball.dev` 的 iOS Team Provisioning Profile。安装回报 success，`devicectl device info apps` 核实设备上的 `aiBA Basketball` 为 `1.0.34 / 44`。普通模式已启动成功，启动参数不含 `-aibaSilent` 或 `--silent`。
 
-已有音频实现仍按普通运行默认非静音，设置 `AVAudioSessionCategoryPlayback` 并激活；静音只在批处理或启动参数 `-aibaSilent/--silent` 下启用。本次无法在指定 iPhone 实际听音，待补签名后用正常启动运行并核验声音。
+音频实现按普通运行默认非静音，设置 `AVAudioSessionCategoryPlayback` 并激活。已在正常启动路径启动首页音乐。当前 devicectl 不提供扬声器输出回采，无法远程确认物理听感；需用户听取 TigerBro 首页音乐确认是否出声。
 
-Xcode 日志位于 `/private/tmp/aiba-build44-device/unity.log` 和 `xcode-archive.log`。
+Unity 与 Xcode 日志位于 `/private/tmp/aiba-build44-device/unity.log`、`xcode-archive-personal.log`；安装和启动回执在同目录的 `install.json`、`launch.json`。
