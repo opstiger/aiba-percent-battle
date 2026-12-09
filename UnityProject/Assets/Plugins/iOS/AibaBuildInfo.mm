@@ -19,4 +19,10 @@ const char* AibaGetIosBuildNumber() {
     return strdup(utf8 != NULL ? utf8 : "");
 }
 
+const char* AibaGetGitSha() {
+    NSString *val = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"AibaGitSha"];
+    const char *utf8 = (val != nil && [val isKindOfClass:[NSString class]]) ? [val UTF8String] : "";
+    return strdup(utf8 != NULL ? utf8 : "");
+}
+
 }

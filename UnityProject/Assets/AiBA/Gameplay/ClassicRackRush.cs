@@ -94,12 +94,12 @@ namespace AiBA.Gameplay
 
         private static readonly Level[] Levels =
         {
-            new Level(30, 1.35, 10),
-            new Level(35, 1.25, 20),
-            new Level(40, 1.15, 36),
-            new Level(40, 1.05, 49),
-            new Level(45, .95, 62),
-            new Level(30, .90, 0)
+            new Level(30, 1.35, 18, 20, 22),
+            new Level(35, 1.25, 26, 30, 34),
+            new Level(40, 1.15, 36, 42, 48),
+            new Level(40, 1.05, 48, 56, 64),
+            new Level(45, .95, 62, 72, 80),
+            new Level(30, .90, 0, 0, 0)
         };
 
         private readonly RackRushShotSettings settings;
@@ -203,7 +203,7 @@ namespace AiBA.Gameplay
             GameModeKind.ThreePointContest => 20,
             GameModeKind.FreePractice => 0,
             GameModeKind.Panoramic => 0,
-            _ => Levels[levelIndex].Target
+            _ => Levels[levelIndex].TargetFor(difficulty)
         };
         public bool PowerMeterVisible => runId != 0 && (mode != GameModeKind.RackRushClassic || (levelIndex switch
         {
@@ -883,14 +883,25 @@ namespace AiBA.Gameplay
         {
             public readonly int Seconds;
             public readonly double FeedSeconds;
-            public readonly int Target;
+            private readonly int easyTarget;
+            private readonly int normalTarget;
+            private readonly int hardTarget;
 
-            public Level(int seconds, double feedSeconds, int target)
+            public Level(int seconds, double feedSeconds, int easyTarget, int normalTarget, int hardTarget)
             {
                 Seconds = seconds;
                 FeedSeconds = feedSeconds;
-                Target = target;
+                this.easyTarget = easyTarget;
+                this.normalTarget = normalTarget;
+                this.hardTarget = hardTarget;
             }
+
+            public int TargetFor(ShotDifficulty value) => value switch
+            {
+                ShotDifficulty.Easy => easyTarget,
+                ShotDifficulty.Hard => hardTarget,
+                _ => normalTarget
+            };
         }
 
         private readonly struct PendingRelease

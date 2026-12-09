@@ -16,7 +16,11 @@ namespace AiBA.Runtime
         [DllImport("__Internal")]
         private static extern string AibaGetIosBuildNumber();
 
+        [DllImport("__Internal")]
+        private static extern string AibaGetGitSha();
+
         private static string cachedIosBuildNumber;
+        private static string cachedGitSha;
 #endif
 
         public static string ShortVersion
@@ -58,6 +62,31 @@ namespace AiBA.Runtime
         public static string FullVersion =>
             string.IsNullOrEmpty(BuildNumber) ? ShortVersion : $"{ShortVersion} ({BuildNumber})";
 
-        public static string DisplayTag => "v" + FullVersion;
+        public static string GitSha
+        {
+            get
+            {
+#if UNITY_IOS && !UNITY_EDITOR
+                if (cachedGitSha == null)
+                {
+                    try
+                    {
+                        string raw = AibaGetGitSha();
+                        cachedGitSha = string.IsNullOrWhiteSpace(raw) ? string.Empty : raw.Trim();
+                    }
+                    catch
+                    {
+                        cachedGitSha = string.Empty;
+                    }
+                }
+                return cachedGitSha;
+#else
+                return string.Empty;
+#endif
+            }
+        }
+
+        public static string DisplayTag => "v" + FullVersion +
+            (string.IsNullOrEmpty(GitSha) ? string.Empty : $" · {GitSha}");
     }
 }
