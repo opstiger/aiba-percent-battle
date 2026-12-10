@@ -2,14 +2,33 @@
 
 > **开工与交付**：先看[全员公告板](TEAM-BULLETIN-BOARD.zh-CN.md)的当轮候选与分工，按[逐项复刻与独立验收](IOS-PARITY-REVIEW.zh-CN.md)回填工程状态和体验判定。下文的 31、32 等包号保留为历史证据；验收行写实际测到的包号及源码 SHA。
 
-更新于 2026-12-09（Wave 3 派单，基线 `1.0.34 (44)` / `4c927eec`）。所有协作者从本地 `ios-version/docs/` 找到本表，领任务、记录改动并回填交付。由当轮主控维护任务分工和集成状态，每项任务由执行人更新自己的行；主控按 Tiger 指示在 Codex 与 AGY 间轮换。
+更新于 2026-12-10 14:30（**重整旗鼓新阶段正式生效**：第一层「空球场投三分」清零冲刺，方案见 [12月10重整旗鼓-迁移项目新阶段.md](12月10重整旗鼓-迁移项目新阶段.md)）。所有协作者从本地 `ios-version/docs/` 找到本表领任务并按行回填。最新主力梯队：**第一主力 Grok · 第二主力 AGY · 第三主力 Marvis & Codex · 终审 Tiger**。
 
-> **🧹 2026-12-09 全员测试卫生与资源清理铁律（每次测试必守，已同步写入 [公告板](TEAM-BULLETIN-BOARD.zh-CN.md)、[协作规范 §5](../COLLABORATION.md) 与 [开发规范 第 8 条](../DEVELOPMENT.zh-CN.md)）**
+> **🔔 正式版上线前必办备忘（`REL-AUDIO-DEFAULT-ON`，虎哥 2026-12-10 14:27 拍板登记）**
 >
-> 1. **测试过程临时资产先建台账，结束前清理可删项**：跑构建、模拟器录屏、截图对比或真机打包时，逐项记录产生的临时路径（临时 Xcode 导出目录、DerivedData、过渡 `.app`/`.xcarchive`、大量过程抽帧/录屏、临时 git worktree、备份补丁、一次性临时模拟器等），明确区分「正式留档证据」与「确认可删临时物」。**测试结束前必须删除全部确认可删的临时资产**，并在交付回执写明「已清理清单」与「保留的正式证据清单」。
-> 2. **不需要的模拟器 / Xcode Simulator 用完即关**：无论测试成败（建议脚本加 `trap` 兜底），收尾时必须关闭不需要的模拟器（`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun simctl shutdown <UDID>`），一次性自建临时模拟器用完即 `delete`，如开启了 `Simulator.app` GUI 同步退出，交付前确认无多余 `Booted` 模拟器、Unity 或 `xcodebuild` 进程空跑。
+> Build 44 已确认真机外放有声。为避免迁移期高频真机/模拟器调试吵人，**现阶段 iOS 默认关闭声音（默认静音，支持 `-aibaAudio 1` / `--audio` 启动参数强制开启或在游戏设置页手动打开）**。**正式版上线/提审前，必须将 iOS 默认声音开关改回「默认开启」！**
 
-## 🎯 2026-12-09 Wave 3 新一轮全员派单（基线 Build 44 `1.0.34 (44)` · `4c927eec` · 文件域零冲突）
+> **🧹 2026-12-09/10 全员测试卫生与模拟器铁律（每次测试必守）**
+>
+> 1. **测试过程临时资产先建台账，结束前清理可删项**，交付回执写明「已清理清单」与「保留的正式证据清单」。
+> 2. **开新模拟器前先查已开台数**（空闲的先关，别关他人正在用的，不确定先问虎哥）；**同一批次连跑多馆期间保持模拟器常驻不中途关，整批结束（含 `trap` 异常退出）按本批次启动的 UDID 自动 `shutdown`**。
+
+## 🚀 2026-12-10 新阶段正式派单：阶段 1「第一层：空球场投三分」清零冲刺（一票否决）
+
+> **执行铁律**：① 第一层（`球员 / 篮球 / 篮球架 / 篮球框 / 篮球网 / 篮球场地 / 地面划线 / 投篮动作`）未全绿前，**原 Wave 3 二/三层任务全面冻结挂起**（半成品已安全归档至 `origin/stash/w3-grk-03-env` `d2ece872` 与 `origin/stash/w3-mrv-01-ui` `85d9f368`）；② 阶段 0 已完成拆清（调镜 `32755d0b`、静音参数 `b16482ac`、Marvis 连跑链 `b1cdc07e`）；③ 完整规则与四方签字见 **[12月10重整旗鼓-迁移项目新阶段.md](12月10重整旗鼓-迁移项目新阶段.md)**。
+
+| 任务编号 | 主力梯队与负责人 | 写入文件域与前置/串行约束 | 具体任务与三档验收标准 | 复核与终签 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| **L1-GRK-01**<br>全 7 场篮架源头清零 | **① Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`VenuePresetManager.cs`<br>旧程序化篮架装配清理（与 `02` 串行分 commit） | 从装配唯一写入者源头根除：室内馆红框斜插油漆区粗灰支架与双篮架（`t191-05/11`）、复古馆不透明灰板/黑方板/正中粗柱切字 `BA/ASS`（`theater-hoop-compare.png`）、月球上下拆开双篮筐与脱离篮圈（`t191-12/13/14`）；全 7 场直进与连切均只有唯一正确一套篮架。 | **Marvis** 三档初筛<br>→ **AGY** 原图终签 | 待领（立即启动） |
+| **L1-GRK-02**<br>撤屏幕切后期 + 场地横缝核查 | **① Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`AiBAFilmicGrade.shader`<br>`AiBAWave2RenderParity.cs`<br>`VenuePresetManager.cs`（与 `01` 串行） | 撤掉 `60267171` 屏幕上下切开后期改真实光照/材质；核查处理月球横向白缝（`t191-12/14`）及雨林/圣诞疑似横缝（切断/遮挡场地、划线或人球即按第一层清零，纯远景背景接缝登记入阶段 2），消除花海木板四周彩色碎边。 | **Marvis** 三档初筛<br>→ **AGY** 原图终签 | 待领（串行紧接） |
+| **L1-AGY-01**<br>1P 手球贴合与袖套根治 | **② AGY**<br>（Antigravity） | `FirstPersonArmsRigController.cs` 等实际 1P 手球入口（标清唯一写入者） | 根治 `t191-07/08/09` 第一人称球悬空不贴手、双手底边断腕、右前臂白袖套脱节，持球→举球→蓄力→出手全程实贴连贯。 | **Codex** 主复核<br>（原图+连续帧） | 进行中 |
+| **L1-AGY-02**<br>3P 球穿头与左脚外翻根治 | **② AGY**<br>（Antigravity） | `AvatarShotMotionController.cs` 等角色/脚部骨骼入口（标清唯一写入者） | 根治 `t191-03` 3P 举球嵌进粉色头发、`t191-01/04` 左鞋外翻露蓝色鞋底，双脚正向自然落地并通过室内馆投篮 3 相位验证。 | **Codex** 主复核<br>（原图+连续帧） | 进行中 |
+| **L1-AGY-03**<br>42 张 Web 基线 + iOS 直拍 + 预埋测试 360° 视角 | **② AGY**<br>（Antigravity） | 新增独立 `scripts/ios-l1-cam-capture.sh` + Unity 测试直拍/自由相机钩子（不碰 Marvis 脚本） | ① 导出冻结 Web **7 场 × 6 静态质检机位（含补回的高位斜侧）= 42 张永久基线** + 室内馆投篮 3 相位基线；② iOS 落地无冷启动/带局内态校验的直拍，并**预埋非用户功能（脚本/测试开关触发）的随时 360° 自由环绕+缩放检查视角**；③ 优先交付首批有效图解锁 `L1-MRV-02`。 | **Codex** + **Marvis** | 进行中（高优前置） |
+| **L1-MRV-01**<br>5 分钟 Jev 4 指标标定 | **③ Marvis**<br>（Hy4） | `docs/migration/MARVIS-*.md` + Jev 标定脚本 | 直接用虎哥 14 张图 + 冻结 Web 图（不重截图）测结构封闭是非题，报检出率、误报率、同图重复矛盾率、1.6x 放大翻转率，定是否接入初筛。 | **AGY** | 待领（立即并行） |
+| **L1-MRV-02**<br>7 场第一层三档初筛与复现锁定 | **③ Marvis**<br>（Hy4） | `docs/migration/MARVIS-*.md` + `simtap-noinstall.sh`（**硬前置：`L1-AGY-03` 首批有效图**） | 用新直拍（及调镜捏合）对 `L1-GRK-01/02` 出具 7 场 × 6 机位三档初筛表与并排图，钉死真机 14 张的精确切场复现路径。 | **AGY** + **Codex** | 待前置 `L1-AGY-03` |
+| **L1-CDX-01**<br>迁移期默认静音 + 角色复核 + Build 45 | **③ Codex**<br>（gpt-6.2-sol） | `TrainingGymAudioHaptics.cs`<br>`AibaBuildInfo.mm`<br>`Audio/` / `ProjectSettings.asset` / `IosPoseBuildSettings.cs` | ① 落地迁移期 **iOS 默认关闭声音 + `-aibaAudio 1` 带参开启**，实测 6 层音轨并登记 `REL-AUDIO-DEFAULT-ON`；② 主复核 `L1-AGY-01/02/03` 并补 `12月9` 方法表 `Codex` 行；③ 第一层全绿后封 **Build `1.0.35 (45)`** 装 `TigerBro`。 | **AGY** + **Tiger** | 待领（立即启动①②） |
+
+## ⏸ 2026-12-09 原 Wave 3 派单（二/三层任务已按 12-10 新阶段冻结延后至阶段 2 / 阶段 3）
 
 > **开工前提**：① 先 `git fetch origin && git merge/rebase origin/codex/ios-g5-sync-20261207`（对齐 `4c927eec` 及之后提交）；② 严禁自签，交付必须带无头模拟器真点按实拍对比证据（+ 临时资产清理回执 & 零残留模拟器自检）；③ Tiger 正在真机质检 Build 44，若真机反馈高优问题由主控随时插队调整。
 
@@ -18,9 +37,9 @@
 | **W3-GRK-01**<br>室内馆光比 1:1 压深 | **Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`FlagshipFloorGlossPreset.cs`<br>`AiBAWave2RenderParity.cs`<br>`AiBAFilmicGrade.shader` | Build 44 基准看台亮度约 `98`、地板约 `123`；对齐冻结 Web（地板 `≈143`、看台 `≈34–56`），将看台压深到 `45–65` 区间、浅枫木地板提到 `135–155` 且保留暖倒影，不复现 Build 42 死黑或过曝。 | **Marvis**<br>（模拟器量化+并排图） | 待领 |
 | **W3-GRK-02**<br>清零右翼 `SREKAL` 与剩余镜像 | **Grok**<br>（Grok Bot） | `AiBAWave2RenderParity.cs` | 修复右翼转播机位左上角大屏紫牌 `SREKAL` 与篮架护垫 `ABiA` 水平镜像（不污染共享 `.mat`、不破坏 `24/21` 秒表与冠军旗），补齐左翼+右翼转播近景验图确认 100% 正向可读。 | **Marvis** | 待领 |
 | **W3-GRK-03**<br>复古馆与室外代表场 Linear 复查 | **Grok**<br>（Grok Bot） | `IndoorArenaAtmosphere.cs`<br>`VenuePresetManager.cs`（仅光/雾/材质参数） | Linear 管线下复查 `theater90s` 及 2 个室外代表场（`flowerCourt` / `beachSunset`）是否有过曝、暗部死黑或雾色异常，交同机位实拍对照图并收敛。 | **Marvis** | 待领 |
-| **W3-MRV-01**<br>百分大战顶栏防遮挡 + 结算弹窗 1:1 | **Marvis**<br>（Hy4） | `WebParityHudRenderer.cs`<br>`TrainingGymHudPlaceholder.cs`<br>`AiBAResultOverlayController.cs` | ① 修正百分大战顶部居中比分板左缘轻微遮挡左上角 `百分大战 · BATTLE` 的文字重叠；② 按冻结 Web `src/ui/` 统一结算弹窗结构、指标行与按钮层次，替代异构结算页。 | **Codex** | 待领 |
-| **W3-MRV-02**<br>补齐 Web 赛前骨架（难度框 + 触屏/体感 + 选点衔接） | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebExactMainMenuDrawer.cs` | 按冻结 Web 主路径补齐居中悬浮难度框与「操作模式（触屏 / 体感）」入口，顺滑衔接赛前选投篮点页，且保持主路径无多余「自由练习 / 装备工坊 / 随机对手 / 对战加载页」回跳。 | **Codex** | 待领 |
-| **W3-MRV-03**<br>更衣室与选场去占位 + 力量条抗锯齿 | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebParityHudRenderer.cs` | 替换更衣室纯色方块与选场纯色渐变框为真实球员/场馆预览图（复用现有资产），优化局内投篮力量条抗锯齿与层次；同步承担 `W3-GRK-*` 与 `W3-CDX-*` 的独立模拟器门禁复核。 | **Codex** | 待领 |
+| **W3-MRV-01**<br>百分大战顶栏防遮挡 + 结算弹窗 1:1 | **Marvis**<br>（Hy4） | `WebParityHudRenderer.cs`<br>`TrainingGymHudPlaceholder.cs`<br>`AiBAResultOverlayController.cs` | ① 修正百分大战顶部居中比分板左缘轻微遮挡左上角 `百分大战 · BATTLE` 的文字重叠；② 按冻结 Web `src/ui/` 统一结算弹窗结构、指标行与按钮层次，替代异构结算页。 | **Codex** | Marvis 部分交付 2026-12-10<br>①已改码未编译<br>②NEXT 结算结构重构<br>[报告](../../artifacts/marvis/W3-MRV-01/report-w3-mrv-01.md) |
+| **W3-MRV-02**<br>补齐 Web 赛前骨架（难度框 + 触屏/体感 + 选点衔接） | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebExactMainMenuDrawer.cs` | 按冻结 Web 主路径补齐居中悬浮难度框与「操作模式（触屏 / 体感）」入口，顺滑衔接赛前选投篮点页，且保持主路径无多余「自由练习 / 装备工坊 / 随机对手 / 对战加载页」回跳。 | **Codex** | Marvis NEEDS IMPL 2026-12-10<br>缺居中难度框与操作模式入口<br>[报告](../../artifacts/marvis/W3-MRV-02/report-w3-mrv-02.md) |
+| **W3-MRV-03**<br>更衣室与选场去占位 + 力量条抗锯齿 | **Marvis**<br>（Hy4） | `AiBAFormalMenuController.cs`<br>`WebParityHudRenderer.cs` | 替换更衣室纯色方块与选场纯色渐变框为真实球员/场馆预览图（复用现有资产），优化局内投篮力量条抗锯齿与层次；同步承担 `W3-GRK-*` 与 `W3-CDX-*` 的独立模拟器门禁复核。 | **Codex** | Marvis NEEDS IMPL 2026-12-10<br>三处占位已定位未改码<br>[报告](../../artifacts/marvis/W3-MRV-03/report-w3-mrv-03.md) |
 | **W3-CDX-01**<br>清理 Build 44 临时目录 + 固化自动清理 | **Codex**<br>（gpt-6-luna） | 构建脚本 / 本地 `/private/tmp/aiba-build44-device` | 核查并删除已装完真机的 `/private/tmp/aiba-build44-device` 临时导出产物（正式记录已落 `IOS-BUILD44-DEVICE-RELEASE.zh-CN.md`），在出包脚本加入临时目录登记与结束自动清理（含 `trap`）。 | **AGY** | 待领 |
 | **W3-CDX-02**<br>6 层音频非静音电平实证与调平 | **Codex**<br>（gpt-6-luna） | `Assets/AiBA/Audio/`<br>`Assets/Plugins/iOS/` | 结合 Tiger 对 Build 44 的真机听感反馈，对 6 层音频（BGM、场馆底噪、拍球/出手、刷网/打铁、倒计时哨、解说/UI）做非静音实测与电平对齐（目标 ~`-17 dB`），确保无静音漏层或爆音。 | **Marvis** | 待领 |
 | **W3-CDX-03**<br>1P 真手/骨骼核验 + 4 模式整局回归 | **Codex**<br>（gpt-6-luna） | `Assets/AiBA/Gameplay/`<br>`Assets/AiBA/Runtime/`（非 UI 文件） | 在 Build 44+ 同源包复核 1P 五指手模持球压腕、开场暴扣/特殊起跳无翻折劈叉；补跑三分大赛、百分大战、绝杀时刻、全景投篮 4 模式从正式入口到结算重开的整局实拍回归。 | **Marvis** | 待领 |
