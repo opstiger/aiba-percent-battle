@@ -2494,17 +2494,20 @@ namespace AiBA.Presentation
             {
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogColor = HexColor(0x879eab);
-                RenderSettings.fogStartDistance = 24f;
-                RenderSettings.fogEndDistance = 195f;
-                RenderSettings.ambientSkyColor = HexColor(0xb8ddf5) * 1.15f;
-                RenderSettings.ambientEquatorColor = HexColor(0x9ab0a8) * 1.05f;
-                RenderSettings.ambientGroundColor = HexColor(0x5c7838) * 1.05f;
+                // W3-GRK-03: A+ path returned before the dark Tianshan dome, and camera
+                // clear #8cbacb plus ambient *1.15 left the portrait sky flat ~165 and
+                // meadow ~190 vs frozen Web sky top ~15–35 and meadow ~70–110.
+                RenderSettings.fogColor = HexColor(0x5d6e7a);
+                RenderSettings.fogStartDistance = 28f;
+                RenderSettings.fogEndDistance = 210f;
+                RenderSettings.ambientSkyColor = HexColor(0xb8ddf5) * 0.48f;
+                RenderSettings.ambientEquatorColor = HexColor(0x9ab0a8) * 0.46f;
+                RenderSettings.ambientGroundColor = HexColor(0x5c7838) * 0.62f;
                 RenderSettings.reflectionIntensity = 0.25f;
                 if (mainCam != null)
                 {
                     mainCam.clearFlags = CameraClearFlags.SolidColor;
-                    mainCam.backgroundColor = HexColor(0x8cbacb);
+                    mainCam.backgroundColor = HexColor(0x243240);
                     mainCam.farClipPlane = 800f;
                     var grade = mainCam.GetComponent<AiBAFilmicGrade>() ?? mainCam.gameObject.AddComponent<AiBAFilmicGrade>();
                     grade.ApplyVenuePreset("flowerCourt");
@@ -2518,6 +2521,52 @@ namespace AiBA.Presentation
                 customVenueRoot.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 var inst = Instantiate(aPlusPrefab, customVenueRoot.transform, false);
                 inst.name = "FlowerCourt_APlus_Lossless";
+                // W3-GRK-03: A+ alpineCloudSky is fog-off. Zenith instance tint darkened
+                // the portrait top (~159 -> ~46) but mesh_1_alpineOrographicClouds is a
+                // near-opaque pale shell (weather alpha ~= 0.95) and stayed ~178, with a
+                // hard arc against the dark zenith. Darken that cloud instance RGB only.
+                // Weather rewrites alpha each frame but multiplies existing RGB by shade
+                // (1 when Blackout is 0), so the darker RGB sticks. Instance materials only.
+                foreach (var skyRenderer in inst.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (skyRenderer == null) continue;
+                    string n = skyRenderer.name;
+                    bool isSky = n.IndexOf("alpineCloudSky", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isOrographic = n.IndexOf("alpineOrographicClouds", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isMeadow = n.IndexOf("alpineMeadowGround", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || n.IndexOf("alpineSwayingGrass", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || n.IndexOf("alpineMidGrass", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || n.IndexOf("alpineFarGrass", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || n.IndexOf("meadowTurfFurShells", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!isSky && !isOrographic && !isMeadow) continue;
+                    foreach (var skyMat in skyRenderer.materials)
+                    {
+                        if (skyMat == null) continue;
+                        if (isSky)
+                        {
+                            if (skyMat.HasProperty("_ZenithColor"))
+                                skyMat.SetColor("_ZenithColor", HexColor(0x0c141c));
+                            if (skyMat.HasProperty("_MidColor"))
+                                skyMat.SetColor("_MidColor", HexColor(0x243240));
+                            if (skyMat.HasProperty("_HorizonColor"))
+                                skyMat.SetColor("_HorizonColor", HexColor(0x4a5c68));
+                            if (skyMat.HasProperty("_CloudColor"))
+                                skyMat.SetColor("_CloudColor", HexColor(0x3a4a56));
+                        }
+                        if (isOrographic && skyMat.HasProperty("_Color"))
+                        {
+                            Color cloud = skyMat.GetColor("_Color");
+                            Color darkCloud = HexColor(0x3d4c58);
+                            darkCloud.a = cloud.a;
+                            skyMat.SetColor("_Color", darkCloud);
+                        }
+                        if (isMeadow && skyMat.HasProperty("_Tint"))
+                        {
+                            // Meadow formal live ~170 vs frozen Web meadow ~105.
+                            skyMat.SetColor("_Tint", new Color(0.62f, 0.66f, 0.55f, 1f));
+                        }
+                    }
+                }
                 // Sole Tianshan runtime system: Grok GRK-01 (TianshanWeatherController + TianshanBloomAndDandelionController)
                 var weatherCtrl = customVenueRoot.AddComponent<TianshanWeatherController>();
                 weatherCtrl.AttachToVenueRoot(inst);

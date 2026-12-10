@@ -62,6 +62,7 @@ namespace AiBA.Presentation
         private Texture2D theaterCourtTex;
         private Material courtFloorMat;
         private Material indoorAPlusCourtFloorMat;
+        private Material theaterAPlusCeilingMat;
         private Material apronFloorMat;
         private Material theaterHazeMat;
         private Material indoorBeamMat;
@@ -493,8 +494,14 @@ namespace AiBA.Presentation
             AiBAWave2RenderParity.EnsureLinearStandFill(theater);
             // W3-GRK-01: bowl geometry is mostly unlit / base-lit, so light cuts barely moved
             // stands (~103). Upper-frame darken + lower-frame maple lift are applied in FilmicGrade.
-            Shader.SetGlobalFloat("_AiBAIndoorStandDarken", theater ? 0f : 1f);
-            Shader.SetGlobalFloat("_AiBAIndoorFloorLift", theater ? 0f : 0.22f);
+            // W3-GRK-03: theater upper bowl stayed ~110–140 vs frozen Web ~8–25.
+            // Fog/ambient cuts did not move it. Reuse the existing portrait upper-frame
+            // darken (saturates at 0.52) and a small lower-frame floor lift. Outdoor
+            // venues clear both globals in SetArenaVisible(false).
+            Shader.SetGlobalFloat("_AiBAIndoorStandDarken", 1f);
+            Shader.SetGlobalFloat("_AiBAIndoorFloorLift", theater ? 0.10f : 0.22f);
+            if (theater)
+                DarkenTheaterAPlusCeiling();
             if (!theater)
                 BrightenIndoorAPlusCourtFloor();
             var nudgeCam = Camera.main;
@@ -653,6 +660,33 @@ namespace AiBA.Presentation
             stageSideFillRight.range = 28f;
             stageSideFillRight.spotAngle = 96f;
             stageSideFillRight.shadows = LightShadows.None;
+        }
+
+        private void DarkenTheaterAPlusCeiling()
+        {
+            if (theaterAPlusInstance == null) return;
+            var renderers = theaterAPlusInstance.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (r.gameObject.name.IndexOf("arenaCeiling", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (r.gameObject.name.IndexOf("Lamps", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (theaterAPlusCeilingMat == null)
+                {
+                    var src = r.sharedMaterial;
+                    if (src == null) continue;
+                    theaterAPlusCeilingMat = new Material(src) { name = src.name + " (W3-GRK-03)" };
+                    runtimeMaterials.Add(theaterAPlusCeilingMat);
+                }
+                // Vertex-color ceiling is a flat gray wash. Instance tint only.
+                Color tint = new Color(0.38f, 0.42f, 0.50f, 1f);
+                if (theaterAPlusCeilingMat.HasProperty("_Tint"))
+                    theaterAPlusCeilingMat.SetColor("_Tint", tint);
+                if (theaterAPlusCeilingMat.HasProperty("_Color"))
+                    theaterAPlusCeilingMat.SetColor("_Color", tint);
+                r.sharedMaterial = theaterAPlusCeilingMat;
+            }
         }
 
         private void BrightenIndoorAPlusCourtFloor()
