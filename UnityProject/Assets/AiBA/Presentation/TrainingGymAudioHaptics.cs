@@ -48,6 +48,9 @@ namespace AiBA.Presentation
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         private static extern void AibaActivatePlaybackAudio();
+
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        private static extern int AibaHasSilentLaunchArgument();
 #endif
         private bool wasInMenu = true;
         private long lastRunId;
@@ -97,6 +100,16 @@ namespace AiBA.Presentation
                 }
             }
             catch { }
+#if UNITY_IOS && !UNITY_EDITOR
+            // iOS launch arguments from simctl / XCUITest are visible to NSProcessInfo,
+            // not to Environment.GetCommandLineArgs().
+            try
+            {
+                if (AibaHasSilentLaunchArgument() != 0)
+                    return true;
+            }
+            catch { }
+#endif
             return false;
         }
 
@@ -124,7 +137,7 @@ namespace AiBA.Presentation
                 AudioListener.pause = false;
                 if (AudioListener.volume <= 0.01f) AudioListener.volume = 1f;
             }
-            Debug.Log($"[AiBA-Audio] listeners={listeners.Length}, sampleRate={AudioSettings.outputSampleRate}, muted={IsMuted}, listenerVol={AudioListener.volume:F2}, listenerPaused={AudioListener.pause}");
+            Debug.Log($"[AiBA-Audio] listeners={listeners.Length}, sampleRate={AudioSettings.outputSampleRate}, muted={IsMuted}, silentLaunch={silentLaunch}, listenerVol={AudioListener.volume:F2}, listenerPaused={AudioListener.pause}");
         }
 
         private void Start()
