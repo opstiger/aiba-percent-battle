@@ -59,6 +59,8 @@ namespace AiBA.Presentation
         private AiBAReplayCinemaHud replayCinema;
         private AiBAFormalMenuController formalMenu;
         private AiBAPausePanelController pausePanel;
+        /// <summary>Web「自定义视角调镜」的 iOS 等价编辑器（拖动 360° / 俯仰 / 捏合缩放）。</summary>
+        private AiBACustomCameraEditor customCameraEditor;
         private AiBAModeInfoAndOnboardUI onboard;
         private AiBAPregameShowController pregameShow;
         private RackRushSession subscribedHintSession;
@@ -130,6 +132,13 @@ namespace AiBA.Presentation
 
             float pad = safeGui.width * 0.035f;
             float scale = PhoneMenu.Scale(safeGui);
+
+            // 调镜进行中：独占全屏（等价 Web customCameraEditorSurface 覆盖层），其余 HUD 不绘制也不吃触摸。
+            if (customCameraEditor != null && customCameraEditor.IsOpen)
+            {
+                customCameraEditor.Draw(safeGui, scale);
+                return;
+            }
 
             var headerStyle = new GUIStyle(GUI.skin.label)
             {
@@ -575,6 +584,9 @@ namespace AiBA.Presentation
                 GymCameraPreset.FirstPerson => zh ? "第一人称" : "1ST PERSON",
                 GymCameraPreset.Match => zh ? "球员跟随" : "FOLLOW CAM",
                 GymCameraPreset.BroadcastCorner => zh ? "转播视角" : "BROADCAST",
+                GymCameraPreset.Shoulder => zh ? "转播过肩" : "OVER SHOULDER",
+                GymCameraPreset.CustomViewA => zh ? "自定义视角 1" : "CUSTOM 1",
+                GymCameraPreset.CustomViewB => zh ? "自定义视角 2" : "CUSTOM 2",
                 GymCameraPreset.PregameOrbit => zh ? "环绕视角" : "ORBIT",
                 GymCameraPreset.Front => zh ? "正面视角" : "FRONT",
                 GymCameraPreset.SideClear => zh ? "侧翼视角" : "SIDE CLEAR",
@@ -590,7 +602,21 @@ namespace AiBA.Presentation
                 () => { formalMenu?.OpenMain(); liveDriver.QuitToMenu(); },
                 () => cameraRig?.CycleCameraPreset(),
                 () => audioHaptics?.ToggleMute(),
-                () => pausePanel?.OpenSettingsSubpanel());
+                () => pausePanel?.OpenSettingsSubpanel(),
+                slot => OpenCustomCameraEditor(slot));
+        }
+
+        /// <summary>
+        /// 打开调镜（等价 Web 设置面板点「调整」→ beginCustomCameraEdit(slot)）。
+        /// 暂停期间 Time.timeScale 保持 1，相机 LateUpdate 持续求解，因此拖动即所见即所得。
+        /// </summary>
+        private void OpenCustomCameraEditor(int slot)
+        {
+            if (cameraRig == null) return;
+            if (customCameraEditor == null)
+                customCameraEditor = AiBACustomCameraEditor.Ensure(gameObject);
+            if (customCameraEditor == null) return;
+            customCameraEditor.Open(cameraRig, slot);
         }
 
         private void StartSelectedMode()

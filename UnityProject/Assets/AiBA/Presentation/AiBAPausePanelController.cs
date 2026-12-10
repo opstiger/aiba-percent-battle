@@ -23,9 +23,15 @@ namespace AiBA.Presentation
             public readonly Action CycleCamera;
             public readonly Action ToggleMute;
             public readonly Action OpenSettings;
+            /// <summary>
+            /// 进入自定义视角调镜（Web 设置面板「自定义视角」区块的「调整」按钮）；
+            /// 参数为槽位序号 0/1。为空时设置面板不显示调镜行。
+            /// </summary>
+            public readonly Action<int> EditCustomCamera;
 
             public View(string modeLabel, string progress, string cameraLabel, bool muted,
-                Action resume, Action restart, Action quit, Action cycleCamera, Action toggleMute, Action openSettings)
+                Action resume, Action restart, Action quit, Action cycleCamera, Action toggleMute, Action openSettings,
+                Action<int> editCustomCamera = null)
             {
                 ModeLabel = modeLabel;
                 Progress = progress;
@@ -37,6 +43,7 @@ namespace AiBA.Presentation
                 CycleCamera = cycleCamera;
                 ToggleMute = toggleMute;
                 OpenSettings = openSettings;
+                EditCustomCamera = editCustomCamera;
             }
         }
 
@@ -194,7 +201,8 @@ namespace AiBA.Presentation
             float contentW = boxW - padX * 2f;
             float actionH = 30f * scale;
             float gap = 5f * scale;
-            float boxH = padY * 2f + 12f * scale + 24f * scale + (actionH + gap) * 7f + 26f * scale;
+            // 行数 = 视角机位 / 自定义视角调镜 / 声音 / 帧率 / 分辨率 / 语言 / 恢复默认 + 余量
+            float boxH = padY * 2f + 12f * scale + 24f * scale + (actionH + gap) * 8f + 26f * scale;
             var box = new Rect(safe.center.x - boxW * 0.5f, safe.center.y - boxH * 0.5f, boxW, boxH);
 
             Fill(new Rect(box.x + 4f * scale, box.y + 8f * scale, box.width, box.height), new Color(0f, 0f, 0f, 0.5f));
@@ -218,6 +226,19 @@ namespace AiBA.Presentation
                     L("视角机位：", "CAMERA: ") + (view.CameraLabel ?? ""), scale, GrayTop, GrayMid, GrayBot, btnFont))
                 view.CycleCamera?.Invoke();
             y += actionH + gap;
+
+            // Web 设置面板「自定义视角」区块（src/rendering/camera.js customCameraSettingsMarkup 的 AIBACameraBeginEdit 按钮）。
+            if (view.EditCustomCamera != null)
+            {
+                float halfW = (contentW - gap) * 0.5f;
+                if (ChunkyButton(new Rect(x, y, halfW, actionH),
+                        L("调镜 1（拖动/缩放）", "EDIT CAM 1"), scale, GoldTop, GoldMid, GoldBot, btnFont))
+                    view.EditCustomCamera(0);
+                if (ChunkyButton(new Rect(x + halfW + gap, y, halfW, actionH),
+                        L("调镜 2（拖动/缩放）", "EDIT CAM 2"), scale, GoldTop, GoldMid, GoldBot, btnFont))
+                    view.EditCustomCamera(1);
+                y += actionH + gap;
+            }
 
             if (ChunkyButton(new Rect(x, y, contentW, actionH),
                     L("游戏声音：", "AUDIO: ") + (view.Muted ? L("已静音", "MUTED") : L("开启中", "ON")),

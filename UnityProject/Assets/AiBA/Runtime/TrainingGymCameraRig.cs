@@ -611,6 +611,62 @@ namespace AiBA.Runtime
             SaveCustomCameraSlots();
         }
 
+        /// <summary>调镜编辑器可用的自定义槽数量（Web <c>CUSTOM_CAMERA_COUNT</c> = 2）。</summary>
+        public static int CustomCameraSlotCount => CustomCameraCount;
+
+        /// <summary>调镜距离下限（Web <c>CUSTOM_CAMERA_DISTANCE.min</c> = 2）。</summary>
+        public static float CustomCameraMinDistance => CustomCamMatMinDistance;
+
+        /// <summary>调镜距离上限（Web <c>CUSTOM_CAMERA_DISTANCE.player</c> = 12）。</summary>
+        public static float CustomCameraMaxDistance => CustomCamMatPlayerDistance;
+
+        /// <summary>调镜俯仰下限（Web <c>clamp(pitch, -.28, 1.12)</c>）。</summary>
+        public static float CustomCameraMinPitch => CustomCamMinPitch;
+
+        /// <summary>调镜俯仰上限（Web <c>clamp(pitch, -.28, 1.12)</c>）。</summary>
+        public static float CustomCameraMaxPitch => CustomCamMaxPitch;
+
+        /// <summary>槽位对应的机位预设（0 → 自定义视角 1，1 → 自定义视角 2）。</summary>
+        public static GymCameraPreset CustomCameraPresetOf(int slotIndex) => SlotPresetOf(slotIndex);
+
+        /// <summary>
+        /// 读取自定义槽当前参数（等价 Web <c>customCameraSlots[slot]</c>，空槽回落到默认值）。
+        /// </summary>
+        public void GetCustomCameraView(int slotIndex, out float yaw, out float pitch, out float distance, out float targetY)
+        {
+            EnsureCustomCameraSlotsLoaded();
+            CustomCameraView view = customCameraSlots[Mathf.Clamp(slotIndex, 0, CustomCameraCount - 1)].Normalized();
+            yaw = view.yaw;
+            pitch = view.pitch;
+            distance = view.distance;
+            targetY = view.targetY;
+        }
+
+        /// <summary>
+        /// 调镜实时预览：草稿写进内存槽并让当前机位立刻切到该槽，<b>不落 PlayerPrefs</b>
+        /// （等价 Web <c>cameraEditor.draft</c> + <c>applyEditorCamera()</c>）。
+        /// 保存时调 <see cref="SetCustomCameraView"/> 落盘，取消时用进入前的值再调一次本方法回滚。
+        /// </summary>
+        public void PreviewCustomCameraView(int slotIndex, float yaw, float pitch, float distance, float targetY)
+        {
+            EnsureCustomCameraSlotsLoaded();
+            slotIndex = Mathf.Clamp(slotIndex, 0, CustomCameraCount - 1);
+            customCameraSlots[slotIndex] = new CustomCameraView
+            {
+                yaw = yaw,
+                pitch = pitch,
+                distance = distance,
+                targetY = targetY
+            }.Normalized();
+            GymCameraPreset preset = SlotPresetOf(slotIndex);
+            if (activePreset != preset) SetCameraPreset(preset);
+            else UpdateCamera(0f, true);
+        }
+
+        /// <summary>把机位切到指定自定义槽（等价 Web <c>useCustomCameraSlot</c> / <c>setCameraMode(3+slot)</c>）。</summary>
+        public void FocusCustomCameraSlot(int slotIndex) =>
+            SetCameraPreset(SlotPresetOf(Mathf.Clamp(slotIndex, 0, CustomCameraCount - 1)));
+
         private static GymCameraPreset SlotPresetOf(int slotIndex) =>
             slotIndex <= 0 ? GymCameraPreset.CustomViewA : GymCameraPreset.CustomViewB;
 
