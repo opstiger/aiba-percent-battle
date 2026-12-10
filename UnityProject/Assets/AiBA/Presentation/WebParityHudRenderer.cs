@@ -161,19 +161,24 @@ namespace AiBA.Presentation
                 alignment = TextAnchor.UpperLeft,
                 normal = { textColor = HudCyan }
             };
-            DrawShadowLabel(new Rect(safeGui.x + pad, topY, 175f * scale, 22f * scale), modeHeader, roundStyle, 2f * scale);
+            // W3-MRV-01 fix#1 · Web styles.css:556: #hud:has(#battleScore[style*="flex"]) #hudRound/#hudScore/#hudRack {display:none!important}
+            // battleScore 在屏时左上角 mode 标题整条不渲染，而不是压缩宽度硬挤。
+            if (!isPercentBattle)
+                DrawShadowLabel(new Rect(safeGui.x + pad, topY, 175f * scale, 22f * scale), modeHeader, roundStyle, 2f * scale);
 
             var subStyle = new GUIStyle(roundStyle)
             {
                 fontSize = Mathf.RoundToInt(11f * scale),
                 normal = { textColor = new Color(0.86f, 0.90f, 0.96f, 0.95f) }
             };
-            DrawShadowLabel(new Rect(safeGui.x + pad, topY + 19f * scale, 185f * scale, 20f * scale), modeSub, subStyle, 1.5f * scale);
+            if (!isPercentBattle)
+                DrawShadowLabel(new Rect(safeGui.x + pad, topY + 19f * scale, 185f * scale, 20f * scale), modeSub, subStyle, 1.5f * scale);
 
             // 2. Top-Center: #battleScore (Percent Battle) OR #hudTimer (all other modes)
             if (isPercentBattle)
             {
-                float bw = Mathf.Min(224f * scale, safeGui.width * 0.54f);
+                // W3-MRV-01 fix#1 · Web styles.css:545: width:min(280px,calc(100vw - 108px))，两侧各留 54px 给 #courtTools。
+                float bw = Mathf.Min(280f * scale, safeGui.width - 108f * scale);
                 float bh = 54f * scale;
                 Rect bsRect = new Rect(safeGui.center.x - bw * 0.5f, topY - 2f * scale, bw, bh);
                 DrawBorderedBox(bsRect, new Color(0.02f, 0.03f, 0.063f, 0.78f), Color.black, 2f * scale);
@@ -238,13 +243,18 @@ namespace AiBA.Presentation
                 alignment = TextAnchor.UpperRight,
                 normal = { textColor = new Color(0.75f, 0.78f, 0.82f, 1f) }
             };
-            DrawShadowLabel(new Rect(safeGui.xMax - pad - 110f * scale, topY - 2f * scale, 110f * scale, 34f * scale), scoreMainText, scoreBigStyle, 2.5f * scale);
-            DrawShadowLabel(new Rect(safeGui.xMax - pad - 110f * scale, topY + 30f * scale, 110f * scale, 16f * scale), scoreSubText, scoreSmStyle, 1.5f * scale);
+            // W3-MRV-01 fix#1 · styles.css:556: battleScore 在屏时 #hudScore 一并隐藏，比分只由 #battleScore 承载。
+            if (!isPercentBattle)
+            {
+                DrawShadowLabel(new Rect(safeGui.xMax - pad - 110f * scale, topY - 2f * scale, 110f * scale, 34f * scale), scoreMainText, scoreBigStyle, 2.5f * scale);
+                DrawShadowLabel(new Rect(safeGui.xMax - pad - 110f * scale, topY + 30f * scale, 110f * scale, 16f * scale), scoreSubText, scoreSmStyle, 1.5f * scale);
+            }
 
             // 4. Below Top-Center Timer: #hudRack + #hudDots (exact Web mobile styles.css:566: 9px/1.5px, gap 5px; 7 dots for Battle, 5 for Contest/RackRush)
-            if (showRackDots)
+            // W3-MRV-01 fix#1 · styles.css:556: battleScore 在屏时 #hudRack 亦隐藏（球点让位给 #bsRace 进度条）。
+            if (showRackDots && !isPercentBattle)
             {
-                float rackY = topY + (isPercentBattle ? 58f : 44f) * scale;
+                float rackY = topY + 44f * scale;
                 // UI-FINISH · 顶部那组冗余点位标签（弧顶 / 左底角 …）整组移除：Web 顶部只有计时与球点，
                 // 不在局内反复点名。球点组保持在计时器下方原位，不留空白占位与透明命中层。
                 _ = spotLabel;
